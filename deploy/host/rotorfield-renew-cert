@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+TLS_DIR=/etc/rotorfield/tls
+CA_KEY="$TLS_DIR/ca.key"
+CA_CRT="$TLS_DIR/ca.crt"
+CA_SERIAL="$TLS_DIR/ca.srl"
+SERVER_KEY="$TLS_DIR/server.key"
+SERVER_CRT="$TLS_DIR/server.crt"
+SERVER_CSR="$TLS_DIR/server.csr"
+LEAF_EXT="$TLS_DIR/leaf.ext"
+IP=192.168.178.238
+DAYS=397
+RENEW_WITHIN=$((30 * 86400))
+
+for f in "$CA_KEY" "$CA_CRT" "$SERVER_KEY" "$SERVER_CRT"; do
+  if [ ! -f "$f" ]; then
+    echo "ERROR: missing $f; TLS provisioning is incomplete. CA will not be regenerated." >&2
+    exit 1
+  fi
+done
+
+# Never regenerate or replace the CA; only verify it exists and is still valid.
+if ! openssl x509 -in "$CA_CRT" -noout -checkend 0 >/dev/null 2>&1; then
+  echo "ERROR: ROTORFIELD Local CA has expired; refusing to regenerate it automatically." >&2
+  exit 1
+fi
+
+if openssl x509 -in "$SERVER_CRT" -noout -checkend "$RENEW_WITHIN" >/dev/null 2>&1; then
+  echo "rotorfield-renew-cert: leaf has more than 30 days remaining; nothing to do."
+  exit 0
+fi
+
+cat > "$LEAF_EXT" <<'EXT'
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=IP:192.168.178.238
+EXT
+chmod 644 "$LEAF_EXT"
+
+TMP_DIR=$(mktemp -d "$TLS_DIR/.renew.XXXXXX")
+trap 'rm -rf "$TMP_DIR"' EXIT
+cp -p "$SERVER_CRT" "$TMP_DIR/old.crt"
+cp -p "$SERVER_KEY" "$TMP_DIR/old.key"
+
+openssl genrsa -out "$TMP_DIR/server.key" 2048
+chmod 600 "$TMP_DIR/server.key"
+openssl req -new -key "$TMP_DIR/server.key" -out "$TMP_DIR/server.csr" -subj "/CN=$IP"
+openssl x509 -req -in "$TMP_DIR/server.csr" -CA "$CA_CRT" -CAkey "$CA_KEY" \
+  -CAserial "$CA_SERIAL" -CAcreateserial -out "$TMP_DIR/server.crt" \
+  -days "$DAYS" -sha256 -extfile "$LEAF_EXT"
+openssl verify -CAfile "$CA_CRT" "$TMP_DIR/server.crt" >/dev/null
+openssl x509 -in "$TMP_DIR/server.crt" -noout -ext subjectAltName | grep -q "IP Address:$IP"
+
+install -m 644 "$TMP_DIR/server.crt" "$SERVER_CRT"
+install -m 600 "$TMP_DIR/server.key" "$SERVER_KEY"
+install -m 644 "$TMP_DIR/server.csr" "$SERVER_CSR"
+
+if ! nginx -t; then
+  install -m 644 "$TMP_DIR/old.crt" "$SERVER_CRT"
+  install -m 600 "$TMP_DIR/old.key" "$SERVER_KEY"
+  echo "ERROR: nginx -t failed after leaf renewal; restored previous certificate." >&2
+  exit 1
+fi
+
+if ! systemctl reload nginx; then
+  install -m 644 "$TMP_DIR/old.crt" "$SERVER_CRT"
+  install -m 600 "$TMP_DIR/old.key" "$SERVER_KEY"
+  nginx -t || true
+  systemctl reload nginx || true
+  echo "ERROR: nginx reload failed after leaf renewal; restored previous certificate." >&2
+  exit 1
+fi
+
+rm -rf "$TMP_DIR"
+trap - EXIT
+echo "rotorfield-renew-cert: renewed leaf with existing ROTORFIELD Local CA; nginx reloaded."

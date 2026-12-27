@@ -1,0 +1,618 @@
+import type { FlightMode, FlightTuning, MapId, TrackDef, GateObject, LessonId, RecordEntry } from '../data/schemas';
+import { DRONE_GROUND_Y, DRONE_RADIUS } from '../data/constants';
+import { MAP_BOUNDS } from '../data/constants';
+import { getMapDef } from '../content/maps';
+import { FlightModel, GROUND_CENTER_Y, type SimInput } from '../sim/flight';
+import { LessonRuntime } from './LessonRuntime';
+
+export type RunKind = 'free' | 'race' | 'school' | 'test';
+export type RacePhase = 'ready' | 'countdown' | 'running' | 'finished';
+
+export interface CollisionSweep {
+  (prevX: number, prevY: number, prevZ: number, nextX: number, nextY: number, nextZ: number, radius: number): boolean;
+}
+
+export interface RaceResult {
+  trackId: string;
+  trackName: string;
+  totalMs: number;
+  lapTimesMs: number[];
+  bestLapMs: number;
+  isTotalPB: boolean;
+  isLapPB: boolean;
+  kind: 'race' | 'test';
+}
+
+export interface GateCrossing {
+  passed: boolean;
+  distance: number;
+  localX: number;
+  localY: number;
+}
+
+export interface RunConfig {
+  kind: RunKind;
+  mapId: MapId;
+  spawn?: { x: number; z: number; yaw: number };
+  track?: TrackDef;
+  lessonId?: LessonId;
+  collision?: CollisionSweep | null;
+  previousBest?: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
+}
+
+export type RunEvent =
+  | { type: 'armed' }
+  | { type: 'crash'; cause: 'collision' | 'bounds' }
+  | { type: 'gatePassed'; gateId: string; gateIndex: number; lap: number; elapsedMs: number }
+  | { type: 'lapCompleted'; lap: number; lapTimeMs: number; totalElapsedMs: number }
+  | { type: 'raceFinished'; result: RaceResult }
+  | { type: 'lessonProgress'; lessonId: LessonId; stage: number; completed: boolean; timeMs?: number; lapMs?: number };
+
+export interface Telemetry {
+  simTime: number;
+  armed: boolean;
+  phase: RacePhase;
+  mode: FlightMode;
+  throttle: number;
+  motorAverage: number;
+  speed: number;
+  altitude: number;
+  headingDeg: number;
+  grounded: boolean;
+  crashFadeRemaining: number;
+  countdownRemaining: number;
+  raceElapsedMs: number;
+  lap: number;
+  totalLaps: number;
+  nextGateIndex: number;
+  nextGateId: string | null;
+  nextGateDistance: number | null;
+  positionX: number;
+  positionY: number;
+  positionZ: number;
+  velocityX: number;
+  velocityY: number;
+  velocityZ: number;
+  result: RaceResult | null;
+}
+
+export interface GateCrossingInput {
+  px: number;
+  py: number;
+  pz: number;
+  cx: number;
+  cy: number;
+  cz: number;
+}
+
+const APERTURE_HALF_W = 1.2 - DRONE_RADIUS;
+const APERTURE_HALF_H = 1.0 - DRONE_RADIUS;
+const GATE_CENTER_Y_OFFSET = 1.1;
+const COUNTDOWN_SECONDS = 3.0;
+const CRASH_FADE_SECONDS = 0.6;
+const ARM_THROTTLE_MAX = 0.05;
+
+const ZERO_INPUT: SimInput = { throttle: 0, roll: 0, pitch: 0, yaw: 0, rawRoll: 0, rawPitch: 0, rawYaw: 0 };
+
+/** Fill an existing crossing result without allocating (physics/gate hot path). */
+export function evaluateGateCrossing(
+  px: number,
+  py: number,
+  pz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+  gate: GateObject,
+  out: GateCrossing
+): boolean {
+  const yaw = (gate.yaw * Math.PI) / 180;
+  const fx = Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  const rx = Math.cos(yaw);
+  const rz = Math.sin(yaw);
+  const gx = gate.x;
+  const gy = gate.y + GATE_CENTER_Y_OFFSET;
+  const gz = gate.z;
+  const sPrev = (px - gx) * fx + (pz - gz) * fz;
+  const sCur = (cx - gx) * fx + (cz - gz) * fz;
+  if (!(sPrev < 0 && sCur >= 0) || sCur === sPrev) {
+    out.passed = false;
+    out.distance = sCur;
+    out.localX = 0;
+    out.localY = 0;
+    return false;
+  }
+  const t = sPrev / (sPrev - sCur);
+  const ix = px + (cx - px) * t;
+  const iy = py + (cy - py) * t;
+  const iz = pz + (cz - pz) * t;
+  const localX = (ix - gx) * rx + (iz - gz) * rz;
+  const localY = iy - gy;
+  out.distance = sCur;
+  out.localX = localX;
+  out.localY = localY;
+  out.passed = Math.abs(localX) <= APERTURE_HALF_W && Math.abs(localY) <= APERTURE_HALF_H;
+  return out.passed;
+}
+
+/** Allocating convenience wrapper for tests/editor previews. */
+export function testGateCrossing(prev: GateCrossingInput, gate: GateObject): GateCrossing {
+  const out: GateCrossing = { passed: false, distance: 0, localX: 0, localY: 0 };
+  evaluateGateCrossing(prev.px, prev.py, prev.pz, prev.cx, prev.cy, prev.cz, gate, out);
+  return out;
+}
+
+export class Run {
+  readonly kind: RunKind;
+  readonly mapId: MapId;
+  readonly track: TrackDef | null;
+  readonly lessonId: LessonId | null;
+  readonly flight = new FlightModel();
+  readonly spawn: { x: number; z: number; yaw: number };
+  readonly telemetry: Telemetry;
+  events: RunEvent[] = [];
+
+  phase: RacePhase = 'ready';
+  armed = false;
+  crashFadeRemaining = 0;
+  countdownRemaining = 0;
+  raceElapsed = 0;
+  lap = 1;
+  lapStartElapsed = 0;
+  lapTimes: number[] = [];
+  nextGateIndex = 0;
+  result: RaceResult | null = null;
+  simTime = 0;
+  lessonLockedMode: FlightMode | null = null;
+  readonly lessonRuntime: LessonRuntime | null = null;
+  lessonCompleted = false;
+  lessonTimeMs = 0;
+  lessonLapMs: number | null = null;
+  private collision: CollisionSweep | null;
+  private previousBest: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
+  private bounds: { x: number; z: number };
+  private routeGates: GateObject[] = [];
+  private readonly gateScratch: GateCrossing = { passed: false, distance: 0, localX: 0, localY: 0 };
+
+  constructor(config: RunConfig) {
+    this.kind = config.kind;
+    this.mapId = config.mapId;
+    this.track = config.track ?? null;
+    this.lessonId = config.lessonId ?? null;
+    const map = getMapDef(config.mapId);
+    let spawn = config.spawn ? { ...config.spawn } : { ...map.spawn };
+    this.bounds = MAP_BOUNDS[config.mapId];
+    this.collision = config.collision ?? null;
+    this.previousBest = config.previousBest ?? null;
+    if (config.track) {
+      const route = config.track.route;
+      this.routeGates = route.map((id) => {
+        const obj = config.track!.objects.find((o) => o.id === id);
+        if (!obj || obj.type !== 'gate') throw new Error(`Route gate ${id} is missing`);
+        return obj;
+      });
+      spawn = { ...config.track.start };
+    }
+    if (config.kind === 'school') {
+      if (!config.lessonId) throw new Error('School runs require a lesson id');
+      this.lessonRuntime = new LessonRuntime(config.lessonId);
+      spawn = { ...this.lessonRuntime.lesson.spawn };
+      if (this.lessonRuntime.lesson.gates.length > 0) {
+        this.routeGates = [...this.lessonRuntime.lesson.gates];
+      }
+      this.lessonLockedMode = this.lessonRuntime.lesson.lockedMode ?? null;
+    }
+    this.spawn = spawn;
+    this.telemetry = {
+      simTime: 0,
+      armed: false,
+      phase: 'ready',
+      mode: 'angle',
+      throttle: 0,
+      motorAverage: 0,
+      speed: 0,
+      altitude: 0,
+      headingDeg: 0,
+      grounded: true,
+      crashFadeRemaining: 0,
+      countdownRemaining: 0,
+      raceElapsedMs: 0,
+      lap: 1,
+      totalLaps: this.track?.laps ?? 0,
+      nextGateIndex: 0,
+      nextGateId: null,
+      nextGateDistance: null,
+      positionX: this.spawn.x,
+      positionY: GROUND_CENTER_Y,
+      positionZ: this.spawn.z,
+      velocityX: 0,
+      velocityY: 0,
+      velocityZ: 0,
+      result: null
+    };
+    this.resetToSpawn();
+    this.updateTelemetry('angle');
+  }
+
+  setCollisionSweep(sweep: CollisionSweep | null): void {
+    this.collision = sweep;
+  }
+
+  private resetToSpawn(): void {
+    this.flight.reset(this.spawn.x, this.spawn.z, this.spawn.yaw, GROUND_CENTER_Y);
+  }
+
+  resetRun(mode: FlightMode = 'angle'): void {
+    this.resetToSpawn();
+    this.armed = false;
+    this.crashFadeRemaining = 0;
+    this.phase = 'ready';
+    this.countdownRemaining = 0;
+    this.raceElapsed = 0;
+    this.lap = 1;
+    this.lapStartElapsed = 0;
+    this.lapTimes = [];
+    this.nextGateIndex = 0;
+    this.result = null;
+    this.simTime = 0;
+    this.lastThrottle = 0;
+    this.lessonCompleted = false;
+    this.lessonTimeMs = 0;
+    this.lessonLapMs = null;
+    this.lessonRuntime?.reset();
+    this.updateTelemetry(mode);
+  }
+
+  /** Fresh arm is possible only at low throttle, outside fade/finish. */
+  tryArm(throttle: number): boolean {
+    if (this.armed) return false;
+    if (this.crashFadeRemaining > 0) return false;
+    if (this.isFinished()) return false;
+    if (throttle >= ARM_THROTTLE_MAX) return false;
+    if (this.kind === 'race' || this.kind === 'test') {
+      if (this.phase === 'finished') return false;
+    }
+    this.armed = true;
+    this.events.push({ type: 'armed' });
+    return true;
+  }
+
+  private isFinished(): boolean {
+    if (this.kind === 'school') return this.lessonCompleted;
+    return (this.kind === 'race' || this.kind === 'test') && this.phase === 'finished';
+  }
+
+  disarm(): void {
+    this.armed = false;
+    if ((this.kind === 'race' || this.kind === 'test') && this.phase === 'countdown') {
+      this.phase = 'ready';
+      this.countdownRemaining = 0;
+    }
+    this.lastThrottle = 0;
+    this.updateTelemetry(this.telemetry.mode);
+  }
+
+  /** Safe immediate reset used by manual Reset and leaving pause. No fade. */
+  safeReset(reason: 'manual' | 'resume' = 'manual'): void {
+    if (this.isFinished()) return;
+    this.armed = false;
+    this.crashFadeRemaining = 0;
+    this.resetToSpawn();
+    if (this.kind === 'race' || this.kind === 'test') {
+      this.nextGateIndex = 0;
+      if (this.phase === 'countdown' || this.phase === 'ready') {
+        this.phase = 'ready';
+        this.countdownRemaining = 0;
+      }
+      // Running race: elapsed and completed laps are kept, current-lap progress cleared.
+    } else if (this.kind === 'school') {
+      this.resetSchoolProgress();
+    }
+    this.lastThrottle = 0;
+    this.updateTelemetry('angle');
+    void reason;
+  }
+
+  private triggerCrash(cause: 'collision' | 'bounds'): void {
+    if (this.isFinished()) return;
+    this.events.push({ type: 'crash', cause });
+    this.armed = false;
+    if ((this.kind === 'race' || this.kind === 'test') && this.phase === 'countdown') {
+      this.phase = 'ready';
+      this.countdownRemaining = 0;
+    }
+    this.crashFadeRemaining = CRASH_FADE_SECONDS;
+    this.resetToSpawn();
+    if (this.kind === 'race' || this.kind === 'test') {
+      this.nextGateIndex = 0; // current lap progress cleared; completed laps and clock stay
+    } else if (this.kind === 'school') {
+      this.resetSchoolProgress();
+    }
+  }
+
+  private resetSchoolProgress(): void {
+    this.lessonRuntime?.reset();
+    this.lessonCompleted = false;
+    this.lessonTimeMs = 0;
+    this.lessonLapMs = null;
+    this.nextGateIndex = 0;
+  }
+
+  /** Explicit Retry for school lessons, including after completion. */
+  restartSchoolLesson(mode: FlightMode = 'angle'): void {
+    if (this.kind !== 'school') return;
+    this.armed = false;
+    this.crashFadeRemaining = 0;
+    this.resetToSpawn();
+    this.resetSchoolProgress();
+    this.simTime = 0;
+    this.lastThrottle = 0;
+    this.updateTelemetry(this.lessonLockedMode ?? mode);
+  }
+
+  private finishLesson(): void {
+    if (this.kind !== 'school' || !this.lessonRuntime || this.lessonCompleted) return;
+    this.lessonCompleted = true;
+    this.armed = false;
+    this.lessonTimeMs = this.lessonRuntime.completionTimeMs || this.lessonRuntime.elapsed * 1000;
+    this.lessonLapMs = this.lessonRuntime.completionLapMs;
+    this.events.push({
+      type: 'lessonProgress',
+      lessonId: this.lessonRuntime.lesson.id,
+      stage: 5,
+      completed: true,
+      timeMs: this.lessonTimeMs,
+      lapMs: this.lessonLapMs ?? undefined
+    });
+  }
+
+  step(dt: number, input: SimInput, mode: FlightMode, tuning: FlightTuning): void {
+    if (this.isFinished()) {
+      this.updateTelemetry(mode);
+      return;
+    }
+
+    // Countdown / race clock advance (simulation time only).
+    const raceLike = this.kind === 'race' || this.kind === 'test';
+    if (raceLike) {
+      if (this.phase === 'countdown') {
+        if (!this.armed) {
+          this.phase = 'ready';
+          this.countdownRemaining = 0;
+        } else {
+          this.countdownRemaining -= dt;
+          if (this.countdownRemaining <= 0) {
+            this.countdownRemaining = 0;
+            this.phase = 'running';
+            this.raceElapsed = 0;
+            this.lapStartElapsed = 0;
+            this.lap = 1;
+            this.lapTimes = [];
+            this.nextGateIndex = 0;
+          }
+        }
+      } else if (this.phase === 'ready') {
+        if (this.armed && input.throttle < ARM_THROTTLE_MAX && this.crashFadeRemaining <= 0) {
+          this.phase = 'countdown';
+          this.countdownRemaining = COUNTDOWN_SECONDS;
+        }
+      }
+      if (this.phase === 'running') this.raceElapsed += dt;
+    }
+    this.simTime += dt;
+
+    if (this.crashFadeRemaining > 0) {
+      this.crashFadeRemaining = Math.max(0, this.crashFadeRemaining - dt);
+    }
+    const inputLocked = this.crashFadeRemaining > 0 || !this.armed;
+    const effectiveInput = inputLocked ? ZERO_INPUT : input;
+    const effectiveMode = this.lessonLockedMode ?? mode;
+
+    const prevX = this.flight.state.position.x;
+    const prevY = this.flight.state.position.y;
+    const prevZ = this.flight.state.position.z;
+
+    this.flight.step(effectiveInput, effectiveMode, tuning, dt);
+
+    const curX = this.flight.state.position.x;
+    const curY = this.flight.state.position.y;
+    const curZ = this.flight.state.position.z;
+
+    if (this.crashFadeRemaining <= 0) {
+      let collided = false;
+      if (this.collision) {
+        collided = this.collision(prevX, prevY, prevZ, curX, curY, curZ, DRONE_RADIUS);
+      }
+      if (collided) {
+        this.triggerCrash('collision');
+      } else if (
+        Math.abs(curX) > this.bounds.x ||
+        Math.abs(curZ) > this.bounds.z
+      ) {
+        this.triggerCrash('bounds');
+      }
+    }
+
+    const schoolGates = this.kind === 'school' && this.lessonRuntime !== null && this.routeGates.length > 0;
+    if (((raceLike && this.phase === 'running') || schoolGates) && this.crashFadeRemaining <= 0) {
+      this.processGateCrossings(prevX, prevY, prevZ, curX, curY, curZ);
+    }
+
+    if (this.kind === 'school' && this.lessonRuntime && !this.lessonCompleted) {
+      this.lessonRuntime.update(dt, this.flight.state, this.armed, effectiveMode);
+      if (this.lessonRuntime.completed) this.finishLesson();
+    }
+
+    this.lastThrottle = effectiveInput.throttle;
+    this.updateTelemetry(effectiveMode);
+  }
+
+  private processGateCrossings(
+    prevX: number,
+    prevY: number,
+    prevZ: number,
+    curX: number,
+    curY: number,
+    curZ: number
+  ): void {
+    if (this.routeGates.length === 0) return;
+    // Even if a single step somehow spans multiple gates, process in order.
+    let guard = 0;
+    while (guard++ < this.routeGates.length) {
+      if (this.nextGateIndex >= this.routeGates.length) break;
+      const gate = this.routeGates[this.nextGateIndex];
+      const passed = evaluateGateCrossing(
+        prevX,
+        prevY,
+        prevZ,
+        curX,
+        curY,
+        curZ,
+        gate,
+        this.gateScratch
+      );
+      if (!passed) break;
+      const index = this.nextGateIndex;
+      if (this.kind === 'school') {
+        if (!this.lessonRuntime) break;
+        this.events.push({
+          type: 'gatePassed',
+          gateId: gate.id,
+          gateIndex: index,
+          lap: 1,
+          elapsedMs: this.lessonRuntime.elapsed * 1000
+        });
+        this.nextGateIndex++;
+        this.lessonRuntime.recordGatePassed(index);
+        if (this.lessonRuntime.completed) {
+          this.nextGateIndex = this.routeGates.length;
+          this.finishLesson();
+          break;
+        }
+        if (this.nextGateIndex >= this.routeGates.length) break;
+        continue;
+      }
+      this.events.push({
+        type: 'gatePassed',
+        gateId: gate.id,
+        gateIndex: index,
+        lap: this.lap,
+        elapsedMs: this.raceElapsed * 1000
+      });
+      this.nextGateIndex++;
+      if (this.nextGateIndex >= this.routeGates.length) {
+        this.completeLap();
+        if (this.phase === 'finished') break;
+      }
+    }
+  }
+
+  private completeLap(): void {
+    const lapTime = this.raceElapsed - this.lapStartElapsed;
+    this.lapTimes.push(lapTime);
+    const lapNumber = this.lap;
+    const totalElapsedMs = this.raceElapsed * 1000;
+    this.events.push({
+      type: 'lapCompleted',
+      lap: lapNumber,
+      lapTimeMs: lapTime * 1000,
+      totalElapsedMs
+    });
+    const laps = this.track?.laps ?? 1;
+    if (lapNumber >= laps) {
+      const lapTimesMs = this.lapTimes.map((t) => t * 1000);
+      const bestLapMs = Math.min(...lapTimesMs);
+      const totalMs = totalElapsedMs;
+      const prevTotal = this.previousBest?.bestTotalMs ?? null;
+      const prevLap = this.previousBest?.bestLapMs ?? null;
+      const result: RaceResult = {
+        trackId: this.track?.id ?? 'unknown',
+        trackName: this.track?.name ?? 'Unknown Track',
+        totalMs,
+        lapTimesMs,
+        bestLapMs,
+        isTotalPB: prevTotal === null || totalMs < prevTotal,
+        isLapPB: prevLap === null || bestLapMs < prevLap,
+        kind: this.kind === 'test' ? 'test' : 'race'
+      };
+      this.result = result;
+      this.phase = 'finished';
+      this.armed = false;
+      this.nextGateIndex = 0;
+      this.events.push({ type: 'raceFinished', result });
+    } else {
+      this.lap = lapNumber + 1;
+      this.lapStartElapsed = this.raceElapsed;
+      this.nextGateIndex = 0;
+    }
+  }
+
+  /** Used by retry/test setup if needed. */
+  armForTest(throttle: number): boolean {
+    return this.tryArm(throttle);
+  }
+
+  private updateTelemetry(mode: FlightMode): void {
+    const s = this.flight.state;
+    const t = this.telemetry;
+    t.simTime = this.simTime;
+    t.armed = this.armed;
+    t.phase = this.phase;
+    t.mode = this.lessonLockedMode ?? mode;
+    t.throttle = this.lastThrottle;
+    t.motorAverage = (s.motors[0] + s.motors[1] + s.motors[2] + s.motors[3]) / 4;
+    t.speed = Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z);
+    t.altitude = s.position.y - GROUND_CENTER_Y;
+    t.headingDeg = ((s.headingRad * 180) / Math.PI + 360) % 360;
+    t.grounded = s.grounded;
+    t.crashFadeRemaining = this.crashFadeRemaining;
+    t.countdownRemaining = this.countdownRemaining;
+    t.raceElapsedMs = this.raceElapsed * 1000;
+    t.lap = this.lap;
+    t.totalLaps = this.track?.laps ?? 0;
+    t.nextGateIndex = this.nextGateIndex;
+    const nextGate = this.routeGates[this.nextGateIndex] ?? null;
+    t.nextGateId = nextGate ? nextGate.id : null;
+    if (nextGate) {
+      const dx = nextGate.x - s.position.x;
+      const dy = nextGate.y + GATE_CENTER_Y_OFFSET - s.position.y;
+      const dz = nextGate.z - s.position.z;
+      t.nextGateDistance = Math.hypot(dx, dy, dz);
+    } else {
+      t.nextGateDistance = null;
+    }
+    t.positionX = s.position.x;
+    t.positionY = s.position.y;
+    t.positionZ = s.position.z;
+    t.velocityX = s.velocity.x;
+    t.velocityY = s.velocity.y;
+    t.velocityZ = s.velocity.z;
+    t.result = this.result;
+  }
+
+  private lastThrottle = 0;
+
+  /** Record the last commanded stick throttle for HUD, including when disarmed it reads 0. */
+  setHudThrottle(throttle: number): void {
+    this.lastThrottle = Math.max(0, Math.min(1, throttle));
+  }
+
+  drainEvents(): RunEvent[] {
+    if (this.events.length === 0) return [];
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
+  nextGate(): GateObject | null {
+    return this.routeGates[this.nextGateIndex] ?? null;
+  }
+
+  get gates(): GateObject[] {
+    return this.routeGates;
+  }
+
+  getGroundCenterY(): number {
+    return DRONE_GROUND_Y;
+  }
+}

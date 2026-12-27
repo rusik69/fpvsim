@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew ROTORFIELD local TLS leaf certificate
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/rotorfield-renew-cert

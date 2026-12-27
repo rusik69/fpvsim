@@ -1,0 +1,239 @@
+# ROTORFIELD
+
+ROTORFIELD is an original, client-only FPV simulator: a physical 5-inch quad flight model, two procedural industrial maps, six timed race tracks, six flight-school lessons, free flight, and USB-radio mapping through the browser Gamepad API.
+
+This build implements the core simulator. The Canvas track editor and custom tracks are intentionally out of scope.
+
+- **Maps:** Foundry Yard (daylight overcast industrial works, X ±140 m / Z ±110 m, 40×40 m training apron south of the pad), Harbor Terminal (dusk container quay, X ±130 m / Z ±100 m, open quay edge and water). Pad at `(0, 0)` facing north (`-Z`).
+- **Races:** Apron Sprint (5 gates), Container Run (7), Foundry Loop (9), Quay Dash (5), Stack Slalom (7), Harbor Long Haul (9). All are 3 laps.
+- **Flight School:** Throttle & Hover, Precision Rings, Heading Control, Coordinated Turns, Acro Roll & Flip, First Lap. All are unlocked from the start.
+- **Stack:** Vite + React + TypeScript (strict), Three.js, `@dimforge/rapier3d-compat` (static collision sweeps only), Zustand (UI/settings only), Zod (persisted/imported data). No server API, accounts, analytics, CDN, web fonts, external models/textures/audio, or runtime network requests.
+
+## Local development
+
+Requires Node 20+ and npm.
+
+```sh
+npm ci
+npm run dev        # Vite on http://127.0.0.1:5173
+```
+
+Production preview and checks:
+
+```sh
+npm run build
+npm run preview    # http://127.0.0.1:4173
+npm run typecheck
+npm run test       # Vitest: flight, race, input, lesson, storage, collision, track-corridor tests
+npm run test:e2e   # Playwright against the production preview on 127.0.0.1:4173
+```
+
+Install Playwright Chromium once if needed: `npx playwright install chromium`. The e2e suite injects a standards-shaped mutable fake gamepad through `navigator.getGamepads` only in test initialization; it uses Chromium software rendering flags for headless WebGL2.
+
+## Controls and flight behaviour
+
+### Keyboard fallback
+
+Keyboard flight is always available when no calibrated radio source is valid. Flight keys are ignored while a form field has focus, and default scrolling is prevented only during active flight.
+
+| Input | Action |
+| --- | --- |
+| `W` / `S` | Adjust held throttle setpoint at 1.0 full-scale per second |
+| `A` / `D` | Yaw left / right |
+| Arrow keys | Roll and pitch with a 0.15 s ramp to full and 0.10 s return to centre |
+| `Space` | Arm (fresh off→on press, throttle below 5%) |
+| `M` | Cycle flight mode when no radio mode binding exists |
+| `R` | Safe reset to pad/spawn, disarmed |
+| `C` | Cycle camera (FPV → Chase → Ground → Overview) |
+| `Esc` | Pause (freezes simulation, disarms) |
+| `H` | Open Settings via Pause |
+| `F3` | Toggle display-only debug overlay (FPS, draw calls, triangles, sim steps, position) |
+
+Keyboard controls are disabled while paused, while a modal is open, or outside an active flight.
+
+### Flight model
+
+- Fixed simulation step `dt = 1/120 s`, maximum 6 steps per animation frame, excess backlog dropped. Inputs are sampled once per animation frame and held across that frame's fixed steps. Paused simulation does not step.
+- Mass `0.62 kg`, gravity `9.81 m/s²`, total max thrust `34 N` across four motors (`8.5 * m²` per motor), symmetric X layout with ±0.115 m arms. Throttle stick `t` commands `34 * t²` N; centred hover is about 42% throttle.
+- 4×4 allocation matrix built once from arm geometry and yaw reaction torque (`kYaw = 0.02 m`, alternating signs). Requested wrench `[thrust, body torque]` is solved, clamped to `[0,1]` per motor, square-rooted to motor speed, then passed through a first-order `τ = 0.03 s` motor lag. Actual force/torque is derived from lagged speeds, so saturation never bypasses limits.
+- Inertia `diag(0.0042, 0.0070, 0.0042) kg·m²`; translational drag `-0.18v - 0.02|v|v`; angular drag `-0.015ω - 0.0015|ω|ω`. Gyroscopic coupling and prop wash are omitted.
+- Stick shaping after calibrated deadband: `c = (1-e)s + e*s³`, `ωcmd = R * c * (1 + S*c²)`. Defaults: roll/pitch `800°/s`, yaw `600°/s`, super rate `0.35`, expo `0.55`. Ranges: roll/pitch rate 300–1200 (step 25), yaw rate 200–900 (step 25), super rate 0–1 (step 0.05), expo 0–1 (step 0.05), deadband default 0.04.
+- **Acro:** direct rate mode. Positive roll rolls right, forward pitch pitches the nose down, positive yaw yaws right.
+- **Angle:** roll/pitch use the same expo curve to target up to 50° tilt (super rate not applied); current heading is kept rather than snapping yaw; yaw uses `ωcmd`; attitude error is driven to zero at gain `10 s⁻¹`, capped at `600°/s`.
+- **Horizon:** blends self-levelling toward Acro with `w = 1 - smoothstep(0.60, 0.90, √(rollRaw² + pitchRaw²))`; yaw is always direct rate.
+- Rate tracking uses `τdes = I * 20 * (ωcmd − ω) + drag compensation`, then allocation.
+- Ground is analytic at `y = 0`; resting centre is `0.14 m`, downward velocity is clamped to zero and horizontal motion is damped while grounded. Ground contact never crashes. Map/object colliders and gate frames crash. A 0.14 m sphere is swept from previous to current centre against Rapier static colliders each step.
+- Gate crossing is analytic and ordered: behind→front plane crossing inside the aperture inset by the drone radius (`±1.06 m` horizontal, `±0.86 m` vertical). Reverse, wrong-order, or outside-aperture crossings do nothing.
+- Free Flight, Race and School crash/OOB resets are disarmed at the map start/pad or lesson spawn after a 0.6 s crash fade. Flight input is locked during fade; race time keeps running. The race reset clears only the current lap's gate progress and keeps completed laps and elapsed time.
+- Manual Reset and leaving Pause apply the same safe reset immediately:
+  - **Free Flight:** map start, disarmed.
+  - **Race:** pad, current-lap gate progress cleared, completed laps and elapsed race time kept. A running countdown returns to ready because the drone is disarmed.
+  - **School:** lesson spawn with lesson progress cleared.
+  - Pause Resume never leaves an airborne disarmed drone; a fresh arm is required.
+- Simulation state never lives in React or Zustand. The loop owns state and writes only changed HUD fields imperatively.
+- Render interpolates between previous/current transforms. Camera smoothing is visual only and never fed back into physics.
+
+### Free Flight, Races and School
+
+- **Free Flight:** choose either map, spawn on the pad, no gates or timer. The HUD shows mode, armed state, throttle, speed, altitude and camera hint; no battery or damage readouts.
+- **Races:** entering shows the map and pad with `Arm with throttle low`. A 3.0 s countdown starts only when armed with throttle low and cancels back to ready if disarmed. At zero the accumulated simulation clock starts. Gates must be passed in route order; the last route gate completes a lap and resets the next-gate index. After lap 3 the result freezes with total time, each lap, best lap, and whether total/best lap are personal bests. Completed runs update local records immediately. Pause freezes physics and clock; Resume is a safe reset that keeps elapsed time and completed laps but clears current-lap gate progress (and returns a running countdown to ready).
+- **Flight School:** all lessons run on Foundry Yard's training apron with lesson-only rings/gates. Each has an instruction card, live objective checklist, hold progress, timer and Retry/Exit. Courses/rings are not present in other modes. Lesson validation details:
+  - **Throttle & Hover:** armed, rise above 1.2 m, stay 1.2–2.5 m within 1.5 m horizontally of the pad with total speed <0.5 m/s and vertical speed <0.3 m/s for 3.0 continuous seconds.
+  - **Precision Rings:** four 1.8 m rings (centre 2.2–3.4 m high, 11.7–12.2 m spacing, clear approach). In order, stay within 0.6 m of each ring centre at <1.0 m/s for 0.5 s.
+  - **Heading Control:** maintain 1.5–3.5 m altitude; hold 90°, 180°, 270° clockwise from the initial heading within ±10° for 0.6 s each, in order.
+  - **Coordinated Turns:** pass the five-gate oval in order once without crashing, using the pilot's current mode.
+  - **Acro Roll & Flip:** mode locked to Acro. Reach 1.5 m, complete an inverted roll (body right vector Y < −0.7), upright recovery (body up Y > 0.95 and |ω| < 0.5 for 0.5 s), inverted pitch flip (body forward Y < −0.7), and final upright recovery. Keep altitude 1–6 m from first reaching 1.5 m until final recovery; leaving the band clears maneuver progress. A crash restarts the lesson.
+  - **First Lap:** complete one lap of the five-gate school circuit; the successful lap time is recorded as the best lap.
+  - Lessons 1–5 store completion time; lesson 6 stores best lap time.
+
+### Settings and pause
+
+Settings opens from the main menu or from Pause (`Esc`, then Settings, or `H`). Opening Settings from flight pauses and disarms first. Tabs: Controls, Flight, Camera, Video, Display, Audio. Settings apply live except flight rate curves, which take effect on the next arm. Camera settings: FPV (FOV 60–140°, tilt 0–70°), Chase (1–8 m damped follow), Ground and Overview. Video: Low/Medium/High presets (shadow map size, antialiasing, DPR cap), render scale 50–125%, shadows toggle; default Medium with shadows and antialiasing on at 100% scale, DPR cap 2. Display toggles HUD hints, stick overlay, next-gate marker and OSD. Audio has master (default 70%), motors/wind (60%), cues (60%) and mute; all sounds are synthesized with Web Audio after the first interaction (motor tone, wind, gate/lap/finish/lesson chimes, crash thud, countdown beeps). No music files.
+
+Pause is a focus-trapped modal with Resume, Reset, Settings and Exit to Menu. Resume is a safe reset as described above. Reset applies the safe reset immediately and leaves the simulation paused/disarmed. Auto-pause occurs on window blur, page hidden, radio disconnect, or WebGL context loss (context loss offers reload). Dialogs trap focus, close with `Escape`, and return focus to the next dialog or the canvas.
+
+If WebGL2 or Rapier fails to initialize, a full-screen recovery message appears; there is no software-rendered fallback. Lost WebGL context pauses/disarms and offers Reload.
+
+## USB radio setup (USB Joystick / HID mode)
+
+ROTORFIELD uses the browser **Gamepad API only**. No raw WebHID parser is implemented. Your radio must expose a **USB Joystick/HID device** to the OS/browser. Radios or receivers that expose only vendor HID/CRSF are out of scope.
+
+1. Put the radio in **USB Joystick / HID mode** and connect it over USB.
+2. Open the deployed HTTPS origin (or `http://127.0.0.1:5173` locally) in Chromium or Firefox and keep the page focused. Browsers may expose a pad only after its first stick movement or button press.
+3. Firefox requires a secure context for the Gamepad API — use the HTTPS deployment or localhost. Chromium is more permissive on plain LAN HTTP, but use HTTPS for consistency.
+4. Open **Settings → Controls**. The controller status pill/card shows No controller, Needs calibration, Connected or Disconnected. Select the active controller if more than one is detected.
+5. Click **Setup radio** (or **Recalibrate**). The guided wizard shows live raw bars:
+   - Four axes in order: throttle (low→high), yaw (left→right), pitch (forward→back), roll (left→right). Move the full range, wait for the raw travel to reach at least 0.80, click **Capture axis**, then centre and release sticks for a 0.4 s averaged centre.
+   - ARM binding: put ARM off and hold still, then flip/press ARM on. A button or two-position axis is accepted. It must not reuse a stick axis.
+   - Flight mode (optional): Skip (M key cycles mode), a momentary cycle button (cycles Acro → Horizon → Angle), or a three-position axis captured at Acro, Horizon and Angle positions (values at least 0.5 apart).
+   - Axis reuse, short travel, shared ARM/mode controls and too-close mode positions are rejected inline. Cancelling, closing the dialog or disconnecting the radio during calibration keeps the previously stored profile.
+6. **Save Profile**. Saving requires all four axes and ARM; flight mode is optional. The profile is keyed by the gamepad `id` string, stored in this browser, and loaded automatically on reconnect.
+7. Entering a flight disarms the drone. Arming requires a fresh ARM off→on edge with throttle below 5%. If the radio's ARM is already on at entry/resume, release it first. A bound three-position mode switch selects the mode on entry and updates as it moves; a bound cycle button starts at the default mode and advances on each press; with no mode binding, `M` cycles modes.
+8. Disconnecting (absent from `navigator.getGamepads()` for 0.25 s) cancels calibration, pauses and disarms a flight, and retains the stored profile. Reconnect re-applies it; Resume still performs the safe pad reset.
+
+Debug note: the Gamepad API is sampled once per animation frame. No raw HID or timers are used for radio input.
+
+### Physical-radio acceptance checklist
+
+A synthetic gamepad in automated tests is **not** a substitute for this check. On a physical workstation with a real radio:
+
+1. Put the radio in USB Joystick/HID mode, connect it over USB, focus Chromium/Firefox on `https://192.168.178.238/` (after trusting the local CA below).
+2. Complete calibration: full travel on throttle/yaw/pitch/roll, ARM switch, and (if present) mode switch.
+3. Arm and hover in Free Flight. Verify rolls, pitch, yaw, throttle and mode switch respond in the correct directions.
+4. Pause and verify disarm + safe pad reset on Resume. Unplug the radio in flight and verify auto-pause/disarm and a safe disarmed pad state. Reconnect and verify the stored profile is reapplied and a fresh arm works.
+
+## Local data and privacy
+
+Everything is browser-local. Keys used by the guarded storage adapter (`src/data/storage.ts`):
+
+- `rotorfield:v1:settings`
+- `rotorfield:v1:profiles`
+- `rotorfield:v1:records`
+- `rotorfield:v1:school`
+
+A missing or invalid slice falls back to that slice's defaults without affecting other slices; a storage exception falls back to in-memory storage for the session and shows a non-blocking warning; quota failures are reported instead of claiming success. Records store best total and best lap per track. School progress stores completion/best time per lesson (and best lap for First Lap). Profiles are keyed by gamepad `id`.
+
+There are no accounts, network APIs, analytics, leaderboards, multiplayer, ghost replays, damage/battery/video-link simulation, or progression locks. Clearing site data/browser storage resets local progress and radio profiles.
+
+## Deployment
+
+### Proxmox LXC, TLS and nginx
+
+Target: unprivileged LXC `134` named `fpv-sim` on Proxmox host `root@192.168.178.41`, static `192.168.178.238/24`, gateway `192.168.178.1`, bridge `vmbr0`, 2 cores, 2048 MiB RAM, 512 MiB swap, 8 GiB rootfs on `local-lvm`, `onboot=1`, no nesting, CT firewall entry off. Only `nginx`, `openssl`, `ca-certificates` and `curl` are installed in the CT.
+
+Artifacts live in `deploy/host/`:
+
+- `provision.sh` — idempotent preflight, CT creation, packages, directories, TLS setup, nginx config, renewal timer. It stops without changes if preconditions fail (PVE firewall enabled, CT 134 has wrong hostname/IP, another guest uses `.238`, initial `.238` responds to ping or has a real neighbour entry, template/storage missing). Re-running reuses an existing CT/CA and never regenerates the CA.
+- `ct-tls.sh` — creates `ROTORFIELD Local CA` (RSA 4096, 10 years, CA:TRUE keyCertSign/cRLSign) only once; issues a 397-day RSA-2048 leaf with CN/SAN `IP:192.168.178.238`, serverAuth EKU and keys at mode `0600`; copies only the public CA to `/srv/rotorfield/public/rotorfield-ca.crt`.
+- `nginx.conf`, `headers.conf` — port 80 serves `/rotorfield-ca.crt` and returns `308` to HTTPS for every other request. Port 443 serves `/srv/rotorfield/current` with SPA fallback, immutable one-year caching for hashed `/assets/`, no-cache for `index.html`, gzip, `application/wasm`, TLS 1.2/1.3 only, and `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, and the required CSP (`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`).
+- `rotorfield-renew-cert` + `.service` + `.timer` — weekly systemd timer. Renews the leaf only when less than 30 days remain, using the existing CA key via `openssl x509 -req`, verifies chain/SAN, validates with `nginx -t`, reloads nginx, and restores the old leaf if validation/reload fails. It refuses to regenerate or replace the CA.
+
+Initial provisioning (once; safe to re-run):
+
+```sh
+scp -r deploy/host root@192.168.178.41:/root/rotorfield-deploy/
+ssh root@192.168.178.41 'bash /root/rotorfield-deploy/host/provision.sh'
+```
+
+The script prints the CA SHA-256 fingerprint. Current deployment CA fingerprint for reference (verified after provisioning; re-provisioning keeps it):
+
+```text
+SHA256 Fingerprint=C6:81:B3:1F:2D:07:A7:E7:87:16:DB:B7:40:A8:A0:F8:74:33:64:47:0A:A6:2B:DC:90:AC:BD:65:DB:0E:C2:07
+```
+
+Do not commit certificates or keys; `.gitignore` excludes `*.pem`, `*.key`, `*.crt`, `*.csr`, `*.srl`. The private CA and leaf keys remain only in `/etc/rotorfield/tls` inside the CT (directory mode 700, keys mode 600).
+
+### Deploying a release
+
+From the repository root:
+
+```sh
+./deploy/deploy.sh
+```
+
+The script preflights CT 134 and TLS/nginx provisioning **before uploading**, runs `npm ci` and `npm run build`, tars `dist/`, uploads to the Proxmox host, `pct push`es into a new UTC-stamped directory under `/srv/rotorfield/releases/`, fixes ownership/modes, atomically switches the `/srv/rotorfield/current` symlink, reloads nginx, keeps the last three releases, and smoke-tests: CA download over HTTP, 308 redirect, HTTPS root with `curl --cacert` (no `-k`), certificate SAN, hashed JS/CSS MIME types and immutable caching. No Node runtime is required in the CT.
+
+If preflight fails, no upload happens. If smoke tests fail, the script exits non-zero; inspect the release and roll back if needed.
+
+### Rollback
+
+List releases and point `current` at the previous UTC-stamped release atomically:
+
+```sh
+ssh root@192.168.178.41 'pct exec 134 -- ls -1dt /srv/rotorfield/releases/*/'
+ssh root@192.168.178.41 "pct exec 134 -- bash -c 'set -euo pipefail
+  ln -sfn /srv/rotorfield/releases/<PREVIOUS_RELEASE> /srv/rotorfield/.current.new
+  mv -Tf /srv/rotorfield/.current.new /srv/rotorfield/current
+  nginx -t
+  systemctl reload nginx'"
+```
+
+Rollback never regenerates the CA or TLS keys. Use the same smoke checks (`curl --cacert`) after switching.
+
+## Downloading and trusting the local CA
+
+The CA certificate is available over HTTP for enrollment only:
+
+```sh
+curl -fsS http://192.168.178.238/rotorfield-ca.crt -o rotorfield-ca.crt
+openssl x509 -in rotorfield-ca.crt -noout -fingerprint -sha256
+```
+
+Compare the fingerprint with the value printed by provisioning. Trusting the local CA is a **one-time per pilot machine and per browser trust store** step. Certificate-warning bypassing (`-k` or browser "proceed anyway") is not an accepted deployment mode. Browsers and OS stores are separate, so each must import the CA.
+
+- **Debian/Ubuntu system store:** `sudo cp rotorfield-ca.crt /usr/local/share/ca-certificates/rotorfield-local-ca.crt && sudo update-ca-certificates` (then restart the browser).
+- **Fedora/RHEL:** copy to `/etc/pki/ca-trust/source/anchors/rotorfield-local-ca.crt` and run `sudo update-ca-trust`.
+- **Chromium/Chrome on Linux (NSS):** use the browser's certificate manager (Settings → Privacy and security → Security → Manage certificates → Authorities → Import, trust for websites) or NSS `certutil`:
+
+  ```sh
+  certutil -d sql:$HOME/.pki/nssdb -A -t "C,," -n "ROTORFIELD Local CA" -i rotorfield-ca.crt
+  ```
+
+- **Firefox:** Settings → Privacy & Security → View Certificates → Authorities → Import `rotorfield-ca.crt`, tick "Trust this CA to identify websites" (Firefox uses its own NSS store, separate from Chromium/OS).
+- **macOS:** import into Keychain Access, open the certificate, set "When using this certificate" to Always Trust (or use `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain rotorfield-ca.crt`).
+- **Windows:** import into `certmgr.msc` → Trusted Root Certification Authorities (or `certutil -addstore -f Root rotorfield-ca.crt`).
+
+After trusting the CA, verify without `-k`:
+
+```sh
+curl --cacert rotorfield-ca.crt https://192.168.178.238/
+openssl s_client -connect 192.168.178.238:443 -CAfile rotorfield-ca.crt </dev/null
+```
+
+Open `https://192.168.178.238/` in the browser, check `window.isSecureContext === true` (required for Firefox's Gamepad API), and complete a keyboard takeoff (`Space` to arm, hold `W` to raise throttle) or radio takeoff before relying on the deployment.
+
+## Verification commands
+
+```sh
+npm run typecheck
+npm run test
+npm run build
+npm run test:e2e
+```
+
+- Unit tests cover deterministic flight, hover drift after spool-up, Acro rate step response (90% in 100–180 ms, ≤10% overshoot), Angle recovery from 30° tilt, Horizon blend, motor saturation/thrust limits, ground contact/takeoff, ordered/reverse/out-of-order/high-speed tunnelled gates, lap 3 timer freeze, crash fade and current-lap progress clearing, safe pause reset, radio axis normalization/deadband/inversion, calibration rejection and bindings, ARM edge rules, disconnect/reconnect, keyboard fallback, lesson validators, built-in track clear-corridor checks including last gate→gate 1, storage corrupt slices/quota/memory fallback, and record/lesson persistence.
+- Playwright covers menu boot with no console errors/non-origin requests, full calibration wizard and profile reload persistence, cancel/disconnect during recalibration keeps old profile, free-flight takeoff + pause/resume safe reset, radio disconnect auto-pause and reconnect profile restoration, race countdown/arm rules/pause freeze/safe resume, school lesson checklists and Acro lock, settings tabs/edit/persist/reset, and corrupt stored JSON recovery.
+- Visual checks use the `F3` debug overlay on the Medium preset; default scenes are budgeted under 250 draw calls (measured ~19–32 calls depending on map/track).
+- Manual/deployed checks: the Proxmox CT, CA download, certificate SAN (`IP Address:192.168.178.238`), valid HTTPS via `curl --cacert`, hashed asset MIME/cache headers, nginx + renewal timer enabled, restart persistence, and a clean browser profile with the CA imported loading `https://192.168.178.238/` with `window.isSecureContext === true` and a keyboard-controlled takeoff.
+
+Physical USB-radio acceptance (real hardware) is a release-gate check that must be performed on a workstation with an actual FPV radio in USB Joystick/HID mode; see the checklist above.

@@ -1,0 +1,431 @@
+import { expect, test } from '@playwright/test';
+import {
+  LOW_SETTINGS,
+  PAD_ID,
+  armWithRadio,
+  assertCleanDiagnostics,
+  attachDiagnostics,
+  hudText,
+  installFakeRadio,
+  setPad,
+  timerSeconds,
+  waitGameReady,
+  waitRaf
+} from './helpers';
+
+test.describe('ROTORFIELD core flows', () => {
+  test('menu loads cleanly with no errors or non-origin requests', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page).toHaveTitle(/ROTORFIELD/);
+    await expect(page.locator('h1').first()).toContainText('ROTORFIELD');
+    await expect(page.getByRole('button', { name: /Free Flight/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Races/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Flight School/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Settings/ })).toBeVisible();
+    await expect(page.getByTestId('controller-pill')).toContainText('No controller');
+    await expect(page.getByText('Track Editor')).toHaveCount(0);
+    const noticeDisplay = await page.locator('.desktop-notice').evaluate((el) => getComputedStyle(el).display);
+    expect(noticeDisplay).toBe('none');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('calibration wizard completes four axes, ARM and three-position mode, and profile survives reload', async ({
+    page
+  }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, { seedProfile: false, seedSettings: false });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('controller-pill')).toContainText('needs calibration');
+    await page.getByTestId('controller-pill').click();
+    await page.waitForSelector('.settings-modal');
+    await expect(page.getByTestId('controller-status-card')).toContainText('Needs calibration');
+    await page.getByRole('button', { name: /Setup radio/ }).click();
+    await page.waitForSelector('.calibration-modal');
+    const waitCal = async (text: string) => {
+      await page.waitForFunction(
+        (t) => document.querySelector('.calibration-modal')?.textContent?.includes(t),
+        text,
+        { timeout: 15000 }
+      );
+    };
+    const waitAxis = async (axis: number, value: number, travel: number) => {
+      await page.waitForFunction(
+        ([a, v, tr]) => {
+          const modal = document.querySelector('.calibration-modal');
+          if (!modal) return false;
+          const rows = Array.from(modal.querySelectorAll('.cal-axis-row'));
+          const txt = rows[a]?.querySelector('.cal-axis-value')?.textContent ?? '';
+          if (!txt || Math.abs(parseFloat(txt) - v) > 0.03) return false;
+          const small = modal.querySelector('.cal-small')?.textContent ?? '';
+          const m = small.match(/Raw travel ([0-9.]+)/);
+          return m ? parseFloat(m[1]) >= tr - 0.02 : false;
+        },
+        [axis, value, travel] as [number, number, number],
+        { timeout: 8000 }
+      );
+    };
+    await waitCal('Step 1 of 4 · Axis: THROTTLE');
+    // Throttle: baseline is low (-1), sweep to high (+1), capture, centre at 0.02.
+    await setPad(page, { axes: { 1: 1 } });
+    await waitAxis(1, 1, 2);
+    await page.getByRole('button', { name: 'Capture axis', exact: true }).click();
+    await waitCal('Centre and release all sticks');
+    await setPad(page, { axes: { 1: 0.02 } });
+    await waitCal('Step 2 of 4 · Axis: YAW');
+
+    const sweepAxis = async (axis: number, centerVal: number, nextText: string) => {
+      await setPad(page, { axes: { [axis]: -1 } });
+      await waitAxis(axis, -1, 1);
+      await setPad(page, { axes: { [axis]: 1 } });
+      await waitAxis(axis, 1, 2);
+      await page.getByRole('button', { name: 'Capture axis', exact: true }).click();
+      await waitCal('Centre and release all sticks');
+      await setPad(page, { axes: { [axis]: centerVal } });
+      await waitCal(nextText);
+    };
+    await sweepAxis(0, 0.01, 'Step 3 of 4 · Axis: PITCH');
+    await sweepAxis(2, 0, 'Step 4 of 4 · Axis: ROLL');
+    await sweepAxis(3, -0.01, 'Flip ARM ON now.');
+    // ARM two-position switch axis 4 off -> on.
+    await setPad(page, { axes: { 4: 1 } });
+    await waitCal('Flight-mode control (optional)');
+    await page.getByRole('button', { name: 'Three-position switch' }).click();
+    await waitCal('Move the mode switch to ACRO');
+    await setPad(page, { axes: { 5: -1 } });
+    await page.getByRole('button', { name: /Capture Acro/ }).click();
+    await waitCal('Move the mode switch to HORIZON');
+    await setPad(page, { axes: { 5: 0 } });
+    await page.getByRole('button', { name: /Capture Horizon/ }).click();
+    await waitCal('Move the mode switch to ANGLE');
+    await setPad(page, { axes: { 5: 1 } });
+    await page.getByRole('button', { name: /Capture Angle/ }).click();
+    await waitCal('Calibration captured.');
+    await page.getByRole('button', { name: 'Save Profile' }).click();
+    await page.waitForSelector('.calibration-modal', { state: 'detached' });
+    const summary = page.getByTestId('binding-summary');
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('Throttle A1');
+    await expect(summary).toContainText('Yaw A0');
+    await expect(summary).toContainText('Pitch A2 inv');
+    await expect(summary).toContainText('Roll A3');
+    await expect(summary).toContainText('ARM A4');
+    await expect(summary).toContainText('Mode 3-pos A5');
+    const stored = await page.evaluate(() => ({
+      profiles: JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]'),
+      settings: JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}')
+    }));
+    expect(stored.profiles).toHaveLength(1);
+    expect(stored.profiles[0].deviceId).toBe(PAD_ID);
+    expect(stored.settings.controls.activeDeviceId).toBe(PAD_ID);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByTestId('controller-pill')).toContainText('Controller ready');
+    await page.getByTestId('controller-pill').click();
+    await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
+    await expect(page.getByTestId('binding-summary')).toContainText('Mode 3-pos A5');
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('cancelling or disconnecting during recalibration keeps the old profile', async ({ page }) => {
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByTestId('controller-pill').click();
+    await page.waitForSelector('.settings-modal');
+    const before = await page.evaluate(() => localStorage.getItem('rotorfield:v1:profiles'));
+    await page.getByRole('button', { name: /Recalibrate/ }).click();
+    await page.waitForSelector('.calibration-modal');
+    await page.waitForFunction(() => document.querySelector('.calibration-modal')?.textContent?.includes('Step 1 of 4 · Axis: THROTTLE'));
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForSelector('.calibration-modal', { state: 'detached' });
+    await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
+    expect(await page.evaluate(() => localStorage.getItem('rotorfield:v1:profiles'))).toBe(before);
+    await page.getByRole('button', { name: /Recalibrate/ }).click();
+    await page.waitForSelector('.calibration-modal');
+    await page.waitForFunction(() => document.querySelector('.calibration-modal')?.textContent?.includes('Step 1 of 4 · Axis: THROTTLE'));
+    await setPad(page, { connected: false });
+    await page.waitForSelector('.calibration-modal', { state: 'detached', timeout: 8000 });
+    await setPad(page, { connected: true });
+    await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
+    expect(await page.evaluate(() => localStorage.getItem('rotorfield:v1:profiles'))).toBe(before);
+  });
+
+  test('free flight arms with the calibrated switch, rises above 0.5 m, pauses and resumes disarmed on the pad', async ({
+    page
+  }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('controller-pill')).toContainText('Controller ready');
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    await expect(page.getByTestId('hud-mode')).toHaveText('ANGLE');
+    await armWithRadio(page);
+    await expect(page.getByTestId('hud-armed')).toContainText('ARMED');
+    await setPad(page, { axes: { 1: 0.65 } });
+    await page.waitForFunction(
+      () => parseFloat(document.querySelector('[data-testid="hud-altitude"]')?.textContent ?? '0') > 0.5,
+      null,
+      { timeout: 15000 }
+    );
+    const altitudeBefore = await hudText(page, 'hud-altitude');
+    expect(parseFloat(altitudeBefore)).toBeGreaterThan(0.5);
+    // Pause via Esc, then resume applies the safe pad reset.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-resume"]');
+    await expect(page.locator('.pause-modal')).toContainText('Resume is a safe reset');
+    await page.getByTestId('pause-resume').click();
+    await page.waitForSelector('.pause-modal', { state: 'detached' });
+    await page.waitForFunction(
+      () => parseFloat(document.querySelector('[data-testid="hud-altitude"]')?.textContent ?? '99') < 0.05,
+      null,
+      { timeout: 5000 }
+    );
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    const altAfter = parseFloat(await hudText(page, 'hud-altitude'));
+    expect(altAfter).toBeLessThan(0.05);
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('radio disconnect auto-pauses and reconnect restores the stored profile', async ({ page }) => {
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-harbor-terminal').click();
+    await waitGameReady(page);
+    await armWithRadio(page);
+    await expect(page.getByTestId('hud-armed')).toContainText('ARMED');
+    await setPad(page, { connected: false });
+    await page.waitForSelector('[data-testid="pause-resume"]', { timeout: 8000 });
+    await expect(page.locator('.pause-modal .modal-subtitle')).toContainText('radio disconnected');
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="hud-armed"] .hud-value')?.textContent === 'DISARMED',
+      null,
+      { timeout: 5000 }
+    );
+    // Reconnect while paused; profile should be reapplied and pause retained.
+    await setPad(page, { connected: true });
+    await waitRaf(page, 6);
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-testid="pause-resume"]')).toBeVisible();
+    await page.getByTestId('pause-resume').click();
+    await page.waitForSelector('.pause-modal', { state: 'detached' });
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    // Arming again through the calibrated switch proves the restored profile is active.
+    await armWithRadio(page);
+    await expect(page.getByTestId('hud-armed')).toContainText('ARMED');
+  });
+
+  test('race countdown requires armed+low throttle, freezes while paused, and resume safely resets to the pad', async ({
+    page
+  }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true, axes: [0, -1, 0, 0, -1, 1, 0, 0] });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Races/ }).click();
+    await expect(page.locator('.track-card')).toHaveCount(6);
+    await expect(page.getByTestId('record-total-apron-sprint')).toHaveText('No record');
+    await page.getByTestId('start-race-apron-sprint').click();
+    await waitGameReady(page);
+    await expect(page.getByTestId('hud-lap')).toHaveText('1/3');
+    await expect(page.getByTestId('hud-timer')).toHaveText('00:00.000');
+    await expect(page.getByTestId('hud-next-gate')).toContainText('GATE 1');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    // High throttle: ARM edge must be rejected and countdown must not start.
+    await setPad(page, { axes: { 1: 0.5, 4: -1 } });
+    await waitRaf(page, 5);
+    await setPad(page, { axes: { 4: 1 } });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="hud-prompt"]')?.textContent?.includes('Throttle must be below 5%'),
+      null,
+      { timeout: 6000 }
+    );
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    await expect(page.getByTestId('hud-countdown')).toHaveText('');
+    // Low throttle + fresh arm starts 3.0 s countdown.
+    await setPad(page, { axes: { 1: -1, 4: -1 } });
+    await waitRaf(page, 5);
+    await page.waitForTimeout(120);
+    await setPad(page, { axes: { 4: 1 } });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="hud-countdown"]')?.textContent?.trim() === '3',
+      null,
+      { timeout: 8000 }
+    );
+    await expect(page.getByTestId('hud-armed')).toContainText('ARMED');
+    await expect(page.getByTestId('hud-timer')).toHaveText('00:00.000');
+    // Pause freezes countdown and timer.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-resume"]');
+    const pausedCountdown = await hudText(page, 'hud-countdown');
+    await page.waitForTimeout(700);
+    expect(await hudText(page, 'hud-countdown')).toBe(pausedCountdown);
+    expect(await hudText(page, 'hud-timer')).toBe('00:00.000');
+    await page.getByTestId('pause-resume').click();
+    await page.waitForSelector('.pause-modal', { state: 'detached' });
+    // Resume resets to the pad disarmed, cancels countdown back to ready, no airborne disarmed drone.
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    await expect(page.getByTestId('hud-countdown')).toHaveText('');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    await expect(page.getByTestId('hud-timer')).toHaveText('00:00.000');
+    expect(parseFloat(await hudText(page, 'hud-altitude'))).toBeLessThan(0.05);
+    // Re-arm and let countdown finish into a running clock.
+    await setPad(page, { axes: { 4: -1 } });
+    await waitRaf(page, 5);
+    await page.waitForTimeout(120);
+    await setPad(page, { axes: { 4: 1 } });
+    await page.waitForFunction(
+      () => {
+        const t = document.querySelector('[data-testid="hud-timer"]')?.textContent ?? '';
+        const p = t.split(':');
+        const sec = p.length === 2 ? Number(p[0]) * 60 + Number(p[1]) : 0;
+        return sec > 0.05;
+      },
+      null,
+      { timeout: 20000 }
+    );
+    // Pause freezes the running clock.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-resume"]');
+    const pausedTime = await hudText(page, 'hud-timer');
+    expect(timerSeconds(pausedTime)).toBeGreaterThan(0.05);
+    await page.waitForTimeout(600);
+    expect(await hudText(page, 'hud-timer')).toBe(pausedTime);
+    await page.getByTestId('pause-resume').click();
+    await page.waitForSelector('.pause-modal', { state: 'detached' });
+    // Running race: elapsed time and completed laps kept; drone back on pad disarmed.
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Re-arm with throttle low');
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    expect(parseFloat(await hudText(page, 'hud-altitude'))).toBeLessThan(0.05);
+    expect(timerSeconds(await hudText(page, 'hud-timer'))).toBeGreaterThanOrEqual(timerSeconds(pausedTime) - 0.001);
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('flight school lessons open with the correct checklist, lock Acro, and Retry/Exit work', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Flight School/ }).click();
+    await expect(page.locator('.lesson-card')).toHaveCount(6);
+    await page.getByTestId('start-lesson-precision-rings').click();
+    await waitGameReady(page);
+    await page.waitForSelector('[data-testid="lesson-panel"]');
+    await expect(page.getByTestId('lesson-title')).toHaveText('Precision Rings');
+    await expect(page.locator('.lesson-checks li span:last-child')).toHaveText([
+      'Ring 1 — hold 0.5 s',
+      'Ring 2 — hold 0.5 s',
+      'Ring 3 — hold 0.5 s',
+      'Ring 4 — hold 0.5 s'
+    ]);
+    await expect(page.locator('.lesson-instruction')).toContainText('0.6 m');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    // Arm and check the lesson timer starts.
+    await armWithRadio(page);
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="lesson-timer"]')?.textContent !== '00:00.000',
+      null,
+      { timeout: 8000 }
+    );
+    await page.getByTestId('lesson-retry').click();
+    await expect(page.getByTestId('hud-armed')).toContainText('DISARMED');
+    await expect(page.getByTestId('lesson-timer')).toHaveText('00:00.000');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
+    await page.getByTestId('lesson-exit').click();
+    await page.waitForSelector('.menu-screen', { timeout: 5000 });
+    // Acro lesson: checklist plus locked Acro mode.
+    await page.getByRole('button', { name: /Flight School/ }).click();
+    await page.getByTestId('start-lesson-acro-roll-flip').click();
+    await waitGameReady(page);
+    await page.waitForSelector('[data-testid="lesson-panel"]');
+    await expect(page.getByTestId('lesson-title')).toHaveText('Acro Roll & Flip');
+    await expect(page.locator('.lesson-checks li span:last-child')).toHaveText([
+      'Reach 1.5 m',
+      'Inverted roll (right vector down)',
+      'Upright recovery 0.5 s',
+      'Inverted pitch flip (forward vector down)',
+      'Final upright recovery 0.5 s · keep 1–6 m throughout'
+    ]);
+    await expect(page.locator('.lesson-tags')).toContainText('MODE LOCKED · ACRO');
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="hud-mode"]')?.textContent === 'ACRO',
+      null,
+      { timeout: 5000 }
+    );
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('settings tabs edit live, persist across reload, and Reset Settings keeps profiles', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, {
+      seedProfile: true,
+      seedSettings: true,
+      settings: { ...LOW_SETTINGS, controls: { activeDeviceId: PAD_ID } }
+    });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Settings/ }).click();
+    await page.waitForSelector('.settings-modal');
+    for (const tab of ['Controls', 'Flight', 'Camera', 'Video', 'Display', 'Audio']) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(page.locator('.tab-panel')).toBeVisible();
+    }
+    const setRange = async (selector: string, value: string) => {
+      await page.locator(selector).evaluate((el, v) => {
+        const input = el as HTMLInputElement;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, v);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+    };
+    await page.getByRole('tab', { name: 'Flight' }).click();
+    await setRange('#flight-roll-rate', '900');
+    await page.getByRole('tab', { name: 'Audio' }).click();
+    await setRange('#audio-master', '55');
+    await page.waitForFunction(() => {
+      const s = JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}');
+      return s.flight?.rollPitchRate === 900 && s.audio?.master === 55;
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Settings/ }).click();
+    await page.waitForSelector('.settings-modal');
+    await page.getByRole('tab', { name: 'Flight' }).click();
+    await expect(page.locator('#flight-roll-rate')).toHaveValue('900');
+    await page.getByRole('button', { name: 'Reset Settings' }).click();
+    await page.getByRole('tab', { name: 'Flight' }).click();
+    await expect(page.locator('#flight-roll-rate')).toHaveValue('800');
+    await page.getByRole('tab', { name: 'Controls' }).click();
+    await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
+    const profileCount = await page.evaluate(() => JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]').length);
+    expect(profileCount).toBe(1);
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('corrupt stored JSON falls back to defaults without crashing', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('rotorfield:v1:settings', '{broken settings');
+      localStorage.setItem('rotorfield:v1:profiles', '{"not":"an array"}');
+      localStorage.setItem('rotorfield:v1:records', 'null');
+      localStorage.setItem('rotorfield:v1:school', '[oops');
+    });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.locator('h1').first()).toContainText('ROTORFIELD');
+    await expect(page.locator('.storage-banner')).toBeVisible();
+    await expect(page.locator('.storage-banner')).toContainText('defaults used');
+    await page.getByRole('button', { name: /Settings/ }).click();
+    await page.waitForSelector('.settings-modal');
+    await page.getByRole('tab', { name: 'Flight' }).click();
+    await expect(page.locator('#flight-roll-rate')).toHaveValue('800');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.settings-modal', { state: 'detached' });
+    expect(diag.pageErrors).toEqual([]);
+    expect(diag.consoleErrors).toEqual([]);
+  });
+
+});
