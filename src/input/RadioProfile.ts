@@ -304,6 +304,8 @@ export interface WizardSnapshot {
   capture: WizardAxisCapture | null;
   liveAxes: number[];
   centerElapsed: number;
+  centerStarted: boolean;
+  centerNear: boolean;
   armStableElapsed: number;
   maxTravel: number;
   error: string | null;
@@ -312,8 +314,9 @@ export interface WizardSnapshot {
 }
 
 const ARM_OFF_STABLE_SECONDS = 0.2;
-const CENTER_AVERAGE_SECONDS = 0.4;
-const CENTER_NEAR_FRACTION = 0.45;
+export const CENTER_AVERAGE_SECONDS = 1.2;
+/** Allowed distance from the captured midpoint while centre averaging, as a fraction of half-travel. */
+const CENTER_NEAR_FRACTION = 0.25;
 const AXIS_SETTLE_SECONDS = 0.1;
 
 export class CalibrationWizard {
@@ -342,7 +345,8 @@ export class CalibrationWizard {
   private capCandidate = -1;
   private centerSum = 0;
   private centerSumTime = 0;
-  private centerWaitElapsed = 0;
+  private centerStarted = false;
+  private centerNear = false;
   private armBaseAxes: number[] = [];
   private armBaseButtons: boolean[] = [];
   private armPrevButtons: boolean[] = [];
@@ -384,6 +388,8 @@ export class CalibrationWizard {
       capture: this.capture ? { ...this.capture } : null,
       liveAxes: [...this.liveAxes],
       centerElapsed: this.centerElapsed,
+      centerStarted: this.centerStarted,
+      centerNear: this.centerNear,
       armStableElapsed: this.armStableElapsed,
       maxTravel: this.maxAxisTravel,
       error: this.error,
@@ -407,11 +413,27 @@ export class CalibrationWizard {
   private beginAxisCapture(pad: GamepadLike): void {
     this.stage = 'axis-capture';
     this.capture = null;
-    this.centerElapsed = 0;
-    this.centerSum = 0;
-    this.centerSumTime = 0;
+    this.resetCenterState();
     this.resetCaptureTracking(readAxes(pad));
     this.baseReady = true;
+  }
+
+  private resetCenterAverage(): void {
+    this.centerSum = 0;
+    this.centerSumTime = 0;
+    this.centerElapsed = 0;
+  }
+
+  private resetCenterState(): void {
+    this.resetCenterAverage();
+    this.centerStarted = false;
+    this.centerNear = false;
+  }
+
+  private isCenterNear(value: number, cap: WizardAxisCapture): boolean {
+    const midpoint = (cap.rawMin + cap.rawMax) / 2;
+    const halfSpan = (cap.rawMax - cap.rawMin) / 2;
+    return Math.abs(value - midpoint) <= CENTER_NEAR_FRACTION * halfSpan;
   }
 
   /** Largest observed raw travel across axes; used by the calibration UI. */
@@ -586,12 +608,38 @@ export class CalibrationWizard {
     // Direction prompts: throttle low→high, yaw left→right, pitch forward→back, roll left→right.
     const inverted = name === 'pitch' ? toRaw > fromRaw : toRaw < fromRaw;
     this.capture = { axis: candidate, fromRaw, toRaw, rawMin, rawMax, inverted };
-    this.centerElapsed = 0;
-    this.centerSum = 0;
-    this.centerSumTime = 0;
-    this.centerWaitElapsed = 0;
+    this.resetCenterState();
+    this.centerNear = this.isCenterNear(rawAxis(pad, candidate), this.capture);
     this.stage = 'axis-center';
     this.error = null;
+    return true;
+  }
+
+  /** Explicit pilot confirmation that the stick is released near centre before averaging starts. */
+  captureCenterNow(pad: GamepadLike): boolean {
+    const cap = this.capture;
+    if (this.stage !== 'axis-center' || !cap) return false;
+    this.updateLiveAxes(pad);
+    const value = rawAxis(pad, cap.axis);
+    if (!this.isCenterNear(value, cap)) {
+      this.centerNear = false;
+      this.centerStarted = false;
+      this.resetCenterAverage();
+      this.error = 'Centre and release the stick before clicking Capture centre.';
+      return false;
+    }
+    this.centerNear = true;
+    this.centerStarted = true;
+    this.resetCenterAverage();
+    this.error = null;
+    return true;
+  }
+
+  /** Return to this axis's sweep step without leaving the wizard. */
+  restartAxisCapture(pad: GamepadLike): boolean {
+    if (this.stage !== 'axis-center') return false;
+    this.error = null;
+    this.beginAxisCapture(pad);
     return true;
   }
 
@@ -647,14 +695,15 @@ export class CalibrationWizard {
           return;
         }
         const value = rawAxis(pad, cap.axis);
-        const midpoint = (cap.rawMin + cap.rawMax) / 2;
-        const range = cap.rawMax - cap.rawMin;
-        if (Math.abs(value - midpoint) > CENTER_NEAR_FRACTION * range) {
-          // Still at an endpoint or far off centre: give the pilot time to release.
-          // After a grace period, sample anyway so an incomplete sweep fails visibly
-          // instead of hanging forever.
-          this.centerWaitElapsed += step;
-          if (this.centerWaitElapsed < 0.5) return;
+        const near = this.isCenterNear(value, cap);
+        this.centerNear = near;
+        if (!this.centerStarted) return;
+        if (!near) {
+          this.centerStarted = false;
+          this.resetCenterAverage();
+          this.error =
+            'Keep the stick centred during the 1.2 s average. Move it back and click Capture centre again.';
+          return;
         }
         this.centerSum += value * step;
         this.centerSumTime += step;

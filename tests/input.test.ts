@@ -67,7 +67,11 @@ function sweepAxis(
   expect(wizard.captureAxisNow(pad), `capture axis ${axis}`).toBe(true);
   expect(wizard.stage, `axis ${axis} capture`).toBe('axis-center');
   pad.axes[axis] = centerValue;
-  for (let i = 0; i < 25; i++) wizard.update(pad, HOLD); // 0.5 s > 0.4 s average
+  wizard.update(pad, HOLD);
+  expect(wizard.captureCenterNow(pad), `capture centre ${axis}`).toBe(true);
+  // Up to 1.4 s; stop as soon as the 1.2 s average completes.
+  for (let i = 0; i < 70 && wizard.stage === 'axis-center'; i++) wizard.update(pad, HOLD);
+  expect(wizard.stage).not.toBe('axis-center');
 }
 
 function calibrateFourAxes(pad: ReturnType<typeof makePad>): CalibrationWizard {
@@ -354,7 +358,48 @@ describe('calibration wizard', () => {
     expect(wizard.capture).toMatchObject({ axis: 1 });
   });
 
-  it('does not hang on an incomplete one-sided sweep; centre validation rejects it', () => {
+  it('waits for Capture centre, requires the stick near centre, and averages for 1.2 s', () => {
+    const pad = makePad();
+    pad.axes[1] = -1;
+    const wizard = new CalibrationWizard(pad.id);
+    wizard.update(pad, HOLD);
+    pad.axes[1] = 1;
+    wizard.update(pad, HOLD);
+    expect(wizard.captureAxisNow(pad)).toBe(true);
+    expect(wizard.stage).toBe('axis-center');
+    expect(wizard.snapshot().centerNear).toBe(false);
+    // Nothing starts until the centre button is clicked; the stick still at +1 is rejected.
+    for (let i = 0; i < 75; i++) wizard.update(pad, HOLD); // 1.5 s
+    expect(wizard.stage).toBe('axis-center');
+    expect(wizard.snapshot().centerElapsed).toBe(0);
+    expect(wizard.captureCenterNow(pad)).toBe(false);
+    expect(wizard.error).toMatch(/Centre and release/);
+    // Centre the stick; progress only starts after explicit click and does not finish early.
+    pad.axes[1] = 0.02;
+    wizard.update(pad, HOLD);
+    expect(wizard.snapshot().centerNear).toBe(true);
+    expect(wizard.captureCenterNow(pad)).toBe(true);
+    expect(wizard.snapshot().centerStarted).toBe(true);
+    for (let i = 0; i < 40; i++) wizard.update(pad, HOLD); // 0.8 s
+    expect(wizard.stage).toBe('axis-center');
+    expect(wizard.snapshot().centerElapsed).toBeCloseTo(0.8, 2);
+    // Moving off centre during averaging cancels the average and asks for a retry.
+    pad.axes[1] = 1;
+    wizard.update(pad, HOLD);
+    expect(wizard.stage).toBe('axis-center');
+    expect(wizard.snapshot().centerStarted).toBe(false);
+    expect(wizard.snapshot().centerElapsed).toBe(0);
+    expect(wizard.error).toMatch(/Keep the stick centred/);
+    // Recentre, click Capture centre, and complete the 1.2 s average.
+    pad.axes[1] = 0.02;
+    wizard.update(pad, HOLD);
+    expect(wizard.captureCenterNow(pad)).toBe(true);
+    for (let i = 0; i < 70; i++) wizard.update(pad, HOLD); // 1.4 s > 1.2 s
+    expect(wizard.stage).toBe('axis-capture');
+    expect(wizard.axes.throttle?.rawCentre).toBeCloseTo(0.02, 2);
+  });
+
+  it('rejects an off-centre one-sided sweep and lets the pilot restart the axis', () => {
     const pad = makePad();
     pad.axes[0] = 0;
     pad.axes[1] = 0;
@@ -365,13 +410,19 @@ describe('calibration wizard', () => {
     wizard.update(pad, HOLD);
     expect(wizard.captureAxisNow(pad)).toBe(true);
     expect(wizard.capture).toMatchObject({ rawMin: 0, rawMax: 1 });
-    // Return to centre (which equals the captured min): after the grace period it
-    // samples, rejects the centre and returns to capture rather than hanging.
+    // Released centre equals the captured min; Capture centre is refused, not hung.
     pad.axes[1] = 0;
-    for (let i = 0; i < 15; i++) wizard.update(pad, 0.1);
+    wizard.update(pad, HOLD);
+    expect(wizard.snapshot().centerNear).toBe(false);
+    expect(wizard.captureCenterNow(pad)).toBe(false);
+    expect(wizard.stage).toBe('axis-center');
+    expect(wizard.error).toMatch(/Centre and release/);
+    // Restart Axis returns to a fresh sweep for the same stick.
+    expect(wizard.restartAxisCapture(pad)).toBe(true);
     expect(wizard.stage).toBe('axis-capture');
-    expect(wizard.error).toMatch(/between/);
+    expect(wizard.error).toBeNull();
     expect(wizard.axes.throttle).toBeUndefined();
+    expect(wizard.restartAxisCapture(pad)).toBe(false);
   });
 
   it('rejects reusing an axis for a second stick control', () => {

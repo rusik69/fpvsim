@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal } from './Modal';
 import {
   CALIBRATION_ORDER,
+  CENTER_AVERAGE_SECONDS,
   CalibrationWizard,
   type GamepadLike,
   type WizardSnapshot
@@ -126,6 +127,24 @@ export function CalibrationModal() {
     setSnap(wizard.snapshot());
   };
 
+  const captureCentre = () => {
+    const wizard = wizardRef.current;
+    if (!wizard || !deviceId) return;
+    const pad = findPad(deviceId);
+    if (!pad) return;
+    wizard.captureCenterNow(pad);
+    setSnap(wizard.snapshot());
+  };
+
+  const restartAxis = () => {
+    const wizard = wizardRef.current;
+    if (!wizard || !deviceId) return;
+    const pad = findPad(deviceId);
+    if (!pad) return;
+    wizard.restartAxisCapture(pad);
+    setSnap(wizard.snapshot());
+  };
+
   const captureMode = () => {
     const wizard = wizardRef.current;
     if (!wizard || !deviceId) return;
@@ -236,11 +255,47 @@ export function CalibrationModal() {
           {stage === 'axis-center' ? (
             <>
               <h3>Centre and release all sticks.</h3>
-              <p>Hold still for 0.4 s while the centre is averaged.</p>
-              <div className="cal-progress">
-                <div className="cal-progress-fill" style={{ width: `${Math.min(100, ((snap?.centerElapsed ?? 0) / 0.4) * 100)}%` }} />
+              {snap?.centerStarted ? (
+                <>
+                  <p>Hold still for {CENTER_AVERAGE_SECONDS.toFixed(1)} s while the centre is averaged.</p>
+                  <div className="cal-progress">
+                    <div
+                      className="cal-progress-fill"
+                      style={{
+                        width: `${Math.min(100, ((snap?.centerElapsed ?? 0) / CENTER_AVERAGE_SECONDS) * 100)}%`
+                      }}
+                    />
+                  </div>
+                  <p className="cal-small">
+                    {(snap?.centerElapsed ?? 0).toFixed(2)} / {CENTER_AVERAGE_SECONDS.toFixed(2)} s
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Release the stick so this axis returns to the middle of its travel, then click
+                    Capture centre. Take your time — averaging does not start on its own.
+                  </p>
+                  <p className="cal-small">
+                    {snap?.centerNear
+                      ? 'Stick is near centre — ready to capture.'
+                      : 'Move this stick nearer centre to enable Capture centre.'}
+                  </p>
+                </>
+              )}
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={captureCentre}
+                  disabled={waiting || !snap?.centerNear || Boolean(snap?.centerStarted)}
+                >
+                  Capture centre
+                </button>
+                <button type="button" className="btn" onClick={restartAxis} disabled={waiting}>
+                  Restart axis
+                </button>
               </div>
-              <p className="cal-small">{(snap?.centerElapsed ?? 0).toFixed(2)} / 0.40 s</p>
             </>
           ) : null}
 

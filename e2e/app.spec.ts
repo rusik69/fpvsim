@@ -73,7 +73,13 @@ test.describe('ROTORFIELD core flows', () => {
     await waitAxis(1, 1, 2);
     await page.getByRole('button', { name: 'Capture axis', exact: true }).click();
     await waitCal('Centre and release all sticks');
+    const captureCentreButton = page.getByRole('button', { name: 'Capture centre', exact: true });
+    await expect(page.getByRole('button', { name: 'Restart axis', exact: true })).toBeVisible();
+    await expect(captureCentreButton).toBeDisabled();
     await setPad(page, { axes: { 1: 0.02 } });
+    await expect(captureCentreButton).toBeEnabled();
+    await captureCentreButton.click();
+    await waitCal('Hold still for 1.2 s');
     await waitCal('Step 2 of 4 · Axis: YAW');
 
     const sweepAxis = async (axis: number, centerVal: number, nextText: string) => {
@@ -83,7 +89,10 @@ test.describe('ROTORFIELD core flows', () => {
       await waitAxis(axis, 1, 2);
       await page.getByRole('button', { name: 'Capture axis', exact: true }).click();
       await waitCal('Centre and release all sticks');
+      await expect(captureCentreButton).toBeDisabled();
       await setPad(page, { axes: { [axis]: centerVal } });
+      await expect(captureCentreButton).toBeEnabled();
+      await captureCentreButton.click();
       await waitCal(nextText);
     };
     await sweepAxis(0, 0.01, 'Step 3 of 4 · Axis: PITCH');
