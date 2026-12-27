@@ -278,3 +278,91 @@ describe('metal and container texture sets', () => {
     rust.roughnessMap.dispose();
   });
 });
+
+const timberKinds: SurfaceKind[] = [
+  'wood-planks',
+  'siding',
+  'shingle',
+  'roof-tile',
+  'carpet',
+  'indoor-wall',
+  'fabric'
+];
+
+function darkRowBands(data: Uint8Array, size: number): number {
+  const means: number[] = [];
+  for (let y = 0; y < size; y++) {
+    let sum = 0;
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+    }
+    means.push(sum / size);
+  }
+  const overall = means.reduce((a, b) => a + b, 0) / size;
+  let bands = 0;
+  let inBand = false;
+  for (const m of means) {
+    const dark = m < overall - 16;
+    if (dark && !inBand) bands++;
+    inBand = dark;
+  }
+  return bands;
+}
+
+describe('timber, roofing, and interior texture sets', () => {
+  it('builds every kind with bounded roughness and clamps large dimensions to 512', () => {
+    for (const kind of timberKinds) {
+      expect(SURFACE_KINDS).toContain(kind);
+      const set = buildSurfaceTextureSet(kind, 64, 2);
+      const rough = set.roughnessMap.image.data as Uint8Array;
+      let sum = 0;
+      let n = 0;
+      for (let i = 1; i < rough.length; i += 4) {
+        sum += rough[i];
+        n++;
+      }
+      const mean = sum / n / 255;
+      expect(Number.isFinite(mean)).toBe(true);
+      expect(mean).toBeGreaterThanOrEqual(0.15);
+      expect(mean).toBeLessThanOrEqual(0.98);
+      expect(set.map.image.width).toBe(64);
+      set.map.dispose();
+      set.normalMap.dispose();
+      set.roughnessMap.dispose();
+    }
+    const carpet = buildSurfaceTextureSet('carpet', 64, 2);
+    const rough = carpet.roughnessMap.image.data as Uint8Array;
+    let sum = 0;
+    let n = 0;
+    for (let i = 1; i < rough.length; i += 4) {
+      sum += rough[i];
+      n++;
+    }
+    expect(sum / n / 255).toBeGreaterThan(0.75);
+    carpet.map.dispose();
+    carpet.normalMap.dispose();
+    carpet.roughnessMap.dispose();
+
+    const huge = buildSurfaceTextureSet('concrete', 1024, 1);
+    expect(huge.map.image.width).toBeLessThanOrEqual(512);
+    expect(huge.map.image.height).toBeLessThanOrEqual(512);
+    huge.map.dispose();
+    huge.normalMap.dispose();
+    huge.roughnessMap.dispose();
+  });
+
+  it('renders plank seams and shingle rows as dark row bands', () => {
+    const planks = buildSurfaceTextureSet('wood-planks', 256, 4);
+    expect(darkRowBands(planks.map.image.data as Uint8Array, 256)).toBeGreaterThanOrEqual(6);
+    planks.map.dispose();
+    planks.normalMap.dispose();
+    planks.roughnessMap.dispose();
+
+    const shingles = buildSurfaceTextureSet('shingle', 256, 4);
+    expect(darkRowBands(shingles.map.image.data as Uint8Array, 256)).toBeGreaterThanOrEqual(8);
+    shingles.map.dispose();
+    shingles.normalMap.dispose();
+    shingles.roughnessMap.dispose();
+  });
+});

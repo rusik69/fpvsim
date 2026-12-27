@@ -22,7 +22,14 @@ export type SurfaceKind =
   | 'rust'
   | 'container'
   | 'ship-hull'
-  | 'car-paint';
+  | 'car-paint'
+  | 'wood-planks'
+  | 'siding'
+  | 'shingle'
+  | 'roof-tile'
+  | 'carpet'
+  | 'indoor-wall'
+  | 'fabric';
 
 export interface SurfaceTextureSet {
   map: THREE.DataTexture;
@@ -42,7 +49,14 @@ export const SURFACE_KINDS: readonly SurfaceKind[] = [
   'rust',
   'container',
   'ship-hull',
-  'car-paint'
+  'car-paint',
+  'wood-planks',
+  'siding',
+  'shingle',
+  'roof-tile',
+  'carpet',
+  'indoor-wall',
+  'fabric'
 ];
 
 function gray(value: number): [number, number, number] {
@@ -251,6 +265,115 @@ function surfaceSample(kind: SurfaceKind, u: number, v: number, x: number, y: nu
         b: toByte(tone * 1.02),
         roughness: 0.2 + n * 0.1 + flake * 0.05,
         height: 0.5 + (n - 0.5) * 0.04 + (flake - 0.5) * 0.03
+      };
+    }
+    case 'wood-planks': {
+      const plankCount = 8;
+      const row = Math.floor(v * plankCount);
+      const pv = ((v * plankCount) % 1 + 1) % 1;
+      const seam = pv < 0.045 || pv > 0.96;
+      const grain = fbm2(u * 2.5 + row * 3.1, v * 48, seed + row * 7, 3);
+      const variation = hash2(row, 3, seed) - 0.5;
+      const tone = 128 + variation * 22 + (grain - 0.5) * 36 - (seam ? 62 : 0);
+      return {
+        r: toByte(tone * 1.12),
+        g: toByte(tone * 0.84),
+        b: toByte(tone * 0.58),
+        roughness: 0.62 + grain * 0.16,
+        height: 0.54 + variation * 0.06 + (grain - 0.5) * 0.08 - (seam ? 0.14 : 0)
+      };
+    }
+    case 'siding': {
+      const rows = 10;
+      const row = Math.floor(v * rows);
+      const pv = ((v * rows) % 1 + 1) % 1;
+      const n = fbm2(u * 4, v * 20, seed + 3, 3);
+      const variation = hash2(row, 5, seed + 11) - 0.5;
+      const lapShadow = pv > 0.93 ? (pv - 0.93) / 0.07 : 0;
+      const tone = 156 + variation * 8 + (n - 0.5) * 10 - pv * 9 - lapShadow * 44;
+      return {
+        r: toByte(tone * 0.98),
+        g: toByte(tone),
+        b: toByte(tone * 1.03),
+        roughness: 0.56 + n * 0.13,
+        height: 0.66 - pv * 0.18 + (n - 0.5) * 0.04
+      };
+    }
+    case 'shingle': {
+      const rows = 12;
+      const cols = 6;
+      const row = Math.floor(v * rows);
+      const offset = row % 2 === 0 ? 0 : 0.5;
+      const col = Math.floor(u * cols + offset);
+      const pv = ((v * rows) % 1 + 1) % 1;
+      const pu = ((u * cols + offset) % 1 + 1) % 1;
+      const seam = pu < 0.055 || pv < 0.13;
+      const variation = hash2(col, row, seed + 13) - 0.5;
+      const grain = hash2(x, y, seed + 61);
+      const n = fbm2(u * 9, v * 9, seed + 5, 3);
+      const tone = 88 + variation * 22 + (n - 0.5) * 14 + (grain - 0.5) * 16 - (seam ? 38 : 0);
+      return {
+        r: toByte(tone),
+        g: toByte(tone * 1.01),
+        b: toByte(tone * 1.04),
+        roughness: 0.82 + n * 0.14,
+        height: 0.55 + variation * 0.09 + (grain - 0.5) * 0.1 - (seam ? 0.1 : 0)
+      };
+    }
+    case 'roof-tile': {
+      const rows = 10;
+      const cols = 8;
+      const row = Math.floor(v * rows);
+      const col = Math.floor(u * cols);
+      const pv = ((v * rows) % 1 + 1) % 1;
+      const pu = ((u * cols) % 1 + 1) % 1;
+      const arc = Math.sin(pu * Math.PI);
+      const seam = pv < 0.1 || pu < 0.05;
+      const variation = hash2(col, row, seed + 17) - 0.5;
+      const n = fbm2(u * 8, v * 8, seed + 2, 3);
+      const tone = 114 + arc * 22 + variation * 16 + (n - 0.5) * 12 - (seam ? 36 : 0);
+      return {
+        r: toByte(tone * 1.16),
+        g: toByte(tone * 0.74),
+        b: toByte(tone * 0.54),
+        roughness: 0.7 + n * 0.16,
+        height: 0.42 + arc * 0.26 + variation * 0.07 - (seam ? 0.12 : 0)
+      };
+    }
+    case 'carpet': {
+      const n = fbm2(u * 18, v * 18, seed, 3);
+      const fiber = hash2(x, y, seed + 37);
+      const tone = 118 + (n - 0.5) * 18 + (fiber - 0.5) * 24;
+      return {
+        r: toByte(tone),
+        g: toByte(tone * 0.98),
+        b: toByte(tone * 0.94),
+        roughness: 0.9 + n * 0.08,
+        height: 0.5 + (fiber - 0.5) * 0.26 + (n - 0.5) * 0.1
+      };
+    }
+    case 'indoor-wall': {
+      const n = fbm2(u * 4, v * 4, seed + 9, 3);
+      const stipple = hash2(x, y, seed + 27);
+      const tone = 198 + (n - 0.5) * 10 + (stipple - 0.5) * 5;
+      return {
+        r: toByte(tone),
+        g: toByte(tone * 0.99),
+        b: toByte(tone * 0.95),
+        roughness: 0.84 + n * 0.08,
+        height: 0.5 + (n - 0.5) * 0.05 + (stipple - 0.5) * 0.03
+      };
+    }
+    case 'fabric': {
+      const weave = Math.sin(u * Math.PI * 48) * Math.sin(v * Math.PI * 48);
+      const n = fbm2(u * 12, v * 12, seed + 4, 2);
+      const tone = 126 + weave * 12 + (n - 0.5) * 12;
+      return {
+        r: toByte(tone),
+        g: toByte(tone * 0.99),
+        b: toByte(tone * 0.97),
+        roughness: 0.86 + n * 0.08,
+        height: 0.5 + weave * 0.12 + (n - 0.5) * 0.06
       };
     }
   }
