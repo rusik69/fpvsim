@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
   fbm2,
   hash2,
@@ -7,6 +8,11 @@ import {
   surfacePixels,
   valueNoise2
 } from '../src/render/textureMath';
+import {
+  buildSurfaceTextureSet,
+  SURFACE_KINDS,
+  type SurfaceKind
+} from '../src/render/textures';
 
 describe('textureMath', () => {
   it('produces deterministic bounded noise', () => {
@@ -130,6 +136,74 @@ describe('textureMath', () => {
       expect(Number.isFinite(v)).toBe(true);
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(255);
+    }
+  });
+});
+
+const hardSurfaceKinds: SurfaceKind[] = ['concrete', 'brick', 'plaster', 'asphalt', 'runway', 'gravel'];
+
+describe('surface texture sets', () => {
+  it('builds deterministic RGBA DataTextures with expected settings', () => {
+    for (const kind of hardSurfaceKinds) {
+      expect(SURFACE_KINDS).toContain(kind);
+      const a = buildSurfaceTextureSet(kind, 64, 7);
+      const b = buildSurfaceTextureSet(kind, 64, 7);
+      expect(a.map).toBeInstanceOf(THREE.DataTexture);
+      expect(a.normalMap).toBeInstanceOf(THREE.DataTexture);
+      expect(a.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+      for (const tex of [a.map, a.normalMap, a.roughnessMap]) {
+        expect(tex.image.width).toBe(64);
+        expect(tex.image.height).toBe(64);
+        expect(tex.wrapS).toBe(THREE.RepeatWrapping);
+        expect(tex.wrapT).toBe(THREE.RepeatWrapping);
+        expect(tex.minFilter).toBe(THREE.LinearMipmapLinearFilter);
+        expect(tex.generateMipmaps).toBe(true);
+      }
+      expect(a.map.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(a.normalMap.colorSpace).toBe(THREE.NoColorSpace);
+      expect(a.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);
+      expect(a.map.image.data).toEqual(b.map.image.data);
+      expect(a.normalMap.image.data).toEqual(b.normalMap.image.data);
+      expect(a.roughnessMap.image.data).toEqual(b.roughnessMap.image.data);
+      a.map.dispose();
+      a.normalMap.dispose();
+      a.roughnessMap.dispose();
+      b.map.dispose();
+      b.normalMap.dispose();
+      b.roughnessMap.dispose();
+    }
+  });
+
+  it('produces varied albedo and non-zero tangential normal variance', () => {
+    for (const kind of hardSurfaceKinds) {
+      const set = buildSurfaceTextureSet(kind, 96, 3);
+      const albedo = set.map.image.data as Uint8Array;
+      const levels = new Set<number>();
+      for (let i = 0; i < albedo.length; i += 4) {
+        levels.add(Math.round(albedo[i] * 0.299 + albedo[i + 1] * 0.587 + albedo[i + 2] * 0.114));
+      }
+      expect(levels.size).toBeGreaterThan(4);
+
+      const normals = set.normalMap.image.data as Uint8Array;
+      let sumX = 0;
+      let sumY = 0;
+      let sumX2 = 0;
+      let sumY2 = 0;
+      const count = normals.length / 4;
+      for (let i = 0; i < normals.length; i += 4) {
+        const nx = normals[i] / 255 - 0.5;
+        const ny = normals[i + 1] / 255 - 0.5;
+        sumX += nx;
+        sumY += ny;
+        sumX2 += nx * nx;
+        sumY2 += ny * ny;
+      }
+      const varX = sumX2 / count - (sumX / count) ** 2;
+      const varY = sumY2 / count - (sumY / count) ** 2;
+      expect(varX + varY).toBeGreaterThan(0.0002);
+      set.map.dispose();
+      set.normalMap.dispose();
+      set.roughnessMap.dispose();
     }
   });
 });
