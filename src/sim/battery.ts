@@ -1,4 +1,4 @@
-import type { DroneSpec } from '../content/drones';
+import type { AircraftSpec } from '../content/aircraft';
 import { clamp, smoothstep } from './math';
 
 export type BatteryWarning = 'ok' | 'low' | 'critical' | 'empty';
@@ -16,10 +16,10 @@ export interface BatteryTelemetry {
 }
 
 export class BatteryModel {
-  readonly spec: DroneSpec;
+  readonly spec: AircraftSpec;
   state: BatteryTelemetry;
 
-  constructor(spec: DroneSpec) {
+  constructor(spec: AircraftSpec) {
     this.spec = spec;
     this.state = {
       voltageV: spec.batteryCells * 4.2,

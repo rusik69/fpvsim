@@ -14,8 +14,15 @@ import { QUALITY_PRESETS } from '../data/schemas';
 import { LIMITS, MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
 import { gateApertureCenterY } from '../content/gates';
-import type { DroneSpec } from '../content/drones';
-import { FIXED_DT, MAX_STEPS_PER_FRAME, type SimInput } from '../sim/flight';
+import {
+  AIRCRAFT_LIST,
+  getAircraftSpec,
+  type AircraftId,
+  type AircraftSpec
+} from '../content/aircraft';
+import { aircraftSwapRejection } from './aircraftRules';
+import { FIXED_DT, MAX_STEPS_PER_FRAME } from '../sim/flight';
+import type { SimInput } from '../sim/aircraft';
 import { Run, type RaceResult, type RunKind } from './Run';
 import { getLesson } from '../content/lessons';
 import type { LessonHudState } from './LessonRuntime';
@@ -34,8 +41,9 @@ import {
   type RadioTrackerUpdate
 } from '../input/RadioProfile';
 import { KeyboardController, isEditableTarget } from '../input/Keyboard';
-import { CameraRig, fpvMountForWheelbase, nextCameraMode } from '../render/CameraRig';
-import { DroneVisual, MapVisual, RingVisuals, TrackVisuals, makePadMesh } from '../render/MapScene';
+import { CameraRig, nextCameraMode } from '../render/CameraRig';
+import { MapVisual, RingVisuals, TrackVisuals, makePadMesh } from '../render/MapScene';
+import { createAircraftVisual, type AircraftVisual } from '../render/aircraftModels';
 import { RunCollisionWorld, initRapier } from '../render/physics';
 
 export interface FlightRequest {
@@ -55,6 +63,7 @@ export interface GameCallbacks {
   onCameraModeChange?: (mode: CameraMode) => void;
   onRequestSettings?: () => void;
   onLessonComplete?: (lessonId: LessonId, info: { timeMs: number; lapMs?: number }) => void;
+  onAircraftChange?: (id: AircraftId) => void;
   onExitToMenu?: () => void;
 }
 
@@ -64,7 +73,7 @@ export interface GameOptions {
   settings: Settings;
   profiles: RadioProfile[];
   records: Record<string, RecordEntry>;
-  drone: DroneSpec;
+  aircraft: AircraftSpec;
   callbacks?: GameCallbacks;
 }
 
@@ -87,7 +96,7 @@ export class Game {
   private readonly container: HTMLElement;
   private readonly request: FlightRequest;
   private readonly callbacks: GameCallbacks;
-  private readonly droneSpec: DroneSpec;
+  private droneSpec: AircraftSpec;
   private settings: Settings;
   private profiles: RadioProfile[];
   private records: Record<string, RecordEntry>;
@@ -117,7 +126,7 @@ export class Game {
   private lessonCompleteEl: HTMLElement | null = null;
   private lessonLastKey = '';
   private customPad: THREE.Mesh | null = null;
-  private drone!: DroneVisual;
+  private drone!: AircraftVisual;
   private cameraRig!: CameraRig;
   private collisionWorld!: RunCollisionWorld;
   private run!: Run;
@@ -179,7 +188,7 @@ export class Game {
     this.settings = options.settings;
     this.profiles = options.profiles;
     this.records = options.records;
-    this.droneSpec = options.drone;
+    this.droneSpec = options.aircraft;
     this.activeTuning = copyTuning(options.settings);
   }
 
@@ -247,7 +256,7 @@ export class Game {
         this.scene.add(this.customPad);
       }
 
-      this.drone = new DroneVisual(this.droneSpec);
+      this.drone = createAircraftVisual(this.droneSpec);
       this.scene.add(this.drone.group);
       this.hud = new Hud(this.container);
       if (this.request.kind === 'school') {
@@ -316,6 +325,52 @@ export class Game {
 
   setRecords(records: Record<string, RecordEntry>): void {
     this.records = records;
+  }
+
+  private aircraftRejection(spec: AircraftSpec): string | null {
+    const map = getMapDef(this.request.mapId);
+    const indoor = 'indoor' in map.render && map.render.indoor === true;
+    return aircraftSwapRejection(spec, {
+      kind: this.request.kind,
+      gates: this.run?.gates ?? [],
+      indoor
+    });
+  }
+
+  /** Swap the active aircraft in flight, preserving flight and race state. */
+  swapAircraft(id: string): boolean {
+    if (!this.ready || !this.run || !this.drone) return false;
+    const spec = getAircraftSpec(id);
+    const rejection = this.aircraftRejection(spec);
+    if (rejection) {
+      this.showHint(rejection, 'warning');
+      return false;
+    }
+    if (spec.id === this.droneSpec.id) return true;
+    this.droneSpec = spec;
+    this.run.swapAircraft(spec);
+    const nextVisual = createAircraftVisual(spec);
+    this.scene.remove(this.drone.group);
+    this.drone.dispose();
+    this.drone = nextVisual;
+    this.scene.add(this.drone.group);
+    this.syncRenderPoseToCurrent();
+    this.drone.setPose(this.renderPos, this.renderQuat);
+    this.drone.group.visible = this.settings.camera.mode !== 'fpv';
+    this.camSnapPending = true;
+    this.showHint(`Aircraft: ${spec.name}`, 'normal');
+    this.refreshHudAndPrompt(false);
+    this.callbacks.onAircraftChange?.(spec.id);
+    return true;
+  }
+
+  private cycleAircraft(): void {
+    if (!this.ready || !this.run) return;
+    const allowed = AIRCRAFT_LIST.filter((spec) => this.aircraftRejection(spec) === null);
+    if (allowed.length <= 1) return;
+    const currentIndex = allowed.findIndex((spec) => spec.id === this.droneSpec.id);
+    const next = allowed[(currentIndex + 1) % allowed.length];
+    if (next) this.swapAircraft(next.id);
   }
 
   resumeFromPause(): void {
@@ -720,6 +775,9 @@ export class Game {
     }
     if (kb.cameraEdge) {
       this.cycleCamera();
+    }
+    if (kb.aircraftCycleEdge) {
+      this.cycleAircraft();
     }
     if (kb.resetEdge) {
       this.requestManualReset();
@@ -1173,7 +1231,7 @@ export class Game {
       this.renderQuat,
       this.settings.camera,
       this.camSnapPending,
-      fpvMountForWheelbase(this.droneSpec.wheelbaseMm)
+      { forwardM: this.droneSpec.fpvCamForwardM, upM: this.droneSpec.fpvCamUpM }
     );
     this.camSnapPending = false;
     if (this.trackVisuals && !frozen) {
@@ -1256,6 +1314,11 @@ export class Game {
     } else if (batteryEmpty) {
       prompt = 'Battery empty — press R to reset';
       tone = 'warning';
+    } else if (this.droneSpec.kind === 'wing' && this.run.armed && t.grounded && t.crashFadeRemaining <= 0) {
+      prompt = 'Throttle up to hand-launch';
+    } else if (this.droneSpec.kind === 'wing' && this.run.armed && !t.grounded && t.stalled && t.crashFadeRemaining <= 0) {
+      prompt = 'STALL — lower nose and add throttle';
+      tone = 'warning';
     } else if (raceLike) {
       if (this.run.phase === 'ready') {
         prompt = 'Arm with throttle low';
@@ -1332,7 +1395,8 @@ export class Game {
       `pos ${s ? `${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}` : '-'} · speed ${this.run?.telemetry.speed.toFixed(2) ?? '-'} m/s`,
       `battery ${t ? `${t.batteryVoltageV.toFixed(1)}V ${t.batteryPercent.toFixed(0)}% ${t.flightTimeSec.toFixed(1)}s` : '-'}`,
       `camera ${this.settings.camera.mode} · dpr ${this.renderer?.getPixelRatio().toFixed(2) ?? '-'} · quality ${this.settings.video.quality}`,
-      `drone ${this.droneSpec.name} (${this.droneSpec.id}) · ${this.droneSpec.massKg.toFixed(2)} kg · ${this.droneSpec.maxThrustN} N`,
+      `aircraft ${this.droneSpec.name} (${this.droneSpec.id}) · ${this.droneSpec.kind} · ${this.droneSpec.massKg.toFixed(2)} kg · ${this.droneSpec.maxThrustN} N`,
+      `airspeed ${t ? t.airspeed.toFixed(1) : '-'} m/s · α ${t ? t.alphaDeg.toFixed(1) : '-'}° · stalled ${t ? t.stalled : false} · launched ${t ? t.launched : false}`,
       `radio ${this.radio.status} · profile ${this.radioProfile?.deviceId ?? 'none'} · audio ${this.audio.hasContext ? 'on' : 'off'}`,
       `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused}`
     ];

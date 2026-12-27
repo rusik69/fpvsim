@@ -528,8 +528,8 @@ test.describe('ROTORFIELD core flows', () => {
       }, value);
     };
     await page.getByRole('tab', { name: 'Flight' }).click();
-    await expect(page.getByTestId('drone-select')).toHaveValue('geprc-vapor-d5');
-    await expect(page.getByTestId('drone-select').locator('option')).toHaveCount(40);
+    await expect(page.getByTestId('aircraft-select')).toHaveValue('geprc-vapor-d5');
+    await expect(page.getByTestId('aircraft-select').locator('option')).toHaveCount(45);
     await setRange('#flight-roll-rate', '900');
     await page.getByRole('tab', { name: 'Audio' }).click();
     await setRange('#audio-master', '55');
@@ -552,44 +552,116 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
-  test('drone catalog selector groups 40 models, persists selection and applies it to the next flight', async ({
+  test('aircraft catalog selector groups 45 models, persists selection and applies it to the next flight', async ({
     page
   }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    const select = page.getByTestId('drone-select');
+    const select = page.getByTestId('aircraft-select');
     await expect(select).toBeVisible();
-    await expect(select.locator('option')).toHaveCount(40);
-    await expect(select.locator('optgroup')).toHaveCount(4);
-    await expect(page.getByTestId('drone-summary')).toHaveText(
+    await expect(select.locator('option')).toHaveCount(45);
+    await expect(select.locator('optgroup')).toHaveCount(5);
+    await expect(page.getByTestId('aircraft-summary')).toHaveText(
       'mass 0.74 kg · 42.0 N · 6S 1300 mAh · 230 mm'
     );
     await select.selectOption('betafpv-air65-ii');
-    await expect(page.getByTestId('drone-summary')).toHaveText(
+    await expect(page.getByTestId('aircraft-summary')).toHaveText(
       'mass 0.03 kg · 0.8 N · 1S 300 mAh · 65 mm'
     );
-    await expect(page.getByTestId('selected-drone-name')).toContainText('BetaFPV Air65 II');
+    await expect(page.getByTestId('selected-aircraft-name')).toContainText('BetaFPV Air65 II');
     await page.waitForFunction(
       () =>
-        JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}').flight?.droneId ===
+        JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}').flight?.aircraftId ===
         'betafpv-air65-ii'
     );
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    await expect(page.getByTestId('drone-select')).toHaveValue('betafpv-air65-ii');
-    await expect(page.getByTestId('drone-summary')).toHaveText(
+    await expect(page.getByTestId('aircraft-select')).toHaveValue('betafpv-air65-ii');
+    await expect(page.getByTestId('aircraft-summary')).toHaveText(
       'mass 0.03 kg · 0.8 N · 1S 300 mAh · 65 mm'
     );
-    await page.getByTestId('drone-select').selectOption('geprc-moz7-v2');
-    await expect(page.getByTestId('drone-summary')).toHaveText(
+    await page.getByTestId('aircraft-select').selectOption('geprc-moz7-v2');
+    await expect(page.getByTestId('aircraft-summary')).toHaveText(
       'mass 1.12 kg · 35.2 N · 6S 6000 mAh · 330 mm'
     );
-    await expect(page.getByTestId('selected-drone-name')).toContainText('GEPRC MOZ7 V2');
+    await expect(page.getByTestId('selected-aircraft-name')).toContainText('GEPRC MOZ7 V2');
     await page.getByTestId('start-free-foundry-yard').click();
     await waitGameReady(page);
     await page.keyboard.press('F3');
     await expect(page.getByTestId('hud-debug')).toContainText('GEPRC MOZ7 V2');
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('wing hand-launch, V cycling and in-flight aircraft swap preserve finite flight state', async ({
+    page
+  }) => {
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('aircraft-select').selectOption('tbs-chupito');
+    await expect(page.getByTestId('selected-aircraft-name')).toContainText('TBS Chupito');
+    await expect(page.getByTestId('aircraft-summary')).toContainText('0.70 kg');
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await page.keyboard.press('F3');
+    await page.keyboard.press('Space');
+    await expect(page.getByTestId('hud-armed')).toContainText('ARMED');
+    await expect(page.getByTestId('hud-prompt')).toHaveText('Throttle up to hand-launch');
+    await expect(page.getByTestId('hud-airspeed')).toBeVisible();
+    await expect(page.getByTestId('hud-stall')).toBeHidden();
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(
+      () => parseFloat(document.querySelector('[data-testid="hud-altitude"]')?.textContent ?? '0') > 0.3,
+      null,
+      { timeout: 12000 }
+    );
+    await page.keyboard.up('KeyW');
+    await expect(page.getByTestId('hud-prompt')).not.toHaveText('Throttle up to hand-launch');
+    await expect(page.getByTestId('hud-debug')).toContainText('TBS Chupito');
+    await expect(page.getByTestId('hud-debug')).toContainText('wing');
+    const finitePos = async () => {
+      const text = (await page.getByTestId('hud-debug').textContent()) ?? '';
+      const match = text.match(/pos (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/);
+      expect(match, text).not.toBeNull();
+      for (let i = 1; i <= 3; i++) expect(Number.isFinite(Number(match![i]))).toBe(true);
+    };
+    await finitePos();
+    await expect(page.getByTestId('flight-aircraft-select')).toHaveValue('tbs-chupito');
+
+    // V cycles to the next compatible aircraft.
+    await page.keyboard.press('KeyV');
+    await expect(page.getByTestId('hud-debug')).toContainText('TBS Mojito');
+    await expect(page.getByTestId('flight-aircraft-select')).toHaveValue('tbs-mojito');
+    await finitePos();
+
+    // Selector swaps to a multirotor and back while airborne.
+    await page.getByTestId('flight-aircraft-select').selectOption('geprc-vapor-d5');
+    await expect(page.getByTestId('hud-debug')).toContainText('GEPRC Vapor-D5 O4 Pro');
+    await expect(page.getByTestId('flight-aircraft-select')).toHaveValue('geprc-vapor-d5');
+    await expect(page.getByTestId('hud-airspeed')).toBeHidden();
+    await finitePos();
+    await page.getByTestId('flight-aircraft-select').selectOption('tbs-chupito');
+    await expect(page.getByTestId('hud-debug')).toContainText('TBS Chupito');
+    await expect(page.getByTestId('flight-aircraft-select')).toHaveValue('tbs-chupito');
+    await finitePos();
+
+    // Pause modal selector changes aircraft and persists after reload.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-aircraft-select"]');
+    await expect(page.getByTestId('pause-aircraft-select')).toHaveValue('tbs-chupito');
+    await page.getByTestId('pause-aircraft-select').selectOption('tbs-mojito');
+    await expect(page.getByTestId('pause-aircraft-select')).toHaveValue('tbs-mojito');
+    await page.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}').flight?.aircraftId ===
+        'tbs-mojito'
+    );
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Settings/ }).click();
+    await page.waitForSelector('.settings-modal');
+    await page.getByRole('tab', { name: 'Flight' }).click();
+    await expect(page.getByTestId('aircraft-select')).toHaveValue('tbs-mojito');
     await assertCleanDiagnostics(diag);
   });
 

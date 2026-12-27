@@ -3,9 +3,14 @@ import { useRadioStatus } from './useRadioStatus';
 import { BUILTIN_TRACKS } from '../content/tracks';
 import { LESSONS } from '../content/lessons';
 import { MAP_DEFS } from '../content/maps';
-import { DRONE_CLASS_LABELS, DRONE_LIST, getDroneSpec } from '../content/drones';
+import {
+  AIRCRAFT_CLASS_LABELS,
+  AIRCRAFT_LIST,
+  getAircraftSpec
+} from '../content/aircraft';
+import { wingRaceAllowed } from '../game/aircraftRules';
 import { formatTime } from '../game/Hud';
-import { DroneSelect } from './DroneSelect';
+import { AircraftSelect } from './AircraftSelect';
 import type { MapId } from '../data/schemas';
 
 export function ControllerPill() {
@@ -83,7 +88,7 @@ export function MenuScreen() {
   const mapCount = Object.keys(MAP_DEFS).length;
   const trackCount = BUILTIN_TRACKS.length;
   const lessonCount = LESSONS.length;
-  const droneCount = DRONE_LIST.length;
+  const aircraftCount = AIRCRAFT_LIST.length;
 
   return (
     <div className="screen menu-screen">
@@ -100,9 +105,9 @@ export function MenuScreen() {
             ROTOR<span>FIELD</span>
           </h1>
           <p className="menu-lead">
-            A tight, physical 5-inch quad feel. {countWord(mapCount, true)} maps, {countWord(trackCount)}{' '}
-            timed tracks, {countWord(lessonCount)} flight-school lessons and {droneCount} drones —
-            controlled with your real FPV radio over USB or the keyboard.
+            A tight, physical quad and fixed-wing feel. {countWord(mapCount, true)} maps,{' '}
+            {countWord(trackCount)} timed tracks, {countWord(lessonCount)} flight-school lessons and{' '}
+            {aircraftCount} aircraft — controlled with your real FPV radio over USB or the keyboard.
           </p>
           <div className="menu-stats">
             <div>
@@ -202,7 +207,7 @@ export function FreeFlightScreen() {
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const settingsOpen = useAppStore((s) => s.settingsOpen);
-  const drone = getDroneSpec(settings.flight.droneId);
+  const aircraft = getAircraftSpec(settings.flight.aircraftId);
   return (
     <div className="screen">
       <TopBar onBack={() => goScreen('menu')} />
@@ -214,18 +219,18 @@ export function FreeFlightScreen() {
           drone; arm with throttle low. Press R for a safe reset, C to change camera, Esc to pause.
         </p>
         {settingsOpen ? null : (
-          <div className="drone-picker">
-            <label htmlFor="drone-select" className="field-label">
-              Drone
+          <div className="aircraft-picker">
+            <label htmlFor="aircraft-select" className="field-label">
+              Aircraft
             </label>
-            <DroneSelect
-              value={settings.flight.droneId}
-              onChange={(droneId) =>
-                updateSettings({ ...settings, flight: { ...settings.flight, droneId } })
+            <AircraftSelect
+              value={settings.flight.aircraftId}
+              onChange={(aircraftId) =>
+                updateSettings({ ...settings, flight: { ...settings.flight, aircraftId } })
               }
             />
-            <p className="field-hint" data-testid="selected-drone-name">
-              {`Selected: ${drone.name} · ${DRONE_CLASS_LABELS[drone.class]}`}
+            <p className="field-hint" data-testid="selected-aircraft-name">
+              {`Selected: ${aircraft.name} · ${AIRCRAFT_CLASS_LABELS[aircraft.class]}`}
             </p>
           </div>
         )}
@@ -270,7 +275,16 @@ export function RacesScreen() {
   const goScreen = useAppStore((s) => s.goScreen);
   const startRace = useAppStore((s) => s.startRace);
   const records = useAppStore((s) => s.records);
-  const tracks = BUILTIN_TRACKS;
+  const settings = useAppStore((s) => s.settings);
+  const selectedAircraft = getAircraftSpec(settings.flight.aircraftId);
+  const tracks =
+    selectedAircraft.kind === 'wing'
+      ? BUILTIN_TRACKS.filter((track) =>
+          wingRaceAllowed(
+            track.objects.filter((obj) => obj.type === 'gate')
+          )
+        )
+      : BUILTIN_TRACKS;
   return (
     <div className="screen">
       <TopBar onBack={() => goScreen('menu')} />
@@ -282,6 +296,11 @@ export function RacesScreen() {
           the last gate completes a lap. Crashes and safe resets clear only the current lap's gate
           progress while the clock keeps running. Leaving pause is a safe reset.
         </p>
+        {selectedAircraft.kind === 'wing' ? (
+          <p className="field-hint" data-testid="wing-races-note">
+            Large-gate courses only — switch to a drone for all tracks
+          </p>
+        ) : null}
         <div className="track-grid">
           {tracks.map((track) => {
             const rec = records[track.id];

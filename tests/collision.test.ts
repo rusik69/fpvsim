@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initRapier, RunCollisionWorld } from '../src/render/physics';
-import { getDefaultDroneSpec } from '../src/content/drones';
+import { getDefaultAircraftSpec } from '../src/content/aircraft';
 import type { GateObject } from '../src/data/schemas';
 
-const DRONE_RADIUS = getDefaultDroneSpec().collisionRadiusM;
+const DRONE_RADIUS = getDefaultAircraftSpec().collisionRadiusM;
 
 beforeAll(async () => {
   await initRapier();
@@ -41,7 +41,7 @@ describe('Rapier static collision queries', () => {
 
   it('accepts gate aperture passage and collides with gate frame', () => {
     const col = new RunCollisionWorld('foundry-yard');
-    const gate: GateObject = { id: 'g', type: 'gate', x: 0, y: 2, z: -20, yaw: 0 };
+    const gate: GateObject = { id: 'g', type: 'gate', x: 0, y: 2, z: -20, yaw: 0, scale: 1 };
     col.addGateFrame(gate);
     col.commit();
     // center aperture (y base 2 + 1.1 = 3.1), sweep through front plane

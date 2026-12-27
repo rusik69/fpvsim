@@ -1,6 +1,6 @@
 import type { FlightMode, LessonId, DroneStateLike } from './lessonTypes';
 import { getLesson, type LessonDef, type RingDef } from '../content/lessons';
-import { getDefaultDroneSpec } from '../content/drones';
+import { getDefaultMultirotorSpec } from '../content/aircraft';
 import { rotateVec, type Vec3 } from '../sim/math';
 
 export interface LessonCheck {
@@ -87,7 +87,7 @@ export class LessonRuntime {
   private lastProgress: LessonProgressBar | null = null;
   private lastExtra: string | null = null;
 
-  constructor(lessonId: LessonId, groundCenterY: number = getDefaultDroneSpec().collisionRadiusM) {
+  constructor(lessonId: LessonId, groundCenterY: number = getDefaultMultirotorSpec().groundClearanceM) {
     this.lesson = getLesson(lessonId);
     this.groundCenterY = groundCenterY;
     this.ringDone = this.lesson.rings.map(() => false);

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal } from './Modal';
 import { useAppStore, type SettingsTab } from './store';
 import { useRadioStatus } from './useRadioStatus';
-import { DroneSelect } from './DroneSelect';
+import { AircraftSelect } from './AircraftSelect';
 import {
   DEFAULT_SETTINGS,
   QUALITY_PRESETS,
@@ -337,6 +337,8 @@ export function SettingsModal() {
                 <dd>Safe reset to pad, disarmed</dd>
                 <dt>C</dt>
                 <dd>Cycle camera</dd>
+                <dt>V</dt>
+                <dd>Cycle to the next compatible aircraft in flight</dd>
                 <dt>Esc / H</dt>
                 <dd>Pause / Settings via pause</dd>
                 <dt>F3</dt>
@@ -349,13 +351,13 @@ export function SettingsModal() {
         {tab === 'flight' ? (
           <div className="settings-section">
             <Field
-              label="Drone"
-              htmlFor="drone-select"
-              hint="Applies on the next flight. 4 size classes ×10 models."
+              label="Aircraft"
+              htmlFor="aircraft-select"
+              hint="Applies immediately in flight. 40 drones + 5 FPV wings."
             >
-              <DroneSelect
-                value={settings.flight.droneId}
-                onChange={(droneId) => setFlight({ droneId })}
+              <AircraftSelect
+                value={settings.flight.aircraftId}
+                onChange={(aircraftId) => setFlight({ aircraftId })}
               />
             </Field>
             <p className="field-hint">

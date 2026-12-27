@@ -14,6 +14,7 @@ export const FLIGHT_KEY_CODES = new Set([
   'KeyM',
   'KeyR',
   'KeyC',
+  'KeyV',
   'Escape',
   'KeyH'
 ]);
@@ -24,6 +25,7 @@ export interface KeyboardOutput {
   modeCycleEdge: boolean;
   resetEdge: boolean;
   cameraEdge: boolean;
+  aircraftCycleEdge: boolean;
   pauseEdge: boolean;
   settingsEdge: boolean;
 }
@@ -64,6 +66,7 @@ export class KeyboardController {
     modeCycleEdge: false,
     resetEdge: false,
     cameraEdge: false,
+    aircraftCycleEdge: false,
     pauseEdge: false,
     settingsEdge: false
   };
@@ -87,6 +90,7 @@ export class KeyboardController {
     this.edges.modeCycleEdge = false;
     this.edges.resetEdge = false;
     this.edges.cameraEdge = false;
+    this.edges.aircraftCycleEdge = false;
     this.edges.pauseEdge = false;
     this.edges.settingsEdge = false;
   }
@@ -110,6 +114,9 @@ export class KeyboardController {
         break;
       case 'KeyC':
         this.edges.cameraEdge = true;
+        break;
+      case 'KeyV':
+        this.edges.aircraftCycleEdge = true;
         break;
       case 'Escape':
         this.edges.pauseEdge = true;
@@ -173,6 +180,7 @@ export class KeyboardController {
       modeCycleEdge: this.edges.modeCycleEdge,
       resetEdge: this.edges.resetEdge,
       cameraEdge: this.edges.cameraEdge,
+      aircraftCycleEdge: this.edges.aircraftCycleEdge,
       pauseEdge: this.edges.pauseEdge,
       settingsEdge: this.edges.settingsEdge
     };

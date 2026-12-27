@@ -49,6 +49,9 @@ export class Hud {
   private throttleText: HTMLSpanElement;
   private speedText: HTMLSpanElement;
   private altitudeText: HTMLSpanElement;
+  private airspeedRow: HTMLDivElement;
+  private airspeedText: HTMLSpanElement;
+  private stallRow: HTMLDivElement;
   private cameraText: HTMLSpanElement;
   private racePanel: HTMLDivElement;
   private lapText: HTMLSpanElement;
@@ -123,6 +126,19 @@ export class Hud {
     this.altitudeText.dataset.testid = 'hud-altitude';
     altRow.append(this.altitudeText);
     this.osdBox.appendChild(altRow);
+
+    this.airspeedRow = el('div', 'hud-row');
+    this.airspeedRow.append(this.label('AIRSPEED'));
+    this.airspeedText = el('span', 'hud-value');
+    this.airspeedText.dataset.testid = 'hud-airspeed';
+    this.airspeedRow.append(this.airspeedText);
+    this.osdBox.appendChild(this.airspeedRow);
+
+    this.stallRow = el('div', 'hud-row hud-stall');
+    this.stallRow.dataset.testid = 'hud-stall';
+    this.stallRow.append(this.label('STALL'));
+    this.stallRow.hidden = true;
+    this.osdBox.appendChild(this.stallRow);
 
     const camRow = el('div', 'hud-row');
     camRow.append(this.label('CAM'));
@@ -296,6 +312,10 @@ export class Hud {
     this.setStyle('throttle', this.throttleFill, 'width', `${Math.round(telemetry.throttle * 100)}%`);
     this.setText('speed', this.speedText, `${telemetry.speed.toFixed(1)} m/s`);
     this.setText('altitude', this.altitudeText, `${Math.max(0, telemetry.altitude).toFixed(1)} m`);
+    const isWing = telemetry.aircraftKind === 'wing';
+    this.setHidden('airspeed-hidden', this.airspeedRow, !isWing);
+    if (isWing) this.setText('airspeed', this.airspeedText, `${telemetry.airspeed.toFixed(1)} m/s`);
+    this.setHidden('stall-hidden', this.stallRow, !telemetry.stalled);
     this.setText('camera', this.cameraText, cameraMode.toUpperCase());
 
     const isRace = kind === 'race' || kind === 'test';

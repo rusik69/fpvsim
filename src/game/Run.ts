@@ -1,8 +1,13 @@
 import type { FlightMode, FlightTuning, MapId, TrackDef, GateObject, LessonId, RecordEntry } from '../data/schemas';
 import { MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
-import { getDefaultDroneSpec, type DroneSpec } from '../content/drones';
-import { FlightModel, GROUND_CRASH_VH, GROUND_CRASH_VY, type SimInput } from '../sim/flight';
+import {
+  getDefaultAircraftSpec,
+  getDefaultMultirotorSpec,
+  type AircraftSpec
+} from '../content/aircraft';
+import { type SimInput } from '../sim/aircraft';
+import { createAircraftModel, type AircraftModel } from '../sim/aircraft';
 import { BatteryModel, type BatteryWarning } from '../sim/battery';
 import { LessonRuntime } from './LessonRuntime';
 import { gateApertureCenterY, gateScale } from '../content/gates';
@@ -40,7 +45,7 @@ export interface RunConfig {
   lessonId?: LessonId;
   collision?: CollisionSweep | null;
   previousBest?: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
-  drone?: DroneSpec;
+  drone?: AircraftSpec;
 }
 
 export type RunEvent =
@@ -85,6 +90,11 @@ export interface Telemetry {
   batteryPercent: number;
   batteryWarning: BatteryWarning;
   flightTimeSec: number;
+  aircraftKind: 'multirotor' | 'wing';
+  airspeed: number;
+  alphaDeg: number;
+  stalled: boolean;
+  launched: boolean;
 }
 
 export interface GateCrossingInput {
@@ -152,7 +162,7 @@ export function evaluateGateCrossing(
 export function testGateCrossing(
   prev: GateCrossingInput,
   gate: GateObject,
-  droneRadius: number = getDefaultDroneSpec().collisionRadiusM
+  droneRadius: number = getDefaultAircraftSpec().collisionRadiusM
 ): GateCrossing {
   const out: GateCrossing = { passed: false, distance: 0, localX: 0, localY: 0 };
   evaluateGateCrossing(prev.px, prev.py, prev.pz, prev.cx, prev.cy, prev.cz, gate, droneRadius, out);
@@ -164,9 +174,9 @@ export class Run {
   readonly mapId: MapId;
   readonly track: TrackDef | null;
   readonly lessonId: LessonId | null;
-  readonly drone: DroneSpec;
-  readonly flight: FlightModel;
-  readonly battery: BatteryModel;
+  drone: AircraftSpec;
+  flight: AircraftModel;
+  battery: BatteryModel;
   readonly spawn: { x: number; z: number; yaw: number };
   readonly telemetry: Telemetry;
   events: RunEvent[] = [];
@@ -198,8 +208,12 @@ export class Run {
     this.mapId = config.mapId;
     this.track = config.track ?? null;
     this.lessonId = config.lessonId ?? null;
-    this.drone = config.drone ?? getDefaultDroneSpec();
-    this.flight = new FlightModel(this.drone);
+    let initialDrone = config.drone ?? getDefaultAircraftSpec();
+    if (config.kind === 'school' && initialDrone.kind !== 'multirotor') {
+      initialDrone = getDefaultMultirotorSpec();
+    }
+    this.drone = initialDrone;
+    this.flight = createAircraftModel(this.drone);
     this.battery = new BatteryModel(this.drone);
     const map = getMapDef(config.mapId);
     let spawn = config.spawn ? { ...config.spawn } : { ...map.spawn };
@@ -245,7 +259,7 @@ export class Run {
       nextGateId: null,
       nextGateDistance: null,
       positionX: this.spawn.x,
-      positionY: this.drone.collisionRadiusM,
+      positionY: this.drone.groundClearanceM,
       positionZ: this.spawn.z,
       velocityX: 0,
       velocityY: 0,
@@ -258,7 +272,12 @@ export class Run {
       batteryRemainingMah: this.drone.batteryCapacityMah,
       batteryPercent: 100,
       batteryWarning: 'ok',
-      flightTimeSec: 0
+      flightTimeSec: 0,
+      aircraftKind: this.drone.kind,
+      airspeed: 0,
+      alphaDeg: 0,
+      stalled: false,
+      launched: false
     };
     this.resetToSpawn();
     this.updateTelemetry('angle');
@@ -269,8 +288,62 @@ export class Run {
   }
 
   private resetToSpawn(): void {
-    this.flight.reset(this.spawn.x, this.spawn.z, this.spawn.yaw, this.drone.collisionRadiusM);
+    this.flight.reset(this.spawn.x, this.spawn.z, this.spawn.yaw, this.drone.groundClearanceM);
     this.battery.reset();
+  }
+
+  /**
+   * Swap aircraft in place: pose, velocity, attitude, race state and battery state of charge
+   * are preserved; the new model takes over immediately.
+   */
+  swapAircraft(spec: AircraftSpec): void {
+    const oldState = this.flight.state;
+    const oldSoc = this.battery.state.soc;
+    const oldFlightTime = this.battery.state.flightTimeSec;
+    const newModel = createAircraftModel(spec);
+    const s = newModel.state;
+    s.position.x = oldState.position.x;
+    s.position.y = oldState.position.y;
+    s.position.z = oldState.position.z;
+    s.velocity.x = oldState.velocity.x;
+    s.velocity.y = oldState.velocity.y;
+    s.velocity.z = oldState.velocity.z;
+    s.quaternion.x = oldState.quaternion.x;
+    s.quaternion.y = oldState.quaternion.y;
+    s.quaternion.z = oldState.quaternion.z;
+    s.quaternion.w = oldState.quaternion.w;
+    s.angularVelocity.x = oldState.angularVelocity.x;
+    s.angularVelocity.y = oldState.angularVelocity.y;
+    s.angularVelocity.z = oldState.angularVelocity.z;
+    s.motors[0] = oldState.motors[0];
+    s.motors[1] = oldState.motors[1];
+    s.motors[2] = oldState.motors[2];
+    s.motors[3] = oldState.motors[3];
+    s.grounded = oldState.grounded;
+    s.headingRad = oldState.headingRad;
+    if (s.grounded) {
+      s.position.y = spec.groundClearanceM;
+      s.velocity.y = 0;
+      s.angularVelocity.x = 0;
+      s.angularVelocity.y = 0;
+      s.angularVelocity.z = 0;
+    }
+    if (spec.kind === 'wing') {
+      newModel.launched = !s.grounded;
+    }
+    this.drone = spec;
+    this.flight = newModel;
+
+    const nextBattery = new BatteryModel(spec);
+    const b = nextBattery.state;
+    b.soc = oldSoc;
+    b.remainingMah = spec.batteryCapacityMah * oldSoc;
+    b.usedMah = spec.batteryCapacityMah - b.remainingMah;
+    b.flightTimeSec = oldFlightTime;
+    nextBattery.step(0, s.motors, false);
+    this.battery = nextBattery;
+
+    this.updateTelemetry(this.telemetry.mode);
   }
 
   resetRun(mode: FlightMode = 'angle'): void {
@@ -468,8 +541,8 @@ export class Run {
       ) {
         this.triggerCrash('bounds');
       } else if (
-        this.flight.lastGroundImpact.verticalSpeed >= GROUND_CRASH_VY ||
-        this.flight.lastGroundImpact.horizontalSpeed >= GROUND_CRASH_VH
+        this.flight.lastGroundImpact.verticalSpeed >= this.drone.groundCrashVy ||
+        this.flight.lastGroundImpact.horizontalSpeed >= this.drone.groundCrashVh
       ) {
         this.triggerCrash('ground');
       }
@@ -605,7 +678,7 @@ export class Run {
     t.throttle = this.lastThrottle;
     t.motorAverage = (s.motors[0] + s.motors[1] + s.motors[2] + s.motors[3]) / 4;
     t.speed = Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z);
-    t.altitude = s.position.y - this.drone.collisionRadiusM;
+    t.altitude = s.position.y - this.drone.groundClearanceM;
     t.headingDeg = ((s.headingRad * 180) / Math.PI + 360) % 360;
     t.grounded = s.grounded;
     t.crashFadeRemaining = this.crashFadeRemaining;
@@ -640,6 +713,11 @@ export class Run {
     t.batteryPercent = b.soc * 100;
     t.batteryWarning = b.warning;
     t.flightTimeSec = b.flightTimeSec;
+    t.aircraftKind = this.drone.kind;
+    t.airspeed = this.flight.airspeed;
+    t.alphaDeg = (this.flight.alphaRad * 180) / Math.PI;
+    t.stalled = this.flight.stalled;
+    t.launched = this.flight.launched;
   }
 
   private lastThrottle = 0;
@@ -665,6 +743,6 @@ export class Run {
   }
 
   getGroundCenterY(): number {
-    return this.drone.collisionRadiusM;
+    return this.drone.groundClearanceM;
   }
 }

@@ -39,7 +39,7 @@ export const LOW_SETTINGS = {
     expo: 0.55,
     deadband: 0.04,
     defaultMode: 'angle',
-    droneId: 'geprc-vapor-d5'
+    aircraftId: 'geprc-vapor-d5'
   },
   camera: { mode: 'fpv', fov: 90, tilt: 25, chaseDistance: 3 },
   video: { quality: 'low', renderScale: 50, shadows: false, antialias: false, dprCap: 1 },

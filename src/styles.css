@@ -615,7 +615,7 @@ p {
   opacity: 0.82;
 }
 
-.drone-picker {
+.aircraft-picker {
   margin-top: 22px;
   padding: 16px 18px;
   border: 1px solid var(--border);
@@ -624,18 +624,18 @@ p {
   max-width: 620px;
 }
 
-.drone-select {
+.aircraft-select {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.drone-select select {
+.aircraft-select select {
   width: 100%;
   max-width: 520px;
 }
 
-.drone-summary {
+.aircraft-summary {
   margin: 0;
 }
 
@@ -1575,6 +1575,50 @@ p {
   outline-offset: -2px;
 }
 
+.flight-switcher {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 8;
+  width: 212px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  background: rgba(8, 11, 14, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flight-switcher .field-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.flight-switcher select {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.pause-aircraft {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.pause-aircraft select {
+  width: 100%;
+}
+
 .hud-root {
   position: absolute;
   inset: 0;
@@ -1584,6 +1628,10 @@ p {
   font-family: var(--font);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
   user-select: none;
+}
+
+.hud-top .hud-race {
+  margin-right: 228px;
 }
 
 .hud-top {
@@ -1666,8 +1714,13 @@ p {
 }
 
 .hud-row .hud-label {
-  width: 30px;
-  flex: 0 0 30px;
+  width: 58px;
+  flex: 0 0 58px;
+}
+
+.hud-row.hud-stall {
+  color: var(--error);
+  font-weight: 700;
 }
 
 .hud-row .hud-value {

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { LessonRuntime } from '../src/game/LessonRuntime';
 import { Run, testGateCrossing } from '../src/game/Run';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
-import { getDefaultDroneSpec } from '../src/content/drones';
+import { getDefaultAircraftSpec } from '../src/content/aircraft';
 import { quat, quatAxisAngle } from '../src/sim/math';
 import { getLesson } from '../src/content/lessons';
 import type { DroneStateLike } from '../src/game/lessonTypes';
 import type { GateObject, TrackDef } from '../src/data/schemas';
 
-const GROUND_CENTER_Y = getDefaultDroneSpec().collisionRadiusM;
+const GROUND_CENTER_Y = getDefaultAircraftSpec().groundClearanceM;
 
 function makeState(overrides: Partial<DroneStateLike> = {}): DroneStateLike {
   const base: DroneStateLike = {

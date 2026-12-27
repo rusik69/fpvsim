@@ -5,7 +5,7 @@ import type { RingDef } from '../content/lessons';
 import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec } from '../content/maps';
 import { GATE_OUTER } from '../data/constants';
 import { gateFrameBoxes, gateScale } from '../content/gates';
-import type { DroneSpec } from '../content/drones';
+import type { MultirotorSpec } from '../content/aircraft';
 import type { DroneState } from '../sim/flight';
 
 // ---------------------------------------------------------------------------
@@ -1348,7 +1348,7 @@ export class DroneVisual {
   private props: THREE.Mesh[] = [];
   private disposables: (THREE.Material | THREE.BufferGeometry)[] = [];
 
-  constructor(spec: DroneSpec) {
+  constructor(spec: MultirotorSpec) {
     this.group.scale.setScalar(spec.wheelbaseMm / 230);
     const carbon = new THREE.MeshStandardMaterial({ color: '#1b1e22', roughness: 0.5, metalness: 0.45 });
     const orange = new THREE.MeshStandardMaterial({

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal } from './Modal';
 import { useAppStore, nextBuiltinTrackAfter } from './store';
 import { Game, type PauseReason } from '../game/Game';
-import { getDroneSpec } from '../content/drones';
+import { getAircraftSpec } from '../content/aircraft';
+import { AircraftSelect } from './AircraftSelect';
 import type { RaceResult } from '../game/Run';
 import { formatTime } from '../game/Hud';
 
@@ -34,6 +35,7 @@ export function FlightView() {
   const [paused, setPaused] = useState(false);
   const [pauseReason, setPauseReason] = useState<PauseReason | null>(null);
   const [result, setResult] = useState<RaceResult | null>(null);
+  const [, setAircraftTick] = useState(0);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -52,7 +54,7 @@ export function FlightView() {
       settings: st.settings,
       profiles: st.profiles,
       records: st.records,
-      drone: getDroneSpec(st.settings.flight.droneId),
+      aircraft: getAircraftSpec(st.settings.flight.aircraftId),
       callbacks: {
         onReady: () => {
           setLoading(false);
@@ -86,6 +88,13 @@ export function FlightView() {
         },
         onLessonComplete: (lessonId, info) => {
           useAppStore.getState().recordLessonResult(lessonId, info);
+        },
+        onAircraftChange: (aircraftId) => {
+          const current = useAppStore.getState().settings;
+          useAppStore.getState().updateSettings({
+            ...current,
+            flight: { ...current.flight, aircraftId }
+          });
         },
         onExitToMenu: () => {
           useAppStore.getState().goScreen('menu');
@@ -129,6 +138,11 @@ export function FlightView() {
     useAppStore.getState().openSettings();
   };
 
+  const switchAircraft = (aircraftId: string) => {
+    const ok = gameRef.current?.swapAircraft(aircraftId);
+    if (!ok) setAircraftTick((n) => n + 1);
+  };
+
   const nextTrack = result ? nextBuiltinTrackAfter(result.trackId) : null;
   const trackName = request?.track?.name ?? '';
 
@@ -140,6 +154,22 @@ export function FlightView() {
         data-testid="game-host"
         aria-label={trackName ? `Flight view: ${trackName}` : 'Flight view'}
       />
+
+      {!loading && !fatal && !result && !paused ? (
+        <div className="flight-switcher">
+          <label className="field-label" htmlFor="flight-aircraft-select">
+            Aircraft
+          </label>
+          <AircraftSelect
+            id="flight-aircraft-select"
+            testId="flight-aircraft-select"
+            summaryTestId="flight-aircraft-summary"
+            showSummary={false}
+            value={settings.flight.aircraftId}
+            onChange={(aircraftId) => switchAircraft(aircraftId)}
+          />
+        </div>
+      ) : null}
 
       {loading && !fatal ? (
         <div className="flight-loading" role="status" data-testid="flight-loading">
@@ -183,6 +213,19 @@ export function FlightView() {
           className="pause-modal"
           priority={10}
         >
+          <div className="pause-aircraft">
+            <label className="field-label" htmlFor="pause-aircraft-select">
+              Aircraft
+            </label>
+            <AircraftSelect
+              id="pause-aircraft-select"
+              testId="pause-aircraft-select"
+              summaryTestId="pause-aircraft-summary"
+              showSummary={false}
+              value={settings.flight.aircraftId}
+              onChange={(aircraftId) => switchAircraft(aircraftId)}
+            />
+          </div>
           <div className="pause-note">
             <strong>Resume is a safe reset.</strong> Leaving pause respawns the drone on the pad
             disarmed, clears the current lap's gate progress and requires a fresh arm. Completed laps

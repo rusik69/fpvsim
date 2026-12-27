@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BatteryModel, type BatteryWarning } from '../src/sim/battery';
-import { getDefaultDroneSpec } from '../src/content/drones';
+import { getDefaultMultirotorSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT, FlightModel } from '../src/sim/flight';
 
-const SPEC = getDefaultDroneSpec();
+const SPEC = getDefaultMultirotorSpec();
 const ZERO_INPUT = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
 const FULL_MOTORS = [1, 1, 1, 1] as const;
 

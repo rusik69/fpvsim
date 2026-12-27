@@ -1,20 +1,46 @@
-import { DEFAULT_DRONE_ID, DRONE_IDS } from '../data/constants';
+import { AIRCRAFT_IDS, DEFAULT_AIRCRAFT_ID, DRONE_IDS, WING_IDS } from '../data/constants';
 
-export { DEFAULT_DRONE_ID };
+export { DEFAULT_AIRCRAFT_ID };
 
+export type AircraftKind = 'multirotor' | 'wing';
 export type DroneClass = 'whoop' | 'micro' | 'freestyle' | 'longrange';
+export type WingClass = 'wing';
+export type AircraftClass = DroneClass | WingClass;
 export type DroneId = (typeof DRONE_IDS)[number];
+export type WingId = (typeof WING_IDS)[number];
+export type AircraftId = (typeof AIRCRAFT_IDS)[number];
+export type WingModelStyle =
+  | 'forward-swept'
+  | 'forward-swept-long'
+  | 'twin-v-tail'
+  | 'pusher-v-tail'
+  | 'swept-wing';
 
-export interface DroneSpec {
-  id: DroneId;
+export interface AircraftBaseSpec {
+  id: AircraftId;
   name: string;
-  class: DroneClass;
-  wheelbaseMm: number;
-  propIn: number;
+  kind: AircraftKind;
   massKg: number;
   maxThrustN: number;
   batteryCells: number;
   batteryCapacityMah: number;
+  maxPowerW: number;
+  packResistanceOhm: number;
+  linkRangeM: number;
+  groundClearanceM: number;
+  collisionRadiusM: number;
+  fpvCamForwardM: number;
+  fpvCamUpM: number;
+  groundCrashVy: number;
+  groundCrashVh: number;
+}
+
+export interface MultirotorSpec extends AircraftBaseSpec {
+  id: DroneId;
+  kind: 'multirotor';
+  class: DroneClass;
+  wheelbaseMm: number;
+  propIn: number;
   armM: number;
   maxThrustPerMotorN: number;
   yawTorqueCoeff: number;
@@ -24,13 +50,38 @@ export interface DroneSpec {
   quadraticDrag: number;
   angularDrag1: number;
   angularDrag2: number;
-  collisionRadiusM: number;
-  maxPowerW: number;
-  packResistanceOhm: number;
-  linkRangeM: number;
 }
 
-export interface DroneEntry {
+export interface WingSpec extends AircraftBaseSpec {
+  id: WingId;
+  kind: 'wing';
+  class: 'wing';
+  wingspanM: number;
+  lengthM: number;
+  wingAreaM2: number;
+  chordM: number;
+  topSpeedMs: number;
+  stallSpeedMs: number;
+  launchSpeedMs: number;
+  rollRateDegS: number;
+  pitchRateDegS: number;
+  yawRateDegS: number;
+  twinMotor: boolean;
+  landingMaxSinkMs: number;
+  landingMaxGroundSpeedMs: number;
+  modelStyle: WingModelStyle;
+  inertia: { x: number; y: number; z: number };
+  cl0: number;
+  clAlphaPerRad: number;
+  clMax: number;
+  stallAlphaRad: number;
+  inducedK: number;
+  cd0: number;
+}
+
+export type AircraftSpec = MultirotorSpec | WingSpec;
+
+export interface MultirotorEntry {
   id: DroneId;
   name: string;
   class: DroneClass;
@@ -42,13 +93,44 @@ export interface DroneEntry {
   batteryCapacityMah: number;
 }
 
-export const DRONE_CLASS_ORDER: readonly DroneClass[] = ['whoop', 'micro', 'freestyle', 'longrange'];
+export interface WingEntry {
+  id: WingId;
+  name: string;
+  wingspanM: number;
+  lengthM: number;
+  wingAreaM2: number;
+  massKg: number;
+  maxThrustN: number;
+  batteryCells: number;
+  batteryCapacityMah: number;
+  maxPowerW: number;
+  topSpeedMs: number;
+  stallSpeedMs: number;
+  launchSpeedMs: number;
+  rollRateDegS: number;
+  pitchRateDegS: number;
+  yawRateDegS: number;
+  twinMotor: boolean;
+  landingMaxSinkMs: number;
+  landingMaxGroundSpeedMs: number;
+  linkRangeM: number;
+  modelStyle: WingModelStyle;
+}
 
-export const DRONE_CLASS_LABELS: Record<DroneClass, string> = {
+export const AIRCRAFT_CLASS_ORDER: readonly AircraftClass[] = [
+  'whoop',
+  'micro',
+  'freestyle',
+  'longrange',
+  'wing'
+];
+
+export const AIRCRAFT_CLASS_LABELS: Record<AircraftClass, string> = {
   whoop: 'Tiny Whoop',
   micro: 'Micro / Cinewhoop',
   freestyle: '5-inch Freestyle',
-  longrange: '7–10-inch Long-Range'
+  longrange: '7–10-inch Long-Range',
+  wing: 'FPV Wings'
 };
 
 const LINK_RANGE_M: Record<DroneClass, number> = {
@@ -58,7 +140,7 @@ const LINK_RANGE_M: Record<DroneClass, number> = {
   longrange: 420
 };
 
-export function makeDroneSpec(entry: DroneEntry): DroneSpec {
+export function makeMultirotorSpec(entry: MultirotorEntry): MultirotorSpec {
   const armM = entry.wheelbaseMm / 2000;
   const maxThrustPerMotorN = entry.maxThrustN / 4;
   const yawTorqueCoeff = 0.174 * armM;
@@ -66,8 +148,11 @@ export function makeDroneSpec(entry: DroneEntry): DroneSpec {
   const yy = 0.85 * entry.massKg * armM * armM;
   const motorTauS = 0.02 + 0.002 * entry.propIn;
   const dragScale = 0.35 + 0.13 * entry.propIn;
+  const collisionRadiusM = 0.05 + 0.018 * entry.propIn;
+  const scale = entry.wheelbaseMm / 230;
   return {
     ...entry,
+    kind: 'multirotor',
     armM,
     maxThrustPerMotorN,
     yawTorqueCoeff,
@@ -77,15 +162,58 @@ export function makeDroneSpec(entry: DroneEntry): DroneSpec {
     quadraticDrag: entry.massKg * (0.025 + 0.001 * entry.propIn),
     angularDrag1: 3.0 * dragScale,
     angularDrag2: 0.3 * dragScale,
-    collisionRadiusM: 0.05 + 0.018 * entry.propIn,
+    groundClearanceM: collisionRadiusM,
+    collisionRadiusM,
+    fpvCamForwardM: Math.max(0.075, scale * 0.16 + 0.02),
+    fpvCamUpM: 0.055 + scale * 0.02,
+    groundCrashVy: 2.5,
+    groundCrashVh: 6.0,
     maxPowerW: (entry.maxThrustN * 100) / entry.propIn,
     packResistanceOhm: entry.batteryCells * (0.0025 + 3.5 / entry.batteryCapacityMah),
     linkRangeM: LINK_RANGE_M[entry.class]
   };
 }
 
+export function makeWingSpec(entry: WingEntry): WingSpec {
+  const chordM = entry.wingAreaM2 / entry.wingspanM;
+  const aspectRatio = (entry.wingspanM * entry.wingspanM) / entry.wingAreaM2;
+  const inducedK = 1 / (Math.PI * 0.8 * aspectRatio);
+  const qTop = 0.5 * 1.225 * entry.topSpeedMs * entry.topSpeedMs;
+  const clCruise = (entry.massKg * 9.81) / (qTop * entry.wingAreaM2);
+  const cd0 = Math.max(
+    0.018,
+    entry.maxThrustN / (qTop * entry.wingAreaM2) - inducedK * clCruise * clCruise
+  );
+  const groundClearanceM = 0.08;
+  const collisionRadiusM = entry.wingspanM / 2;
+  return {
+    ...entry,
+    kind: 'wing',
+    class: 'wing',
+    chordM,
+    inertia: {
+      x: (entry.massKg * chordM * chordM) / 12,
+      y: (entry.massKg * (entry.wingspanM * entry.wingspanM + chordM * chordM)) / 12,
+      z: (entry.massKg * entry.wingspanM * entry.wingspanM) / 12
+    },
+    cl0: 0.12,
+    clAlphaPerRad: 4.8,
+    clMax: 1.15,
+    stallAlphaRad: 0.26,
+    inducedK,
+    cd0,
+    groundClearanceM,
+    collisionRadiusM,
+    fpvCamForwardM: entry.lengthM * 0.42 + 0.04,
+    fpvCamUpM: 0.06,
+    groundCrashVy: entry.landingMaxSinkMs,
+    groundCrashVh: entry.landingMaxGroundSpeedMs,
+    packResistanceOhm: entry.batteryCells * (0.0025 + 3.5 / entry.batteryCapacityMah)
+  };
+}
+
 // Columns: id, name, wheelbaseMm, propIn, massKg, maxThrustN, batteryCells, batteryCapacityMah.
-const DRONE_ENTRIES: DroneEntry[] = [
+const MULTIROTOR_ENTRIES: MultirotorEntry[] = [
   // Tiny Whoop (65–85 mm)
   { id: 'betafpv-meteor75-pro-2-o4', name: 'BetaFPV Meteor75 Pro II O4', class: 'whoop', wheelbaseMm: 80, propIn: 1.8, massKg: 0.05, maxThrustN: 1.4, batteryCells: 1, batteryCapacityMah: 680 },
   { id: 'caddx-curve-micro-p18', name: 'Caddx Curve Micro P18', class: 'whoop', wheelbaseMm: 68, propIn: 1.4, massKg: 0.04, maxThrustN: 1.1, batteryCells: 1, batteryCapacityMah: 460 },
@@ -132,16 +260,143 @@ const DRONE_ENTRIES: DroneEntry[] = [
   { id: 'geprc-pulsar-lr10', name: 'GEPRC Pulsar LR10', class: 'longrange', wheelbaseMm: 400, propIn: 10, massKg: 1.35, maxThrustN: 42.4, batteryCells: 6, batteryCapacityMah: 6000 }
 ];
 
-export const DRONE_LIST: readonly DroneSpec[] = DRONE_ENTRIES.map(makeDroneSpec);
+const WING_ENTRIES: WingEntry[] = [
+  {
+    id: 'tbs-chupito',
+    name: 'TBS Chupito',
+    wingspanM: 0.80,
+    lengthM: 0.36,
+    wingAreaM2: 0.13,
+    massKg: 0.70,
+    maxThrustN: 14.7,
+    batteryCells: 6,
+    batteryCapacityMah: 1800,
+    maxPowerW: 700,
+    topSpeedMs: 38.9,
+    stallSpeedMs: 9.7,
+    launchSpeedMs: 13.5,
+    rollRateDegS: 360,
+    pitchRateDegS: 160,
+    yawRateDegS: 0,
+    twinMotor: false,
+    landingMaxSinkMs: 1.3,
+    landingMaxGroundSpeedMs: 13.9,
+    linkRangeM: 800,
+    modelStyle: 'forward-swept'
+  },
+  {
+    id: 'tbs-mojito',
+    name: 'TBS Mojito',
+    wingspanM: 1.27,
+    lengthM: 0.62,
+    wingAreaM2: 0.36,
+    massKg: 1.85,
+    maxThrustN: 27.0,
+    batteryCells: 8,
+    batteryCapacityMah: 5000,
+    maxPowerW: 1400,
+    topSpeedMs: 55.6,
+    stallSpeedMs: 15.5,
+    launchSpeedMs: 21.5,
+    rollRateDegS: 180,
+    pitchRateDegS: 90,
+    yawRateDegS: 0,
+    twinMotor: false,
+    landingMaxSinkMs: 1.5,
+    landingMaxGroundSpeedMs: 18.0,
+    linkRangeM: 1500,
+    modelStyle: 'forward-swept-long'
+  },
+  {
+    id: 'atomrc-penguin',
+    name: 'AtomRC Penguin',
+    wingspanM: 0.75,
+    lengthM: 0.64,
+    wingAreaM2: 0.1506,
+    massKg: 0.45,
+    maxThrustN: 14.0,
+    batteryCells: 4,
+    batteryCapacityMah: 1800,
+    maxPowerW: 450,
+    topSpeedMs: 33.3,
+    stallSpeedMs: 7.5,
+    launchSpeedMs: 10.5,
+    rollRateDegS: 240,
+    pitchRateDegS: 130,
+    yawRateDegS: 80,
+    twinMotor: true,
+    landingMaxSinkMs: 1.5,
+    landingMaxGroundSpeedMs: 10.0,
+    linkRangeM: 600,
+    modelStyle: 'twin-v-tail'
+  },
+  {
+    id: 'atomrc-dolphin-pro',
+    name: 'AtomRC Dolphin Pro',
+    wingspanM: 0.80,
+    lengthM: 0.83,
+    wingAreaM2: 0.1696,
+    massKg: 0.95,
+    maxThrustN: 16.0,
+    batteryCells: 6,
+    batteryCapacityMah: 5000,
+    maxPowerW: 750,
+    topSpeedMs: 33.3,
+    stallSpeedMs: 8.0,
+    launchSpeedMs: 11.2,
+    rollRateDegS: 190,
+    pitchRateDegS: 110,
+    yawRateDegS: 70,
+    twinMotor: false,
+    landingMaxSinkMs: 1.5,
+    landingMaxGroundSpeedMs: 11.0,
+    linkRangeM: 1000,
+    modelStyle: 'pusher-v-tail'
+  },
+  {
+    id: 'sonicmodell-ar-wing-pro',
+    name: 'SonicModell AR Wing Pro',
+    wingspanM: 1.00,
+    lengthM: 0.45,
+    wingAreaM2: 0.18,
+    massKg: 1.15,
+    maxThrustN: 17.0,
+    batteryCells: 4,
+    batteryCapacityMah: 3300,
+    maxPowerW: 650,
+    topSpeedMs: 36.1,
+    stallSpeedMs: 8.6,
+    launchSpeedMs: 12.5,
+    rollRateDegS: 200,
+    pitchRateDegS: 120,
+    yawRateDegS: 0,
+    twinMotor: false,
+    landingMaxSinkMs: 1.5,
+    landingMaxGroundSpeedMs: 12.0,
+    linkRangeM: 900,
+    modelStyle: 'swept-wing'
+  }
+];
 
-const SPECS_BY_ID = new Map<DroneId, DroneSpec>(DRONE_LIST.map((spec) => [spec.id, spec]));
+export const MULTIROTOR_LIST: readonly MultirotorSpec[] = MULTIROTOR_ENTRIES.map(makeMultirotorSpec);
+export const WING_LIST: readonly WingSpec[] = WING_ENTRIES.map(makeWingSpec);
+export const AIRCRAFT_LIST: readonly AircraftSpec[] = [...MULTIROTOR_LIST, ...WING_LIST];
 
-const DEFAULT_SPEC = SPECS_BY_ID.get(DEFAULT_DRONE_ID)!;
+const SPECS_BY_ID = new Map<AircraftId, AircraftSpec>(
+  AIRCRAFT_LIST.map((spec) => [spec.id, spec])
+);
 
-export function getDefaultDroneSpec(): DroneSpec {
+const DEFAULT_SPEC = SPECS_BY_ID.get(DEFAULT_AIRCRAFT_ID)!;
+const DEFAULT_MULTIROTOR_SPEC = MULTIROTOR_LIST.find((spec) => spec.id === DEFAULT_AIRCRAFT_ID)!;
+
+export function getDefaultAircraftSpec(): AircraftSpec {
   return DEFAULT_SPEC;
 }
 
-export function getDroneSpec(id: string): DroneSpec {
-  return SPECS_BY_ID.get(id as DroneId) ?? DEFAULT_SPEC;
+export function getDefaultMultirotorSpec(): MultirotorSpec {
+  return DEFAULT_MULTIROTOR_SPEC;
+}
+
+export function getAircraftSpec(id: string): AircraftSpec {
+  return SPECS_BY_ID.get(id as AircraftId) ?? DEFAULT_SPEC;
 }

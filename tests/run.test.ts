@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Run, testGateCrossing, evaluateGateCrossing } from '../src/game/Run';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
-import { getDefaultDroneSpec } from '../src/content/drones';
+import { getDefaultAircraftSpec } from '../src/content/aircraft';
 import type { GateObject, TrackDef } from '../src/data/schemas';
 
-const GROUND_CENTER_Y = getDefaultDroneSpec().collisionRadiusM;
+const GROUND_CENTER_Y = getDefaultAircraftSpec().groundClearanceM;
 
-const gate1: GateObject = { id: 'g1', type: 'gate', x: 0, y: 2.0, z: -20, yaw: 0 };
-const gate2: GateObject = { id: 'g2', type: 'gate', x: 0, y: 2.5, z: -42, yaw: 0 };
-const gate3: GateObject = { id: 'g3', type: 'gate', x: 8, y: 3.0, z: -60, yaw: 0 };
+const gate1: GateObject = { id: 'g1', type: 'gate', x: 0, y: 2.0, z: -20, yaw: 0, scale: 1 };
+const gate2: GateObject = { id: 'g2', type: 'gate', x: 0, y: 2.5, z: -42, yaw: 0, scale: 1 };
+const gate3: GateObject = { id: 'g3', type: 'gate', x: 8, y: 3.0, z: -60, yaw: 0, scale: 1 };
 
 function makeTrack(gates: GateObject[] = [gate1, gate2], laps: 1 | 2 | 3 = 3): TrackDef {
   return {

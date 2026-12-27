@@ -173,7 +173,31 @@ export class SafeStorage {
   }
 
   readSettings(): Settings {
-    return this.readSlice('settings', SettingsSchema, DEFAULT_SETTINGS);
+    const key = STORAGE_KEYS.settings;
+    const raw = this.rawGet(key);
+    if (raw === null) return clone(DEFAULT_SETTINGS);
+    try {
+      const parsedJson: unknown = JSON.parse(raw);
+      let candidate: unknown = parsedJson;
+      if (parsedJson && typeof parsedJson === 'object' && 'flight' in parsedJson) {
+        const flight = parsedJson.flight;
+        if (flight && typeof flight === 'object') {
+          if ('droneId' in flight && !('aircraftId' in flight)) {
+            const migrated: Record<string, unknown> = { ...flight, aircraftId: flight.droneId };
+            candidate = { ...parsedJson, flight: migrated };
+          }
+        }
+      }
+      const parsed = SettingsSchema.safeParse(candidate);
+      if (!parsed.success) {
+        this.setWarning(`${SLICE_LABELS.settings} data was invalid; defaults used for that section.`);
+        return clone(DEFAULT_SETTINGS);
+      }
+      return parsed.data;
+    } catch {
+      this.setWarning(`${SLICE_LABELS.settings} data could not be read; defaults used for that section.`);
+      return clone(DEFAULT_SETTINGS);
+    }
   }
 
   writeSettings(settings: Settings): WriteResult {

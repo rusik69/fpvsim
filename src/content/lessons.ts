@@ -24,7 +24,7 @@ export interface LessonDef {
 }
 
 function schoolGate(id: string, x: number, z: number, yaw: number): GateObject {
-  return { id, type: 'gate', x, y: 0, z, yaw };
+  return { id, type: 'gate', x, y: 0, z, yaw, scale: 1 };
 }
 
 const hoverSpawn = { x: 0, z: 30, yaw: 0 };

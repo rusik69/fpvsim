@@ -69,7 +69,15 @@ export const DRONE_IDS = [
   'iflight-helion-10',
   'geprc-pulsar-lr10'
 ] as const;
-export const DEFAULT_DRONE_ID = 'geprc-vapor-d5';
+export const WING_IDS = [
+  'tbs-chupito',
+  'tbs-mojito',
+  'atomrc-penguin',
+  'atomrc-dolphin-pro',
+  'sonicmodell-ar-wing-pro'
+] as const;
+export const AIRCRAFT_IDS = [...DRONE_IDS, ...WING_IDS] as const;
+export const DEFAULT_AIRCRAFT_ID = 'geprc-vapor-d5';
 export const GATE_CENTER_OFFSET_Y = 1.1;
 export const CORRIDOR_CLEAR_RADIUS = 1.5;
 export const GATE_CORRIDOR_TRIM = 4;

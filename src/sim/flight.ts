@@ -1,5 +1,7 @@
 import type { FlightMode, FlightTuning } from '../data/schemas';
-import { getDefaultDroneSpec, type DroneSpec } from '../content/drones';
+import { getDefaultMultirotorSpec, type AircraftSpec, type MultirotorSpec } from '../content/aircraft';
+import type { AircraftModel, AircraftState, GroundImpact, SimInput } from './aircraft';
+export type { SimInput, DroneState, AircraftState } from './aircraft';
 import {
   clamp,
   DEG2RAD,
@@ -44,34 +46,13 @@ function isFiniteState(...values: number[]): boolean {
   return true;
 }
 
-export interface SimInput {
-  throttle: number;
-  roll: number;
-  pitch: number;
-  yaw: number;
-  rawRoll?: number;
-  rawPitch?: number;
-  rawYaw?: number;
-  rawThrottle?: number;
-}
-
-export interface DroneState {
-  position: Vec3;
-  velocity: Vec3;
-  quaternion: Quat;
-  angularVelocity: Vec3;
-  motors: [number, number, number, number];
-  grounded: boolean;
-  headingRad: number;
-}
-
 export interface MotorGeometry {
   x: number;
   z: number;
   spin: number;
 }
 
-export function buildMotorGeometry(spec: DroneSpec): MotorGeometry[] {
+export function buildMotorGeometry(spec: MultirotorSpec): MotorGeometry[] {
   const arm = spec.armM;
   return [
     { x: -arm, z: -arm, spin: 1 },
@@ -81,7 +62,7 @@ export function buildMotorGeometry(spec: DroneSpec): MotorGeometry[] {
   ];
 }
 
-export function buildAllocationMatrix(spec: DroneSpec, geometry: MotorGeometry[] = buildMotorGeometry(spec)): number[][] {
+export function buildAllocationMatrix(spec: MultirotorSpec, geometry: MotorGeometry[] = buildMotorGeometry(spec)): number[][] {
   const m = geometry.length;
   const b: number[][] = Array.from({ length: 4 }, () => new Array<number>(m).fill(0));
   const perMotor = spec.maxThrustPerMotorN;
@@ -117,11 +98,11 @@ export function invert4x4(matrix: number[][]): number[][] {
   return a.map((row) => row.slice(n));
 }
 
-export function hoverThrottleFor(spec: DroneSpec): number {
+export function hoverThrottleFor(spec: AircraftSpec): number {
   return Math.sqrt((spec.massKg * GRAVITY) / spec.maxThrustN);
 }
 
-export function hoverMotorSpeedFor(spec: DroneSpec): number {
+export function hoverMotorSpeedFor(spec: AircraftSpec): number {
   return Math.sqrt((spec.massKg * GRAVITY) / spec.maxThrustN);
 }
 
@@ -140,13 +121,17 @@ export function gyroscopicTorque(
   return out;
 }
 
-export class FlightModel {
-  readonly spec: DroneSpec;
-  readonly state: DroneState;
-  lastGroundImpact: { verticalSpeed: number; horizontalSpeed: number } = {
+export class FlightModel implements AircraftModel {
+  readonly spec: MultirotorSpec;
+  readonly state: AircraftState;
+  lastGroundImpact: GroundImpact = {
     verticalSpeed: 0,
     horizontalSpeed: 0
   };
+  airspeed = 0;
+  alphaRad = 0;
+  stalled = false;
+  launched = false;
 
   private qHeading: Quat = quat();
   private qPitch: Quat = quat();
@@ -168,11 +153,11 @@ export class FlightModel {
   private guardOmega = { x: 0, y: 0, z: 0 };
   private guardMotors: [number, number, number, number] = [0, 0, 0, 0];
 
-  constructor(spec: DroneSpec = getDefaultDroneSpec()) {
+  constructor(spec: MultirotorSpec = getDefaultMultirotorSpec()) {
     this.spec = spec;
     this.motorGeometry = buildMotorGeometry(spec);
     this.inv = invert4x4(buildAllocationMatrix(spec, this.motorGeometry));
-    const groundY = spec.collisionRadiusM;
+    const groundY = spec.groundClearanceM;
     this.state = {
       position: { x: 0, y: groundY, z: 0 },
       velocity: { x: 0, y: 0, z: 0 },
@@ -184,7 +169,7 @@ export class FlightModel {
     };
   }
 
-  reset(x: number, z: number, yawDeg: number, y = this.spec.collisionRadiusM): void {
+  reset(x: number, z: number, yawDeg: number, y = this.spec.groundClearanceM): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     this.activePowerScale = 1;
@@ -203,7 +188,7 @@ export class FlightModel {
     s.motors[1] = 0;
     s.motors[2] = 0;
     s.motors[3] = 0;
-    s.grounded = y <= this.spec.collisionRadiusM + 1e-9;
+    s.grounded = y <= this.spec.groundClearanceM + 1e-9;
     s.headingRad = (yawDeg * Math.PI) / 180;
   }
 
@@ -413,8 +398,8 @@ export class FlightModel {
     );
     this.updateHeading(s.headingRad);
 
-    // Analytic ground at y=0: sphere rests with centre at the drone radius.
-    const groundY = spec.collisionRadiusM;
+    // Analytic ground at y=0: sphere rests with centre at the ground clearance.
+    const groundY = spec.groundClearanceM;
     if (s.position.y <= groundY) {
       if (prevY > groundY + 1e-6 && preClampVy < 0) {
         this.lastGroundImpact.verticalSpeed = -preClampVy;

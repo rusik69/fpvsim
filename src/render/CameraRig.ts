@@ -17,14 +17,6 @@ export interface FpvMount {
   upM: number;
 }
 
-/** FPV camera position relative to body centre, scaled by airframe size. */
-export function fpvMountForWheelbase(wheelbaseMm: number): FpvMount {
-  const scale = wheelbaseMm / 230;
-  return {
-    forwardM: Math.max(0.075, scale * 0.16 + 0.02),
-    upM: 0.055 + scale * 0.02
-  };
-}
 export function nextCameraMode(mode: CameraMode): CameraMode {
   const i = CAMERA_MODES.indexOf(mode);
   return CAMERA_MODES[(i + 1) % CAMERA_MODES.length];

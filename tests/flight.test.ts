@@ -10,11 +10,23 @@ import {
   hoverThrottleFor,
   type SimInput
 } from '../src/sim/flight';
-import { DRONE_LIST, getDefaultDroneSpec, getDroneSpec, makeDroneSpec } from '../src/content/drones';
+import {
+  MULTIROTOR_LIST,
+  getAircraftSpec,
+  getDefaultMultirotorSpec,
+  makeMultirotorSpec,
+  type MultirotorSpec
+} from '../src/content/aircraft';
 import { applyExpo, quat, quatAxisAngle, quatMul, rotateVec, shapedRateDeg } from '../src/sim/math';
 import type { FlightMode } from '../src/data/schemas';
 
-const SPEC = getDefaultDroneSpec();
+function multirotor(id: string): MultirotorSpec {
+  const spec = getAircraftSpec(id);
+  if (spec.kind !== 'multirotor') throw new Error(`${id} is not a multirotor`);
+  return spec;
+}
+
+const SPEC = getDefaultMultirotorSpec();
 const GROUND_Y = SPEC.collisionRadiusM;
 const ZERO: SimInput = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
 const HOVER_T = hoverThrottleFor(SPEC);
@@ -295,7 +307,7 @@ describe('flight model', () => {
   });
 
   it('parameterizes a synthetic aircraft with distinct hover, response and terminal behavior', () => {
-    const heavy = makeDroneSpec({
+    const heavy = makeMultirotorSpec({
       id: 'geprc-pulsar-lr10',
       name: 'Test Heavy',
       class: 'longrange',
@@ -342,7 +354,7 @@ describe('flight model', () => {
       freestyle: [0.38, 0.48],
       longrange: [0.52, 0.62]
     } as const;
-    for (const spec of DRONE_LIST) {
+    for (const spec of MULTIROTOR_LIST) {
       const hover = hoverThrottleFor(spec);
       const [lo, hi] = bands[spec.class];
       expect(hover, spec.id).toBeGreaterThanOrEqual(lo);
@@ -351,7 +363,7 @@ describe('flight model', () => {
   });
 
   it('makes the BetaFPV Pavo Pico II responsive: hover, 1 s climb and roll step', () => {
-    const pico = getDroneSpec('betafpv-pavo-pico-ii');
+    const pico = multirotor('betafpv-pavo-pico-ii');
     expect(hoverThrottleFor(pico)).toBeLessThanOrEqual(0.55);
 
     const climb = new FlightModel(pico);
@@ -382,7 +394,8 @@ describe('flight model', () => {
       { id: 'iflight-helion-10', lo: 70, hi: 100 }
     ];
     for (const c of cases) {
-      const spec = getDroneSpec(c.id);
+      const spec = getAircraftSpec(c.id);
+      if (spec.kind !== 'multirotor') throw new Error(`${c.id} is not a multirotor`);
       const a = spec.linearDrag / spec.massKg;
       const b = spec.quadraticDrag / spec.massKg;
       const accel = (spec.maxThrustN * Math.SQRT1_2) / spec.massKg;

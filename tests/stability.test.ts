@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRONE_LIST, getDroneSpec } from '../src/content/drones';
+import { MULTIROTOR_LIST, getAircraftSpec } from '../src/content/aircraft';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT, FlightModel, MAX_ANGULAR_SPEED, type SimInput } from '../src/sim/flight';
 import { Run } from '../src/game/Run';
 
@@ -20,8 +20,8 @@ function assertFiniteModel(model: FlightModel): void {
 
 describe('multirotor numerical stability', () => {
   it('keeps every catalog spec finite with saturating alternating stick inputs', () => {
-    expect(DRONE_LIST).toHaveLength(40);
-    for (const spec of DRONE_LIST) {
+    expect(MULTIROTOR_LIST).toHaveLength(40);
+    for (const spec of MULTIROTOR_LIST) {
       const model = new FlightModel(spec);
       model.reset(0, 0, 0, 10);
       for (let i = 0; i < 600; i++) {
@@ -42,7 +42,7 @@ describe('multirotor numerical stability', () => {
   });
 
   it('keeps the BetaFPV Air65 II controllable through sustained roll input', () => {
-    const run = new Run({ kind: 'free', mapId: 'foundry-yard', drone: getDroneSpec('betafpv-air65-ii') });
+    const run = new Run({ kind: 'free', mapId: 'foundry-yard', drone: getAircraftSpec('betafpv-air65-ii') });
     expect(run.tryArm(0)).toBe(true);
     const input: SimInput = { throttle: 0.65, roll: 1, pitch: 0, yaw: 0, rawRoll: 1, rawPitch: 0, rawYaw: 0 };
     for (let i = 0; i < 360; i++) {
