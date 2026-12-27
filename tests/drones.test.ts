@@ -94,6 +94,34 @@ describe('drone catalog', () => {
     expect(getDroneSpec('geprc-moz7-v2').class).toBe('longrange');
   });
 
+  it('hits the class thrust-to-weight targets after rounding', () => {
+    const targetTwr: Record<DroneClass, number> = { whoop: 2.8, micro: 3.6, freestyle: 5.8, longrange: 3.2 };
+    for (const spec of DRONE_LIST) {
+      if (spec.id === 'geprc-vapor-d5') {
+        expect(spec.maxThrustN).toBe(42);
+        expect(spec.maxThrustN / (spec.massKg * 9.81)).toBeCloseTo(5.79, 2);
+        continue;
+      }
+      const ideal = spec.massKg * 9.81 * targetTwr[spec.class];
+      expect(Math.abs(spec.maxThrustN - ideal), spec.id).toBeLessThanOrEqual(0.1);
+    }
+    expect(getDroneSpec('betafpv-air65-ii').maxThrustN).toBe(0.8);
+    expect(getDroneSpec('betafpv-pavo-pico-ii').maxThrustN).toBe(3.2);
+    expect(getDroneSpec('happymodel-mobula8-o4-wide').maxThrustN).toBe(1.9);
+    expect(getDroneSpec('iflight-chimera7-pro-v2').maxThrustN).toBe(33.0);
+    expect(getDroneSpec('geprc-moz7-v2').maxThrustN).toBe(35.2);
+  });
+
+  it('uses mass-relative linear and quadratic drag', () => {
+    for (const spec of DRONE_LIST) {
+      expect(spec.linearDrag).toBeCloseTo(spec.massKg * (0.20 + 0.01 * spec.propIn), 8);
+      expect(spec.quadraticDrag).toBeCloseTo(spec.massKg * (0.025 + 0.001 * spec.propIn), 8);
+    }
+    const vapor = getDroneSpec('geprc-vapor-d5');
+    expect(vapor.linearDrag).toBeCloseTo(0.185, 6);
+    expect(vapor.quadraticDrag).toBeCloseTo(0.0222, 6);
+  });
+
   it('resolves the default and falls back to it for unknown persisted ids', () => {
     expect(DEFAULT_DRONE_ID).toBe('geprc-vapor-d5');
     expect(getDefaultDroneSpec().id).toBe(DEFAULT_DRONE_ID);

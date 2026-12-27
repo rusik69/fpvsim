@@ -567,7 +567,7 @@ test.describe('ROTORFIELD core flows', () => {
     );
     await select.selectOption('betafpv-air65-ii');
     await expect(page.getByTestId('drone-summary')).toHaveText(
-      'mass 0.03 kg · 0.5 N · 1S 300 mAh · 65 mm'
+      'mass 0.03 kg · 0.8 N · 1S 300 mAh · 65 mm'
     );
     await expect(page.getByTestId('selected-drone-name')).toContainText('BetaFPV Air65 II');
     await page.waitForFunction(
@@ -579,11 +579,11 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByRole('button', { name: /Free Flight/ }).click();
     await expect(page.getByTestId('drone-select')).toHaveValue('betafpv-air65-ii');
     await expect(page.getByTestId('drone-summary')).toHaveText(
-      'mass 0.03 kg · 0.5 N · 1S 300 mAh · 65 mm'
+      'mass 0.03 kg · 0.8 N · 1S 300 mAh · 65 mm'
     );
     await page.getByTestId('drone-select').selectOption('geprc-moz7-v2');
     await expect(page.getByTestId('drone-summary')).toHaveText(
-      'mass 1.12 kg · 22.0 N · 6S 6000 mAh · 330 mm'
+      'mass 1.12 kg · 35.2 N · 6S 6000 mAh · 330 mm'
     );
     await expect(page.getByTestId('selected-drone-name')).toContainText('GEPRC MOZ7 V2');
     await page.getByTestId('start-free-foundry-yard').click();

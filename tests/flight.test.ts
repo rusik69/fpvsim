@@ -10,7 +10,7 @@ import {
   hoverThrottleFor,
   type SimInput
 } from '../src/sim/flight';
-import { getDefaultDroneSpec, makeDroneSpec } from '../src/content/drones';
+import { DRONE_LIST, getDefaultDroneSpec, getDroneSpec, makeDroneSpec } from '../src/content/drones';
 import { applyExpo, quat, quatAxisAngle, quatMul, rotateVec, shapedRateDeg } from '../src/sim/math';
 import type { FlightMode } from '../src/data/schemas';
 
@@ -333,6 +333,64 @@ describe('flight model', () => {
     const heavyVy = heavyTerm.state.velocity.y;
     expect(lightVy).toBeLessThan(-10);
     expect(Math.abs(lightVy - heavyVy)).toBeGreaterThan(0.05);
+  });
+
+  it('keeps class hover throttles in realistic bands', () => {
+    const bands = {
+      whoop: [0.55, 0.65],
+      micro: [0.48, 0.6],
+      freestyle: [0.38, 0.48],
+      longrange: [0.52, 0.62]
+    } as const;
+    for (const spec of DRONE_LIST) {
+      const hover = hoverThrottleFor(spec);
+      const [lo, hi] = bands[spec.class];
+      expect(hover, spec.id).toBeGreaterThanOrEqual(lo);
+      expect(hover, spec.id).toBeLessThanOrEqual(hi);
+    }
+  });
+
+  it('makes the BetaFPV Pavo Pico II responsive: hover, 1 s climb and roll step', () => {
+    const pico = getDroneSpec('betafpv-pavo-pico-ii');
+    expect(hoverThrottleFor(pico)).toBeLessThanOrEqual(0.55);
+
+    const climb = new FlightModel(pico);
+    climb.reset(0, 0, 0, 10);
+    run(climb, { ...ZERO, throttle: 1 }, 'angle', 1.0);
+    expect(climb.state.velocity.y).toBeGreaterThanOrEqual(12);
+
+    const roll = new FlightModel(pico);
+    roll.reset(0, 0, 0, 10);
+    spoolToHover(roll);
+    const cmd = (DEFAULT_FLIGHT_TUNING.rollPitchRate * (1 + DEFAULT_FLIGHT_TUNING.superRate)) * (Math.PI / 180);
+    let t90: number | null = null;
+    for (let i = 0; i < 120; i++) {
+      roll.step({ ...ZERO, throttle: 0.6, roll: 1 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      const rate = -roll.state.angularVelocity.z;
+      if (rate / cmd >= 0.9 && t90 === null) t90 = (i + 1) * FIXED_DT;
+    }
+    expect(t90).not.toBeNull();
+    expect(t90!).toBeGreaterThanOrEqual(0.1);
+    expect(t90!).toBeLessThanOrEqual(0.18);
+  });
+
+  it('matches class top-speed bands with horizontal thrust available at 45 degrees tilt', () => {
+    const cases: { id: string; lo: number; hi: number }[] = [
+      { id: 'happymodel-mobula6-2024-v3', lo: 55, hi: 85 },
+      { id: 'betafpv-pavo-pico-ii', lo: 80, hi: 130 },
+      { id: 'geprc-vapor-d5', lo: 115, hi: 155 },
+      { id: 'iflight-helion-10', lo: 70, hi: 100 }
+    ];
+    for (const c of cases) {
+      const spec = getDroneSpec(c.id);
+      const a = spec.linearDrag / spec.massKg;
+      const b = spec.quadraticDrag / spec.massKg;
+      const accel = (spec.maxThrustN * Math.SQRT1_2) / spec.massKg;
+      const v = (-a + Math.sqrt(a * a + 4 * b * accel)) / (2 * b);
+      const kmh = v * 3.6;
+      expect(kmh, c.id).toBeGreaterThanOrEqual(c.lo);
+      expect(kmh, c.id).toBeLessThanOrEqual(c.hi);
+    }
   });
 
   it('scales thrust with powerScale and respects the throttle-scaled saturation bound', () => {
