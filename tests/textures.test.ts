@@ -366,3 +366,97 @@ describe('timber, roofing, and interior texture sets', () => {
     shingles.roughnessMap.dispose();
   });
 });
+
+const naturalKinds: SurfaceKind[] = [
+  'grass',
+  'farmland',
+  'sand',
+  'dirt',
+  'rock',
+  'cliff',
+  'snow',
+  'bark',
+  'foliage',
+  'water-normal'
+];
+
+function normalVariance(data: Uint8Array): number {
+  const count = data.length / 4;
+  let sx = 0;
+  let sy = 0;
+  let sx2 = 0;
+  let sy2 = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const nx = data[i] / 255 - 0.5;
+    const ny = data[i + 1] / 255 - 0.5;
+    sx += nx;
+    sy += ny;
+    sx2 += nx * nx;
+    sy2 += ny * ny;
+  }
+  return sx2 / count - (sx / count) ** 2 + sy2 / count - (sy / count) ** 2;
+}
+
+function meanRoughness(data: Uint8Array): number {
+  let sum = 0;
+  let n = 0;
+  for (let i = 1; i < data.length; i += 4) {
+    sum += data[i];
+    n++;
+  }
+  return sum / n / 255;
+}
+
+describe('natural surface texture sets', () => {
+  it('builds every natural kind deterministically with bounded output', () => {
+    for (const kind of naturalKinds) {
+      expect(SURFACE_KINDS).toContain(kind);
+      const a = buildSurfaceTextureSet(kind, 64, 9);
+      const b = buildSurfaceTextureSet(kind, 64, 9);
+      expect(a.map.image.data).toEqual(b.map.image.data);
+      expect(a.normalMap.image.data).toEqual(b.normalMap.image.data);
+      expect(a.roughnessMap.image.data).toEqual(b.roughnessMap.image.data);
+      for (const tex of [a.map, a.normalMap, a.roughnessMap]) {
+        expect(tex.image.width).toBe(64);
+        expect(tex.image.height).toBe(64);
+      }
+      for (const v of a.map.image.data as Uint8Array) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(255);
+      }
+      a.map.dispose();
+      a.normalMap.dispose();
+      a.roughnessMap.dispose();
+      b.map.dispose();
+      b.normalMap.dispose();
+      b.roughnessMap.dispose();
+    }
+  });
+
+  it('gives rock and cliff higher normal relief and rougher surfaces than grass and snow', () => {
+    const build = (kind: SurfaceKind) => buildSurfaceTextureSet(kind, 96, 2);
+    const rock = build('rock');
+    const cliff = build('cliff');
+    const grass = build('grass');
+    const snow = build('snow');
+    const rockN = normalVariance(rock.normalMap.image.data as Uint8Array);
+    const cliffN = normalVariance(cliff.normalMap.image.data as Uint8Array);
+    const grassN = normalVariance(grass.normalMap.image.data as Uint8Array);
+    const snowN = normalVariance(snow.normalMap.image.data as Uint8Array);
+    expect(rockN).toBeGreaterThan(grassN * 1.5);
+    expect(cliffN).toBeGreaterThan(snowN * 1.5);
+    expect(rockN).toBeGreaterThan(snowN * 1.5);
+    const rockR = meanRoughness(rock.roughnessMap.image.data as Uint8Array);
+    const cliffR = meanRoughness(cliff.roughnessMap.image.data as Uint8Array);
+    const snowR = meanRoughness(snow.roughnessMap.image.data as Uint8Array);
+    const grassR = meanRoughness(grass.roughnessMap.image.data as Uint8Array);
+    expect(rockR).toBeGreaterThan(snowR + 0.1);
+    expect(cliffR).toBeGreaterThan(snowR + 0.1);
+    expect(grassR).toBeLessThan(cliffR);
+    for (const set of [rock, cliff, grass, snow]) {
+      set.map.dispose();
+      set.normalMap.dispose();
+      set.roughnessMap.dispose();
+    }
+  });
+});

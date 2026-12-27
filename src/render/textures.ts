@@ -29,7 +29,17 @@ export type SurfaceKind =
   | 'roof-tile'
   | 'carpet'
   | 'indoor-wall'
-  | 'fabric';
+  | 'fabric'
+  | 'grass'
+  | 'farmland'
+  | 'sand'
+  | 'dirt'
+  | 'rock'
+  | 'cliff'
+  | 'snow'
+  | 'bark'
+  | 'foliage'
+  | 'water-normal';
 
 export interface SurfaceTextureSet {
   map: THREE.DataTexture;
@@ -56,7 +66,17 @@ export const SURFACE_KINDS: readonly SurfaceKind[] = [
   'roof-tile',
   'carpet',
   'indoor-wall',
-  'fabric'
+  'fabric',
+  'grass',
+  'farmland',
+  'sand',
+  'dirt',
+  'rock',
+  'cliff',
+  'snow',
+  'bark',
+  'foliage',
+  'water-normal'
 ];
 
 function gray(value: number): [number, number, number] {
@@ -374,6 +394,138 @@ function surfaceSample(kind: SurfaceKind, u: number, v: number, x: number, y: nu
         b: toByte(tone * 0.97),
         roughness: 0.86 + n * 0.08,
         height: 0.5 + weave * 0.12 + (n - 0.5) * 0.06
+      };
+    }
+    case 'grass': {
+      const n = fbm2(u * 9, v * 9, seed + 2, 4);
+      const blade = hash2(x, y, seed + 31);
+      const patch = fbm2(u * 2.5 + 3, v * 2.5, seed + 11, 2);
+      const tone = 78 + (n - 0.5) * 34 + (patch - 0.5) * 18 + (blade - 0.5) * 16;
+      return {
+        r: toByte(tone * 0.72),
+        g: toByte(tone * 1.18),
+        b: toByte(tone * 0.55),
+        roughness: 0.8 + n * 0.1,
+        height: 0.5 + (n - 0.5) * 0.08 + (blade - 0.5) * 0.02
+      };
+    }
+    case 'farmland': {
+      const furrow = Math.sin(v * Math.PI * 48 + fbm2(u * 3, v * 3, seed, 2) * 2);
+      const n = fbm2(u * 7, v * 7, seed + 4, 3);
+      const speck = hash2(x, y, seed + 17);
+      const tone = 108 + furrow * 12 + (n - 0.5) * 26 + (speck - 0.5) * 14;
+      return {
+        r: toByte(tone * 1.02),
+        g: toByte(tone * 0.92),
+        b: toByte(tone * 0.66),
+        roughness: 0.85 + n * 0.08,
+        height: 0.46 + furrow * 0.14 + (n - 0.5) * 0.1
+      };
+    }
+    case 'sand': {
+      const ripple = Math.sin(u * Math.PI * 36 + fbm2(u * 2, v * 4, seed, 2) * 4);
+      const n = fbm2(u * 8, v * 8, seed + 6, 3);
+      const grain = hash2(x, y, seed + 43);
+      const tone = 188 + ripple * 9 + (n - 0.5) * 18 + (grain - 0.5) * 10;
+      return {
+        r: toByte(tone * 1.02),
+        g: toByte(tone * 0.88),
+        b: toByte(tone * 0.64),
+        roughness: 0.78 + n * 0.12,
+        height: 0.5 + ripple * 0.1 + (n - 0.5) * 0.08 + (grain - 0.5) * 0.04
+      };
+    }
+    case 'dirt': {
+      const n = fbm2(u * 7, v * 7, seed + 3, 4);
+      const pebble = valueNoise2(u * 19, v * 19, seed + 23) > 0.76 ? 1 : 0;
+      const grain = hash2(x, y, seed + 53);
+      const tone = 112 + (n - 0.5) * 34 + (grain - 0.5) * 18 - pebble * 24;
+      return {
+        r: toByte(tone * 1.06),
+        g: toByte(tone * 0.84),
+        b: toByte(tone * 0.62),
+        roughness: 0.86 + n * 0.1,
+        height: 0.48 + (n - 0.5) * 0.22 + (grain - 0.5) * 0.08 + pebble * 0.12
+      };
+    }
+    case 'rock': {
+      const n = fbm2(u * 6, v * 6, seed + 5, 4);
+      const cracks = ridgedFbm2(u * 9, v * 9, seed + 29, 3);
+      const crack = cracks > 0.72 ? (cracks - 0.72) * 1.4 : 0;
+      const grain = hash2(x, y, seed + 61);
+      const tone = 112 + (n - 0.5) * 44 - crack * 34 + (grain - 0.5) * 12;
+      return {
+        r: toByte(tone * 1.02),
+        g: toByte(tone * 1.0),
+        b: toByte(tone * 0.96),
+        roughness: 0.86 + n * 0.12,
+        height: 0.42 + (n - 0.5) * 0.44 + (grain - 0.5) * 0.08 - crack * 0.22
+      };
+    }
+    case 'cliff': {
+      const strata = Math.sin(v * Math.PI * 2 * 15 + fbm2(u * 3, v * 3, seed, 3) * 7);
+      const n = fbm2(u * 8, v * 8, seed + 7, 4);
+      const cracks = ridgedFbm2(u * 10, v * 10, seed + 37, 3);
+      const crack = cracks > 0.68 ? (cracks - 0.68) * 1.5 : 0;
+      const tone = 116 + strata * 16 + (n - 0.5) * 40 - crack * 32;
+      return {
+        r: toByte(tone * 1.04),
+        g: toByte(tone * 0.98),
+        b: toByte(tone * 0.92),
+        roughness: 0.9 + n * 0.1,
+        height: 0.38 + strata * 0.14 + (n - 0.5) * 0.42 - crack * 0.24
+      };
+    }
+    case 'snow': {
+      const n = fbm2(u * 6, v * 6, seed + 1, 3);
+      const drift = fbm2(u * 2.5, v * 2.5, seed + 13, 2);
+      const sparkle = hash2(x, y, seed + 71);
+      const tone = 232 + (n - 0.5) * 14 + (drift - 0.5) * 8 + (sparkle - 0.5) * 4;
+      return {
+        r: toByte(tone * 0.97),
+        g: toByte(tone * 0.99),
+        b: toByte(tone * 1.02),
+        roughness: 0.58 + n * 0.12,
+        height: 0.5 + (drift - 0.5) * 0.12 + (n - 0.5) * 0.06
+      };
+    }
+    case 'bark': {
+      const furrow = ridgedFbm2(u * 22, v * 2.5, seed + 9, 3);
+      const n = fbm2(u * 6, v * 6, seed + 3, 3);
+      const crack = furrow < 0.34 ? (0.34 - furrow) * 2.2 : 0;
+      const tone = 104 + furrow * 36 + (n - 0.5) * 18 - crack * 36;
+      return {
+        r: toByte(tone * 1.08),
+        g: toByte(tone * 0.86),
+        b: toByte(tone * 0.62),
+        roughness: 0.88 + n * 0.09,
+        height: 0.4 + furrow * 0.34 + (n - 0.5) * 0.1 - crack * 0.2
+      };
+    }
+    case 'foliage': {
+      const clump = valueNoise2(u * 14, v * 14, seed + 5);
+      const n = fbm2(u * 16, v * 16, seed + 21, 3);
+      const speck = hash2(x, y, seed + 47);
+      const tone = 62 + clump * 46 + (n - 0.5) * 28 + (speck - 0.5) * 16;
+      return {
+        r: toByte(tone * 0.62),
+        g: toByte(tone * 1.14),
+        b: toByte(tone * 0.48),
+        roughness: 0.82 + n * 0.1,
+        height: 0.38 + clump * 0.32 + (n - 0.5) * 0.18
+      };
+    }
+    case 'water-normal': {
+      const w1 = Math.sin(u * Math.PI * 2 * 7 + v * Math.PI * 2 * 3);
+      const w2 = Math.sin(v * Math.PI * 2 * 9 - u * Math.PI * 2 * 4 + 1.7);
+      const n = fbm2(u * 5, v * 5, seed + 11, 3);
+      const height = 0.5 + w1 * 0.16 + w2 * 0.12 + (n - 0.5) * 0.14;
+      return {
+        r: toByte(96 + n * 18),
+        g: toByte(126 + n * 20),
+        b: toByte(148 + n * 22),
+        roughness: 0.1 + n * 0.08,
+        height
       };
     }
   }
