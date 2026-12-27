@@ -30,6 +30,13 @@ npm run test:e2e
 - `Edit Profile` (`src/ui/ProfileEditorModal.tsx`) supports per-axis reverse (`inverted`), per-axis centre averaging (`rawCentre`, 1.2 s explicit `Centre axis`), and ARM/mode button reassignment without re-sweeping sticks. Axis switch bindings are kept unless replaced; recalibration binds a different switch. Centre edits must stay strictly inside the captured `rawMin`/`rawMax`; cancel/disconnect leaves the saved profile untouched until Save.
 - Button capture is press-to-bind, rejects shared ARM/mode buttons, and ignores initial held state except the deliberate 0.25 s hold capture in calibration.
 
+## Aircraft, wings and 3D model notes
+- Unified catalog: `src/content/aircraft.ts` exports 45 specs (40 multirotors + 5 wings) via `AIRCRAFT_LIST`, class order/labels, `getAircraftSpec` and `getDefaultAircraftSpec`/`getDefaultMultirotorSpec`. There is no separate `src/content/drones.ts` or `src/ui/DroneSelect.tsx`.
+- `src/sim/aircraft.ts` defines the `AircraftModel` interface and `createAircraftModel` factory; `src/sim/wingFlight.ts` implements `WingFlightModel` (hand launch + 12° launch assist until trim speed, lift/drag/stall, inertia-scaled rate control with damping feed-forward, belly landing classification, battery/thrust fade, NaN guard).
+- `Run.swapAircraft` preserves pose, race state and battery SOC. `Game` exposes `swapAircraft`/`cycleAircraft` (`V`) and the top-right FlightView selector. `src/game/aircraftRules.ts` is the source of truth: School always uses the default multirotor; wings are rejected on indoor maps and on tracks where any gate has `scale < 4`.
+- `MultirotorVisual` and `WingVisual` live in `src/render/aircraftModels.ts` (`createAircraftVisual`). Static parts are merged per material for the draw-call budget; propellers stay separate meshes and spin from motor speeds. Multirotor geometry is scaled from `wheelbaseMm`, wing geometry from real length/wingspan/chord. Own aircraft geometry is hidden in FPV; do not re-add the deleted `DroneVisual` from `MapScene`.
+- Legacy settings `flight.droneId` migrate to `flight.aircraftId` on load; new saves persist `flight.aircraftId`.
+
 ## RadioMaster T8L hardware notes (important)
 User hardware is a **RadioMaster T8L** appearing in Chromium as `RadioMaster Joystick (Vendor: 03eb Product: 6200)` (Atmel VID/PID `03eb:6200`).
 - T8L simulator mode must boot **normally** with Power only. Do not boot via M+Power (that enters VCP/WebUI mode, where simulator joystick is unavailable).
@@ -58,24 +65,32 @@ User hardware is a **RadioMaster T8L** appearing in Chromium as `RadioMaster Joy
 - **CSP caveat:** deployed HTTPS enforces CSP without `'unsafe-eval'`. Playwright `page.waitForFunction(...)` can fail inside the deployed page. For live HTTPS checks, poll with locators (`textContent`, `isDisabled`, `waitForSelector`) and use locator-based Playwright actions instead of injected eval polling. `page.evaluate` for DOM/localStorage/pad setup has been used successfully, but prefer locator polling for wait loops.
 - Release assets must keep `/assets/` immutable caching, SPA fallback, WASM MIME, and the strict CSP headers in `deploy/host/headers.conf`.
 - Rollback procedure is documented in `README.md` (switch `/srv/rotorfield/current` symlink atomically, nginx reload; never regenerate the CA).
+- GitHub Pages workflow is `.github/workflows/pages.yml`; Vite uses base `/fpvsim/` only when `GITHUB_ACTIONS` is set, `/` for local/CT builds. `public/.nojekyll` must stay tracked.
 
 ## Map geometry notes
-- Map structures are generated in `src/content/maps.ts`. Warehouse buildings are hollow hangars built by `hangar()`: 0.8 m walls, a solid roof slab, open east/west or north/south tunnels, large doorway apertures, and colliding `hangar-frame` portals. Keep interiors empty so pilots can fly through.
+- Map structures are generated in `src/content/maps.ts` (12 maps: foundry-yard, harbor-terminal, metro-plaza, cedar-park, freight-depot, parking-deck, ruin-works, alpine-valley, desert-mesa, suburb-village, tiny-house, tiny-flat). Warehouse buildings are hollow hangars built by `hangar()`: 0.8 m walls, a solid roof slab, open east/west or north/south tunnels, large doorway apertures, and colliding `hangar-frame` portals. Keep interiors empty so pilots can fly through.
 - Hangar roofs use the `roof` tag so `MapScene.buildDecor()` adds trusses and interior light strips. Do not turn wall segments back into single solid `warehouse` boxes.
-- `tests/collision.test.ts` covers doorway pass-through, wall/lintel/roof collision and both maps; `tests/tracks.test.ts` enforces the 3 m race corridor against map colliders.
+- Scaled large-gate courses use `scale: 6`; `GateObjectSchema.scale` defaults to 1 and `gateApertureCenterY`/`gateFrameBoxes` live in `src/content/gates.ts`. Wing races require every gate `scale >= 4`.
+- `tests/collision.test.ts` covers doorway pass-through, wall/lintel/roof collision, new landmarks/furniture/indoor walls/ceilings/spawns and scaled gates; `tests/tracks.test.ts` enforces the corridor on all 14 tracks (3.0 m obstacle clearance for large-gate tracks, 1.5 m gate-frame clearance preserved for Mesa Run's 59° bisector approach). Keep new visual-only decor in `MapScene.buildDecor()` out of collider definitions so the corridor tests remain meaningful.
+- `tiny-house` spawn is `(-3, -2.6, 0)` (not `(-3, -2, 0)`) so the default collision sphere clears the coffee table; indoor maps are gated to multirotors, and `tiny-flat` spawn stays `(-2, -2, 0)`.
+- `MapScene` decor is heavily merged/bucketed (containers, parking railings, plaza fountain, ruins, indoor frames/windows, park furniture/pond, city parapets, column bases). Keep adding detail through the existing bucket helpers so draw calls stay far below the 250 budget.
 
 ## UI/precision notes
 - Modals are stacked with priorities: Settings `20`, Edit Profile `25`, Calibration `30`. `Modal.tsx` stops immediate Escape/Tab propagation so nested dialogs close one at a time; keep this when adding dialogs.
 - Profile Editor footer is sticky at 720p so Save/Cancel stay visible; check both 1280×720 and 1440×900 for modal layout changes.
-- `F3` debug overlay is display-only; default scene budget is under 250 draw calls.
+- `F3` debug overlay is display-only; default scene budget is under 250 draw calls (sweeps measure 28–69 across maps/aircraft).
+- `FlightView` top-right aircraft selector (`flight-aircraft-select`) and pause selector (`pause-aircraft-select`) plus `V` cycling must stay in sync with `aircraftSwapRejection`. Indoor map cards show an indoor badge and disable Start for wings; Races filters to 3 large-gate tracks for wings.
 - No track editor UI should appear in the menu (`e2e` asserts its absence).
 
 ## Data invariants
 - Storage keys: `rotorfield:v1:settings`, `rotorfield:v1:profiles`, `rotorfield:v1:records`, `rotorfield:v1:school`.
 - Invalid/corrupt slices fall back independently; capture warning text and avoid wiping other slices. Quota failures return errors rather than claiming success.
 - Fixed simulation step is `1/120 s`, max 6 steps/frame; physics never reads render-smoothing caches. Gate checks are analytic and ordered; ground contact never crashes.
-- Pause/Resume and manual Reset are safe resets that disarm; Resume never leaves an airborne disarmed drone. Active profile change disarms a live run.
+- Pause/Resume and manual Reset are safe resets that disarm; Resume never leaves an airborne disarmed drone. Active profile change disarms a live run; aircraft swap preserves pose/race/battery and obeys `aircraftSwapRejection`.
+- Selected aircraft is `settings.flight.aircraftId`; migrating old storage must accept legacy `flight.droneId`.
 
 ## Current verification expectations
-- Existing e2e flows cover menu/module absence, full calibration + profile reload, Edit Profile, reconnect/disconnect, free flight, races, school, settings persistence, corrupt storage recovery.
-- Keep docs (`README.md`) and these notes updated when radio/calibration or deployment behavior changes.
+- Current totals: 45 aircraft (40 multirotors + 5 wings), 12 maps, 14 tracks (3 wing-eligible large-gate), 6 school lessons; 145 unit tests across 14 files; 15 Playwright tests.
+- Existing e2e flows cover menu/module absence, full calibration + profile reload, Edit Profile, reconnect/disconnect, free flight, races (count 14), school, settings persistence, 45-model selector/persistence, wing hand-launch + `V` swap, twelve-map/fourteen-track/indoor-gating/wing races, overview screenshots for the five new maps under 250 draw calls, corrupt storage recovery.
+- Visual verification: sweep all 12 map overviews and all 5 wings + one representative per multirotor class in Chase and FPV at 1440×900 and 1280×720; confirm zero console/page errors, HUD visible, own geometry hidden in FPV, draw calls <250, and inspect screenshots for distinct silhouettes/textures.
+- Keep docs (`README.md`) and these notes updated when radio/calibration, aircraft/maps, or deployment behavior changes.

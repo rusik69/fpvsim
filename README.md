@@ -1,12 +1,13 @@
 # ROTORFIELD
 
-ROTORFIELD is an original, client-only FPV simulator: a physical 5-inch quad flight model, two procedural industrial maps, six timed race tracks, six flight-school lessons, free flight, and USB-radio mapping through the browser Gamepad API.
+ROTORFIELD is an original, client-only FPV simulator with **45 aircraft** (40 multirotors across whoop, cinewhoop/micro, freestyle and long-range classes, plus 5 FPV wings), **12 procedural maps**, **14 timed race tracks**, six flight-school lessons, free flight with in-flight aircraft switching, and USB-radio mapping through the browser Gamepad API.
 
 This build implements the core simulator. The Canvas track editor and custom tracks are intentionally out of scope.
 
-- **Maps:** Foundry Yard (daylight overcast industrial works, X ±140 m / Z ±110 m, 40×40 m training apron south of the pad, west/south fly-through warehouse hangars), Harbor Terminal (dusk container quay, X ±130 m / Z ±100 m, open quay edge and water, south fly-through warehouse bays). Pad at `(0, 0)` facing north (`-Z`).
-- **Races:** Apron Sprint (5 gates), Container Run (7), Foundry Loop (9), Quay Dash (5), Stack Slalom (7), Harbor Long Haul (9). All are 3 laps.
-- **Flight School:** Throttle & Hover, Precision Rings, Heading Control, Coordinated Turns, Acro Roll & Flip, First Lap. All are unlocked from the start.
+- **Aircraft:** 45 selectable models in `src/content/aircraft.ts`. Multirotors range from tiny whoops (BetaFPV Air65 II) through cinewhoops, 5-inch freestyle quads and long-range cruisers; wings are TBS Chupito, TBS Mojito, AtomRC Penguin, AtomRC Dolphin Pro and SonicModell AR Wing Pro. Each has its own mass, thrust, drag, battery, camera mount and procedural 3D model. The first-person camera hides the pilot's own model.
+- **Maps (12):** Foundry Yard, Harbor Terminal, Metro Plaza, Cedar Park, Freight Depot, Parking Deck, Ruin Works, Alpine Valley, Desert Mesa, Suburb Village, Tiny House (indoor) and Tiny Flat (indoor). Pad at `(0, 0)` facing north (`-Z`) except the two indoor spawns. Indoor maps are gated to multirotors; wings are disabled there.
+- **Races (14, all 3 laps):** Apron Sprint, Container Run, Foundry Loop (Foundry Yard); Quay Dash, Stack Slalom, Harbor Long Haul (Harbor Terminal); Plaza Circuit (Metro Plaza); Cedar Park Loop (Cedar Park); Freight Run (Freight Depot); Deck Dash (Parking Deck); Ruin Run (Ruin Works); Valley Run (Alpine Valley), Mesa Run (Desert Mesa) and Village Loop (Suburb Village). The three large-gate courses are open to wings; the Races screen filters the track list for the selected aircraft.
+- **Flight School:** Throttle & Hover, Precision Rings, Heading Control, Coordinated Turns, Acro Roll & Flip, First Lap. All are unlocked from the start; lessons use Foundry Yard's training apron and the default multirotor.
 - **Stack:** Vite + React + TypeScript (strict), Three.js, `@dimforge/rapier3d-compat` (static collision sweeps only), Zustand (UI/settings only), Zod (persisted/imported data). No server API, accounts, analytics, CDN, web fonts, external models/textures/audio, or runtime network requests.
 
 ## Local development
@@ -41,29 +42,30 @@ Keyboard flight is always available when no calibrated radio source is valid. Fl
 | `W` / `S` | Adjust held throttle setpoint at 1.0 full-scale per second |
 | `A` / `D` | Yaw left / right |
 | Arrow keys | Roll and pitch with a 0.15 s ramp to full and 0.10 s return to centre |
-| `Space` | Arm (fresh off→on press, throttle below 5%) |
+| `Space` | Arm (fresh off→on press, throttle below 5%); wings hand-launch when armed and throttle is raised |
 | `M` | Cycle flight mode when no radio mode binding exists |
+| `V` | Cycle to the next compatible aircraft in flight (blocked in School; see aircraft rules below) |
 | `R` | Safe reset to pad/spawn, disarmed |
 | `C` | Cycle camera (FPV → Chase → Ground → Overview) |
 | `Esc` | Pause (freezes simulation, disarms) |
 | `H` | Open Settings via Pause |
 | `F3` | Toggle display-only debug overlay (FPS, draw calls, triangles, sim steps, position) |
 
-Keyboard controls are disabled while paused, while a modal is open, or outside an active flight.
+Keyboard controls are disabled while paused, while a modal is open, or outside an active flight. The same aircraft can also be selected in flight from the top-right **Aircraft** selector. Swapping preserves the current pose, race progress and battery state but is rejected for incompatible aircraft: School always uses the default multirotor; wings are rejected on indoor maps and on tracks without large gates; wing races require every gate `scale >= 4`.
 
 ### Flight model
 
 - Fixed simulation step `dt = 1/120 s`, maximum 6 steps per animation frame, excess backlog dropped. Inputs are sampled once per animation frame and held across that frame's fixed steps. Paused simulation does not step.
-- Mass `0.62 kg`, gravity `9.81 m/s²`, total max thrust `34 N` across four motors (`8.5 * m²` per motor), symmetric X layout with ±0.115 m arms. Throttle stick `t` commands `34 * t²` N; centred hover is about 42% throttle.
-- 4×4 allocation matrix built once from arm geometry and yaw reaction torque (`kYaw = 0.02 m`, alternating signs). Requested wrench `[thrust, body torque]` is solved, clamped to `[0,1]` per motor, square-rooted to motor speed, then passed through a first-order `τ = 0.03 s` motor lag. Actual force/torque is derived from lagged speeds, so saturation never bypasses limits.
-- Inertia `diag(0.0042, 0.0070, 0.0042) kg·m²`; translational drag `-0.18v - 0.02|v|v`; angular drag `-0.015ω - 0.0015|ω|ω`. Gyroscopic coupling and prop wash are omitted.
+- Every catalog aircraft carries its own mass, max thrust, inertia, drag and camera mount. Multirotor translational drag scales with mass and propeller load; angular drag is inertia-scaled and damped, with a finite-state guard after integration.
+- Multirotor allocation builds a 4×4 mix matrix from arm geometry and yaw reaction torque (`kYaw = 0.02 m`, alternating signs). Requested wrench `[thrust, body torque]` is solved, clamped to `[0,1]` per motor, square-rooted to motor speed, then passed through a first-order `τ = 0.03 s` motor lag. Actual force/torque comes from lagged speeds, so saturation never bypasses limits. Thrust follows the throttle curve (`maxThrustN * t²` with class-tuned TWR); battery voltage fades with load and remaining charge.
 - Stick shaping after calibrated deadband: `c = (1-e)s + e*s³`, `ωcmd = R * c * (1 + S*c²)`. Defaults: roll/pitch `800°/s`, yaw `600°/s`, super rate `0.35`, expo `0.55`. Ranges: roll/pitch rate 300–1200 (step 25), yaw rate 200–900 (step 25), super rate 0–1 (step 0.05), expo 0–1 (step 0.05), deadband default 0.04.
 - **Acro:** direct rate mode. Positive roll rolls right, forward pitch pitches the nose down, positive yaw yaws right.
 - **Angle:** roll/pitch use the same expo curve to target up to 50° tilt (super rate not applied); current heading is kept rather than snapping yaw; yaw uses `ωcmd`; attitude error is driven to zero at gain `10 s⁻¹`, capped at `600°/s`.
 - **Horizon:** blends self-levelling toward Acro with `w = 1 - smoothstep(0.60, 0.90, √(rollRaw² + pitchRaw²))`; yaw is always direct rate.
-- Rate tracking uses `τdes = I * 20 * (ωcmd − ω) + drag compensation`, then allocation.
-- Ground is analytic at `y = 0`; resting centre is `0.14 m`, downward velocity is clamped to zero and horizontal motion is damped while grounded. Ground contact never crashes. Map/object colliders and gate frames crash. A 0.14 m sphere is swept from previous to current centre against Rapier static colliders each step.
-- Gate crossing is analytic and ordered: behind→front plane crossing inside the aperture inset by the drone radius (`±1.06 m` horizontal, `±0.86 m` vertical). Reverse, wrong-order, or outside-aperture crossings do nothing.
+- Rate tracking uses `τdes = I * 20 * (ωcmd − ω) + drag compensation`, then allocation; wings additionally use damping feed-forward and inertia-scaled surfaces.
+- **Wings:** hand-launched when armed; a 12° launch-assist climb holds until trim airspeed, then normal aero lift, drag, stall and control-surface response take over. Angle/Horizon/Acro behave analogously, airspeed and stall are shown in the HUD, and belly landings are classified as safe or crash. Wing rates use the same expo shaping without super-rate expansion.
+- Ground is analytic at `y = 0`; resting centre follows the aircraft's collision radius (0.14 m on the default quad). Downward velocity is clamped on contact and horizontal motion is damped while grounded; ground contact never crashes. Map/object colliders and gate frames crash. A collision sphere is swept from previous to current centre against Rapier static colliders each step.
+- Gate crossing is analytic and ordered: behind→front plane crossing inside the aperture inset by the aircraft radius, scaled by each gate's `scale` (large-gate courses use 6 m frames). Reverse, wrong-order, or outside-aperture crossings do nothing.
 - Free Flight, Race and School crash/OOB resets are disarmed at the map start/pad or lesson spawn after a 0.6 s crash fade. Flight input is locked during fade; race time keeps running. The race reset clears only the current lap's gate progress and keeps completed laps and elapsed time.
 - Manual Reset and leaving Pause apply the same safe reset immediately:
   - **Free Flight:** map start, disarmed.
@@ -73,11 +75,11 @@ Keyboard controls are disabled while paused, while a modal is open, or outside a
 - Simulation state never lives in React or Zustand. The loop owns state and writes only changed HUD fields imperatively.
 - Render interpolates between previous/current transforms. Camera smoothing is visual only and never fed back into physics.
 
-### Free Flight, Races and School
+### Aircraft catalog and free flight
 
-- **Free Flight:** choose either map, spawn on the pad, no gates or timer. The HUD shows mode, armed state, throttle, speed, altitude and camera hint; no battery or damage readouts.
-- **Races:** entering shows the map and pad with `Arm with throttle low`. A 3.0 s countdown starts only when armed with throttle low and cancels back to ready if disarmed. At zero the accumulated simulation clock starts. Gates must be passed in route order; the last route gate completes a lap and resets the next-gate index. After lap 3 the result freezes with total time, each lap, best lap, and whether total/best lap are personal bests. Completed runs update local records immediately. Pause freezes physics and clock; Resume is a safe reset that keeps elapsed time and completed laps but clears current-lap gate progress (and returns a running countdown to ready).
-- **Flight School:** all lessons run on Foundry Yard's training apron with lesson-only rings/gates. Each has an instruction card, live objective checklist, hold progress, timer and Retry/Exit. Courses/rings are not present in other modes. Lesson validation details:
+- **Free Flight:** choose any of the 12 maps and any compatible aircraft, spawn on the pad, no gates or timer. The HUD shows mode, armed state, throttle, speed, altitude, camera hint and camera mode; wings add airspeed and stall indicators. The top-right **Aircraft** selector (or `V`) swaps aircraft in flight while preserving pose, race and battery state. Indoor maps reject wings.
+- **Races:** select a map and one of the 14 tracks. Wing-eligible races are the three large-gate courses (Valley Run, Mesa Run, Village Loop); the Races screen filters to compatible tracks. Entering shows the map and pad with `Arm with throttle low`. A 3.0 s countdown starts only when armed with throttle low and cancels back to ready if disarmed. At zero the accumulated simulation clock starts. Gates must be passed in route order; the last route gate completes a lap and resets the next-gate index. After lap 3 the result freezes with total time, each lap, best lap, and whether total/best lap are personal bests. Completed runs update local records immediately. Pause freezes physics and clock; Resume is a safe reset that keeps elapsed time and completed laps but clears current-lap gate progress (and returns a running countdown to ready).
+- **Flight School:** all lessons run on Foundry Yard's training apron with lesson-only rings/gates and the default multirotor. Each has an instruction card, live objective checklist, hold progress, timer and Retry/Exit. Courses/rings are not present in other modes. Lesson validation details:
   - **Throttle & Hover:** armed, rise above 1.2 m, stay 1.2–2.5 m within 1.5 m horizontally of the pad with total speed <0.5 m/s and vertical speed <0.3 m/s for 3.0 continuous seconds.
   - **Precision Rings:** four 1.8 m rings (centre 2.2–3.4 m high, 11.7–12.2 m spacing, clear approach). In order, stay within 0.6 m of each ring centre at <1.0 m/s for 0.5 s.
   - **Heading Control:** maintain 1.5–3.5 m altitude; hold 90°, 180°, 270° clockwise from the initial heading within ±10° for 0.6 s each, in order.
@@ -147,7 +149,7 @@ Everything is browser-local. Keys used by the guarded storage adapter (`src/data
 
 A missing or invalid slice falls back to that slice's defaults without affecting other slices; a storage exception falls back to in-memory storage for the session and shows a non-blocking warning; quota failures are reported instead of claiming success. Records store best total and best lap per track. School progress stores completion/best time per lesson (and best lap for First Lap). Profiles are keyed by gamepad `id`.
 
-There are no accounts, network APIs, analytics, leaderboards, multiplayer, ghost replays, damage/battery/video-link simulation, or progression locks. Clearing site data/browser storage resets local progress and radio profiles.
+The selected aircraft persists in `rotorfield:v1:settings` as `flight.aircraftId`; legacy `flight.droneId` values migrate on load. There are no accounts, network APIs, analytics, leaderboards, multiplayer, ghost replays, damage or video-link simulation, or progression locks. Battery voltage/fade is simulated for every aircraft. Clearing site data/browser storage resets local progress and radio profiles.
 
 ## Deployment
 
@@ -188,6 +190,10 @@ From the repository root:
 The script preflights CT 134 and TLS/nginx provisioning **before uploading**, runs `npm ci` and `npm run build`, tars `dist/`, uploads to the Proxmox host, `pct push`es into a new UTC-stamped directory under `/srv/rotorfield/releases/`, fixes ownership/modes, atomically switches the `/srv/rotorfield/current` symlink, reloads nginx, keeps the last three releases, and smoke-tests: CA download over HTTP, 308 redirect, HTTPS root with `curl --cacert` (no `-k`), certificate SAN, hashed JS/CSS MIME types and immutable caching. No Node runtime is required in the CT.
 
 If preflight fails, no upload happens. If smoke tests fail, the script exits non-zero; inspect the release and roll back if needed.
+
+### GitHub Pages
+
+`.github/workflows/pages.yml` builds the same client-only site and deploys `dist/` to GitHub Pages. Vite selects base `/fpvsim/` when `GITHUB_ACTIONS=true` (local builds and the CT deployment use `/`), and `public/.nojekyll` keeps pages assets intact. Pages must be enabled for the repository with GitHub Actions as the source; publishing requires push credentials for `origin`.
 
 ### Rollback
 
@@ -245,9 +251,9 @@ npm run build
 npm run test:e2e
 ```
 
-- Unit tests cover deterministic flight, hover drift after spool-up, Acro rate step response (90% in 100–180 ms, ≤10% overshoot), Angle recovery from 30° tilt, Horizon blend, motor saturation/thrust limits, ground contact/takeoff, ordered/reverse/out-of-order/high-speed tunnelled gates, lap 3 timer freeze, crash fade and current-lap progress clearing, safe pause reset, radio axis normalization/deadband/inversion, T8L VID/PID detection and exposed-button counts, profile axis reversal editing, calibration rejection and bindings, ARM edge rules, disconnect/reconnect, keyboard fallback, lesson validators, built-in track clear-corridor checks including last gate→gate 1, storage corrupt slices/quota/memory fallback, and record/lesson persistence.
-- Playwright covers menu boot with no console errors/non-origin requests, full calibration wizard and profile reload persistence, Edit Profile axis reversal, ARM/mode button reassignment (including duplicate-button rejection), cancellation, persisted flight use of reassigned buttons, cancel/disconnect during recalibration keeps old profile, free-flight takeoff + pause/resume safe reset, radio disconnect auto-pause and reconnect profile restoration, race countdown/arm rules/pause freeze/safe resume, school lesson checklists and Acro lock, settings tabs/edit/persist/reset, and corrupt stored JSON recovery.
-- Visual checks use the `F3` debug overlay on the Medium preset; default scenes are budgeted under 250 draw calls (measured ~19–32 calls depending on map/track).
+- Unit tests (145) cover deterministic flight, hover drift after spool-up, Acro rate step response (90% in 100–180 ms, ≤10% overshoot), Angle recovery from 30° tilt, Horizon blend, motor saturation/thrust limits, ground contact/takeoff, ordered/reverse/out-of-order/high-speed tunnelled gates, lap 3 timer freeze, crash fade and current-lap progress clearing, safe pause reset, per-class TWR/hover/top-speed bounds, 45-aircraft catalog integrity, wing launch/aero/stall/landing/stability, radio axis normalization/deadband/inversion, T8L VID/PID detection and exposed-button counts, profile axis reversal editing, calibration rejection and bindings, ARM edge rules, disconnect/reconnect, keyboard fallback, lesson validators, scaled gate bisectors, centerline corridor sweeps for all 14 tracks including last gate→gate 1, 12-map collision/spawn checks, storage corrupt slices/quota/memory fallback, legacy aircraft-id migration, and record/lesson persistence.
+- Playwright (15 tests) covers menu boot with no console errors/non-origin requests, full calibration wizard and profile reload persistence, Edit Profile axis reversal, ARM/mode button reassignment (including duplicate-button rejection), cancellation, persisted flight use of reassigned buttons, cancel/disconnect during recalibration keeps old profile, free-flight takeoff + pause/resume safe reset, radio disconnect auto-pause and reconnect profile restoration, race countdown/arm rules/pause freeze/safe resume, school lesson checklists and Acro lock, settings tabs/edit/persist/reset, 45-model aircraft selector persistence, wing hand-launch and `V` in-flight swap, twelve-map/fourteen-track/indoor-gating/wing-race flow, overview screenshots for the five new maps under the draw-call budget, and corrupt stored JSON recovery.
+- Visual checks use the `F3` debug overlay on the Medium preset; all 12 map overviews and all five wings plus one representative per multirotor class in Chase and FPV were swept at 1440×900 and 1280×720 with zero console errors. Measured scenes stay far below the 250 draw-call budget (28–69 calls depending on map/aircraft), and FPV hides the player's own aircraft geometry.
 - Manual/deployed checks: the Proxmox CT, CA download, certificate SAN (`IP Address:192.168.178.238`), valid HTTPS via `curl --cacert`, hashed asset MIME/cache headers, nginx + renewal timer enabled, restart persistence, and a clean browser profile with the CA imported loading `https://192.168.178.238/` with `window.isSecureContext === true` and a keyboard-controlled takeoff.
 
 Physical USB-radio acceptance (real hardware) is a release-gate check that must be performed on a workstation with an actual FPV radio in USB Joystick/HID mode; see the checklist above.

@@ -5,8 +5,6 @@ import type { RingDef } from '../content/lessons';
 import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec } from '../content/maps';
 import { GATE_OUTER } from '../data/constants';
 import { gateFrameBoxes, gateScale } from '../content/gates';
-import type { MultirotorSpec } from '../content/aircraft';
-import type { DroneState } from '../sim/flight';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -1722,6 +1720,61 @@ export class MapVisual {
         innerBand(10, (x, z, i) => {
           addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.7, i * 0.4);
         });
+        for (const [x, z, size] of [
+          [-48, -20, 7.5],
+          [-31, -35, 6.5],
+          [-47, 41, 7.8],
+          [-29, 49, 6.8],
+          [8, -49, 7.2],
+          [-14, -43, 6.2],
+          [-52, 56, 7.4],
+          [44, 52, 6.6]
+        ] as [number, number, number][]) {
+          addOuterTree(x, z, size);
+        }
+        for (const [x, z] of [
+          [-44, 2.2],
+          [-34, 2.2],
+          [-44, 7.8],
+          [-34, 7.8],
+          [24, 2.2],
+          [24, 7.8]
+        ]) {
+          addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.7);
+          addBoxTo('column', undefined, x - 0.8, 0, z, 0.18, 0.45, 0.5);
+          addBoxTo('column', undefined, x + 0.8, 0, z, 0.18, 0.45, 0.5);
+        }
+        for (const [x, z] of [
+          [-41, 1.2],
+          [-31, 1.2],
+          [-41, 8.8],
+          [-31, 8.8]
+        ]) {
+          addBoxTo('furniture', '#5c5140', x, 0, z, 2.3, 0.24, 0.95);
+          for (let k = -2; k <= 2; k++) {
+            addCylTo('furniture', k % 2 === 0 ? '#d87386' : '#e5b347', x + k * 0.42, 0.24, z, 0.17, 0.26, 6);
+          }
+        }
+        for (const [tx, tz] of [
+          [-61, 23],
+          [-55, 28]
+        ]) {
+          addBoxTo('furniture', '#8b6b47', tx, 0.74, tz, 2.4, 0.1, 1.2);
+          for (const sx of [-1, 1]) addBoxTo('column', undefined, tx + sx * 0.85, 0, tz, 0.12, 0.74, 0.8);
+          for (const sz of [-1, 1]) addBoxTo('furniture', '#6d5a42', tx, 0.38, tz + sz * 0.95, 2.4, 0.1, 0.35);
+        }
+        for (let k = 0; k < 12; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          addCylTo('rock', undefined, -40 + Math.cos(a) * 15, 0, -55 + Math.sin(a) * 11, 1.3, 0.7, 7);
+        }
+        for (const [lx, lz, r] of [
+          [-46, -57, 0.55],
+          [-39, -61, 0.45],
+          [-34, -53, 0.6],
+          [-44, -50, 0.4]
+        ]) {
+          addCylTo('furniture', '#3f7a4c', lx, 0.04, lz, r, 0.06, 8);
+        }
       } else if (decor === 'ruins') {
         innerBand(24, (x, z, i) => {
           if (i % 3 === 0) {
@@ -1792,12 +1845,30 @@ export class MapVisual {
       }
     }
 
-    // Rooftop units and parapet trim for existing city towers.
+    // Rooftop units, parapet trim and column base plates.
     for (const col of this.map.colliders) {
       if (col.kind !== 'box' || col.tag !== 'city-building') continue;
-      addBoxTo('column', undefined, col.x, col.y + col.height, col.z, col.width * 0.36, 1.2, col.depth * 0.32);
-      addBoxTo('column', undefined, col.x - col.width * 0.25, col.y + col.height, col.z + col.depth * 0.22, 2.2, 2.0, 2.0);
-      addBoxTo('column', undefined, col.x + col.width * 0.28, col.y + col.height, col.z - col.depth * 0.2, 1.6, 1.4, 1.6);
+      const top = col.y + col.height;
+      addBoxTo('column', undefined, col.x, top, col.z, col.width * 0.36, 1.2, col.depth * 0.32);
+      addBoxTo('column', undefined, col.x - col.width * 0.25, top, col.z + col.depth * 0.22, 2.2, 2.0, 2.0);
+      addBoxTo('column', undefined, col.x + col.width * 0.28, top, col.z - col.depth * 0.2, 1.6, 1.4, 1.6);
+      for (const side of [-1, 1]) {
+        addBoxTo('column', undefined, col.x, top, col.z + side * (col.depth / 2 - 0.2), col.width, 0.38, 0.38);
+        addBoxTo('column', undefined, col.x + side * (col.width / 2 - 0.2), top, col.z, 0.38, 0.38, col.depth - 0.4);
+      }
+    }
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'cylinder') continue;
+      if (
+        col.tag !== 'column' &&
+        col.tag !== 'pipe-support' &&
+        col.tag !== 'gantry-leg' &&
+        col.tag !== 'floodlight' &&
+        col.tag !== 'lamppost'
+      ) {
+        continue;
+      }
+      addCylTo('column', undefined, col.x, col.y, col.z, col.radius * 1.45, 0.18, 10);
     }
 
     // Indoor dressing: rugs, baseboards, cabinet fronts, cushions and lamps.
@@ -1821,17 +1892,150 @@ export class MapVisual {
           addBoxTo('furniture', padColor, col.x, col.y + col.height, col.z, col.width * 0.82, 0.11, col.depth * 0.76);
         }
       }
-      const wallX = this.mapId === 'tiny-house' ? 0 : 1.5;
-      addBoxTo('furniture', '#3f4b5a', -4.5, 1.45, -6.4, 1.4, 0.9, 0.05);
-      addBoxTo('furniture', '#7a4038', 4.5, 1.35, -6.4, 1.1, 0.75, 0.05);
-      addBoxTo('furniture', '#41585f', wallX + 0.085, 1.4, 5.1, 0.05, 0.8, 1.2);
-      addBoxTo('furniture', '#8d7c62', 3.5, 0.012, -4.5, 3.0, 0.025, 2.2);
-      addBoxTo('furniture', '#6b4f42', -3.6, 0.012, 4.2, 2.8, 0.025, 2.0);
       for (const light of this.map.render.pointLights ?? []) {
         if (light.y < 2) continue;
         const g = new THREE.CylinderGeometry(0.28, 0.36, 0.12, 14);
         g.translate(light.x, light.y + 0.2, light.z);
         lampGeoms.push(g);
+      }
+    }
+
+    const localPoint = (col: { x: number; z: number; yaw: number }, lx: number, lz: number) => {
+      const a = (-col.yaw * Math.PI) / 180;
+      return {
+        x: col.x + lx * Math.cos(a) + lz * Math.sin(a),
+        z: col.z - lx * Math.sin(a) + lz * Math.cos(a)
+      };
+    };
+
+    // Shipping containers: corner castings, roof ribs and door lock bars.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'container') continue;
+      const rot = (-col.yaw * Math.PI) / 180;
+      const hw = col.width / 2;
+      const hd = col.depth / 2;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const p = localPoint(col, sx * (hw - 0.1), sz * (hd - 0.08));
+          addBoxTo('furniture', '#282c2e', p.x, col.y + 0.01, p.z, 0.2, 0.18, 0.2, rot);
+          addBoxTo('furniture', '#282c2e', p.x, col.y + col.height - 0.19, p.z, 0.2, 0.18, 0.2, rot);
+        }
+      }
+      for (let k = -3; k <= 3; k++) {
+        const p = localPoint(col, (k * hw) / 3.6, 0);
+        addBoxTo('container', col.color, p.x, col.y + col.height, p.z, 0.08, 0.035, col.depth * 0.96, rot);
+      }
+      for (const end of [-1, 1]) {
+        for (let k = -2; k <= 2; k++) {
+          const p = localPoint(col, end * (hw + 0.025), (k * hd) / 2.4);
+          addBoxTo('furniture', '#2d3134', p.x, col.y + 0.12, p.z, 0.06, col.height - 0.24, 0.055, rot);
+        }
+        for (const barY of [0.55, 1.75]) {
+          const p = localPoint(col, end * (hw + 0.03), 0);
+          addBoxTo('furniture', '#2d3134', p.x, col.y + barY, p.z, 0.08, 0.09, col.depth * 0.82, rot);
+        }
+      }
+    }
+
+    // Parking deck: perimeter railings, wheel stops and bay arrows.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'parking-slab' || col.width < 40) continue;
+      const top = col.y + col.height;
+      const hw = col.width / 2 - 0.35;
+      const hd = col.depth / 2 - 0.35;
+      for (const side of [-1, 1]) {
+        for (let k = -4; k <= 4; k++) {
+          const px = col.x + (k / 4) * hw;
+          addBoxTo('column', undefined, px, top, col.z + side * hd, 0.14, 1.05, 0.14);
+          const pz = col.z + (k / 4) * hd;
+          addBoxTo('column', undefined, col.x + side * hw, top, pz, 0.14, 1.05, 0.14);
+        }
+        addBoxTo('column', undefined, col.x, top + 0.95, col.z + side * hd, hw * 2, 0.1, 0.12);
+        addBoxTo('column', undefined, col.x + side * hw, top + 0.95, col.z, 0.12, 0.1, hd * 2);
+      }
+      for (const lx of [-22, -10, 10, 22]) {
+        for (const lz of [-20, -4]) {
+          addBoxTo('furniture', '#b9b4a8', col.x + lx, top, col.z + lz, 2.0, 0.14, 0.24);
+        }
+      }
+      for (const lz of [-14, 2, 16]) {
+        addBoxTo('road-marking', '#e2cf72', col.x, top + 0.005, col.z + lz, 4.5, 0.02, 0.35);
+        addBoxTo('road-marking', '#e2cf72', col.x, top + 0.005, col.z + lz, 0.35, 0.02, 4.5);
+      }
+    }
+
+    // Plaza fountain water surface and jet.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'cylinder' || col.id !== 'mp-fountain') continue;
+      addCylTo('glass', undefined, col.x, col.y + col.height - 0.03, col.z, col.radius * 0.84, 0.07, 24);
+      addCylTo('glass', undefined, col.x, col.y + col.height, col.z, 0.18, 1.3, 10);
+    }
+
+    // Ruined walls: broken top courses and rubble at their feet.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'ruin-wall') continue;
+      const rot = (-col.yaw * Math.PI) / 180;
+      const top = col.y + col.height;
+      const chunks = Math.max(3, Math.floor(col.width / 3.2));
+      for (let k = 0; k < chunks; k++) {
+        const lx = -col.width / 2 + ((k + 0.5) * col.width) / chunks;
+        const p = localPoint(col, lx, 0);
+        const chunkH = 0.25 + rnd() * 0.65;
+        addBoxTo('ruin-wall', undefined, p.x, top - 0.12 + rnd() * 0.18, p.z, col.width / chunks - 0.25, chunkH, col.depth * 0.82, rot);
+      }
+      for (let k = 0; k < 3; k++) {
+        const p = localPoint(col, (rnd() - 0.5) * col.width * 0.8, (rnd() > 0.5 ? 1 : -1) * (col.depth / 2 + 0.7));
+        addBoxTo('rock', undefined, p.x, 0, p.z, 0.6 + rnd() * 0.8, 0.3 + rnd() * 0.5, 0.5 + rnd() * 0.7, rnd() * 1.8);
+      }
+    }
+
+    // Indoor window panes, sills, door frames and corrected wall art / rugs.
+    if (this.map.render.indoor) {
+      const isHouse = this.mapId === 'tiny-house';
+      const wallFrames: [number, number, number, number, number][] = isHouse
+        ? [
+            [0, -2.42, 0.19, 2.2, 0.09],
+            [0, -1.58, 0.19, 2.2, 0.09],
+            [0, 3.58, 0.19, 2.2, 0.09],
+            [0, 4.42, 0.19, 2.2, 0.09]
+          ]
+        : [
+            [1.5, -0.92, 0.17, 2.2, 0.09],
+            [1.5, -0.08, 0.17, 2.2, 0.09],
+            [1.5, 3.08, 0.17, 2.2, 0.09],
+            [1.5, 3.92, 0.17, 2.2, 0.09]
+          ];
+      for (const [fx, fz, fw, fh, fd] of wallFrames) {
+        addBoxTo('furniture', '#a89578', fx, 0, fz, fw, fh, fd);
+      }
+      if (isHouse) {
+        for (const z of [-2, 4]) addBoxTo('furniture', '#a89578', 0, 2.24, z, 0.19, 0.14, 0.98);
+        for (const x of [-3, 3.5]) addBoxTo('furniture', '#a89578', x, 2.24, 1.5, 1.04, 0.14, 0.2);
+      } else {
+        for (const z of [-0.5, 3.5]) addBoxTo('furniture', '#a89578', 1.5, 2.24, z, 0.17, 0.14, 0.9);
+        for (const x of [-1.92, -1.08]) addBoxTo('furniture', '#a89578', x, 0, 0, 0.08, 2.2, 0.17);
+        addBoxTo('furniture', '#a89578', -1.5, 2.24, 0, 0.94, 0.14, 0.17);
+      }
+      const northZ = isHouse ? -6.39 : -4.93;
+      const southZ = -northZ;
+      for (const x of isHouse ? [-3.75, 3.75] : [-3, 3]) {
+        for (const z of [northZ, southZ]) {
+          addBoxTo('furniture', '#3c3832', x, 0.95, z, 1.75, 1.5, 0.07);
+          addBoxTo('glass', undefined, x, 1.05, z + (z < 0 ? 0.04 : -0.04), 1.45, 1.28, 0.05);
+        }
+      }
+      if (isHouse) {
+        addBoxTo('furniture', '#8d7c62', 3.5, 0.014, -4.5, 3.0, 0.025, 2.2);
+        addBoxTo('furniture', '#6b4f42', -3.6, 0.014, 4.2, 2.8, 0.025, 2.0);
+        addBoxTo('furniture', '#3f4b5a', -5.3, 1.45, -6.35, 1.1, 0.8, 0.05);
+        addBoxTo('furniture', '#7a4038', 5.3, 1.35, -6.35, 1.1, 0.75, 0.05);
+        addBoxTo('furniture', '#41585f', 0.09, 1.4, 5.1, 0.05, 0.8, 1.2);
+      } else {
+        addBoxTo('furniture', '#8d7c62', -2.6, 0.014, -3.1, 2.4, 0.025, 1.8);
+        addBoxTo('furniture', '#6b4f42', 4.0, 0.014, 2.3, 1.8, 0.025, 1.4);
+        addBoxTo('furniture', '#3f4b5a', -4.8, 1.45, -4.88, 1.1, 0.8, 0.05);
+        addBoxTo('furniture', '#7a4038', 4.8, 1.35, 4.88, 1.1, 0.75, 0.05);
+        addBoxTo('furniture', '#41585f', 1.59, 1.4, 1.5, 0.05, 0.8, 1.2);
       }
     }
 
@@ -2138,150 +2342,6 @@ export class TrackVisuals {
     this.gateFrameGeometry.clear();
     this.gateLabelTextures = [];
     this.textureCache.clear();
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Drone visual
-// ---------------------------------------------------------------------------
-
-export class DroneVisual {
-  readonly group = new THREE.Group();
-  private props: THREE.Mesh[] = [];
-  private disposables: (THREE.Material | THREE.BufferGeometry)[] = [];
-
-  constructor(spec: MultirotorSpec) {
-    this.group.scale.setScalar(spec.wheelbaseMm / 230);
-    const carbon = new THREE.MeshStandardMaterial({ color: '#1b1e22', roughness: 0.5, metalness: 0.45 });
-    const orange = new THREE.MeshStandardMaterial({
-      color: '#ff6a1a',
-      roughness: 0.45,
-      metalness: 0.35,
-      emissive: '#7a2a00',
-      emissiveIntensity: 0.25
-    });
-    const metal = new THREE.MeshStandardMaterial({ color: '#7e878c', roughness: 0.35, metalness: 0.75 });
-    const propMat = new THREE.MeshStandardMaterial({ color: '#272b2f', roughness: 0.55, metalness: 0.2 });
-    const lensMat = new THREE.MeshStandardMaterial({
-      color: '#3cd3f5',
-      roughness: 0.2,
-      metalness: 0.4,
-      emissive: '#1688a3',
-      emissiveIntensity: 0.7
-    });
-    const batteryMat = new THREE.MeshStandardMaterial({ color: '#333b42', roughness: 0.6, metalness: 0.3 });
-    this.disposables.push(carbon, orange, metal, propMat, lensMat, batteryMat);
-
-    // Carbon frame plates.
-    const plateGeo = new THREE.BoxGeometry(0.115, 0.012, 0.2);
-    const lower = new THREE.Mesh(plateGeo, carbon);
-    lower.position.y = 0.018;
-    lower.castShadow = true;
-    this.group.add(lower);
-    const topGeo = new THREE.BoxGeometry(0.09, 0.01, 0.13);
-    const top = new THREE.Mesh(topGeo, carbon);
-    top.position.y = 0.04;
-    top.castShadow = true;
-    this.group.add(top);
-
-    // Arms to motors.
-    const armGeo = new THREE.BoxGeometry(0.022, 0.009, 0.175);
-    const arms: [number, number, number][] = [
-      [0.0575, 0.0575, Math.PI / 4],
-      [-0.0575, 0.0575, -Math.PI / 4],
-      [0.0575, -0.0575, -Math.PI / 4],
-      [-0.0575, -0.0575, Math.PI / 4]
-    ];
-    for (const [x, z, rot] of arms) {
-      const arm = new THREE.Mesh(armGeo, carbon);
-      arm.position.set(x, 0.026, z);
-      arm.rotation.y = rot;
-      arm.castShadow = true;
-      this.group.add(arm);
-    }
-
-    // Motors and propellers.
-    const motorGeo = new THREE.CylinderGeometry(0.019, 0.017, 0.032, 12);
-    const bellGeo = new THREE.CylinderGeometry(0.021, 0.021, 0.008, 12);
-    const bladeGeo = new THREE.BoxGeometry(0.135, 0.0025, 0.014);
-    const motorPositions: [number, number][] = [
-      [-0.115, -0.115],
-      [0.115, -0.115],
-      [-0.115, 0.115],
-      [0.115, 0.115]
-    ];
-    for (const [x, z] of motorPositions) {
-      const motor = new THREE.Mesh(motorGeo, metal);
-      motor.position.set(x, 0.037, z);
-      motor.castShadow = true;
-      this.group.add(motor);
-      const bell = new THREE.Mesh(bellGeo, orange);
-      bell.position.set(x, 0.055, z);
-      this.group.add(bell);
-      const prop = new THREE.Mesh(bladeGeo, propMat);
-      prop.position.set(x, 0.062, z);
-      this.group.add(prop);
-      this.props.push(prop);
-    }
-
-    // FPV camera pod + lens.
-    const camGeo = new THREE.BoxGeometry(0.042, 0.038, 0.05);
-    const cam = new THREE.Mesh(camGeo, carbon);
-    cam.position.set(0, 0.052, -0.082);
-    cam.rotation.x = -0.25;
-    cam.castShadow = true;
-    this.group.add(cam);
-    const lensGeo = new THREE.SphereGeometry(0.015, 12, 8);
-    const lens = new THREE.Mesh(lensGeo, lensMat);
-    lens.position.set(0, 0.058, -0.112);
-    this.group.add(lens);
-
-    // Battery pack and antenna.
-    const batt = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.035, 0.105), batteryMat);
-    batt.position.set(0, 0.067, 0.02);
-    batt.castShadow = true;
-    this.group.add(batt);
-    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.115, 6), carbon);
-    antenna.position.set(0.035, 0.095, 0.07);
-    antenna.rotation.x = 0.5;
-    antenna.rotation.z = -0.25;
-    this.group.add(antenna);
-    // Safety-orange tail marker.
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.02), orange);
-    tail.position.set(0, 0.088, 0.08);
-    this.group.add(tail);
-    this.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) obj.receiveShadow = false;
-    });
-  }
-
-  setPose(position: THREE.Vector3, quaternion: THREE.Quaternion): void {
-    this.group.position.copy(position);
-    this.group.quaternion.copy(quaternion);
-  }
-
-  spin(dt: number, motors: readonly number[]): void {
-    for (let i = 0; i < this.props.length; i++) {
-      const speed = motors[i] ?? 0;
-      if (speed > 0.001) this.props[i].rotation.y += (speed * 90 + 1.5) * dt;
-    }
-  }
-
-  setFromState(state: DroneState): void {
-    this.group.position.set(state.position.x, state.position.y, state.position.z);
-    this.group.quaternion.set(
-      state.quaternion.x,
-      state.quaternion.y,
-      state.quaternion.z,
-      state.quaternion.w
-    );
-  }
-
-  dispose(): void {
-    for (const m of this.disposables) m.dispose();
-    this.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.geometry) obj.geometry.dispose();
-    });
   }
 }
 
