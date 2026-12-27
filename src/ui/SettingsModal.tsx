@@ -10,7 +10,11 @@ import {
   type Quality,
   type Settings
 } from '../data/schemas';
-import { bindingSummary, validateProfileDistinctControls } from '../input/RadioProfile';
+import {
+  bindingSummary,
+  isRadioMasterT8LDevice,
+  validateProfileDistinctControls
+} from '../input/RadioProfile';
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'controls', label: 'Controls' },
@@ -131,6 +135,7 @@ export function SettingsModal() {
   };
 
   const currentDeviceForReset = targetProfile?.deviceId ?? profileForDisplay?.deviceId ?? selectedDeviceId;
+  const t8lDetected = isRadioMasterT8LDevice(calibrationTarget ?? selectedDeviceId);
   const resetTargetProfile = currentDeviceForReset
     ? profiles.find((p) => p.deviceId === currentDeviceForReset) ?? null
     : null;
@@ -203,6 +208,13 @@ export function SettingsModal() {
                   ? 'No gamepads reported by navigator.getGamepads(). Keyboard remains available.'
                   : `${radio.connectedDevices.length} controller${radio.connectedDevices.length === 1 ? '' : 's'} detected.`}
               </div>
+              {t8lDetected ? (
+                <p className="controller-hardware-note" data-testid="t8l-settings-note">
+                  RadioMaster T8L: USB joystick mode exposes channels 1–8 only. SD (CH9) and SA
+                  (CH10) need remapping in the RadioMaster Web UI to reach the browser. Use SB/SC or
+                  a remapped axis for the three-position flight-mode switch.
+                </p>
+              ) : null}
               {radio.connectedDevices.length > 0 ? (
                 <ul className="device-list">
                   {radio.connectedDevices.map((d) => (

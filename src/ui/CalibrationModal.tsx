@@ -4,6 +4,7 @@ import {
   CALIBRATION_ORDER,
   CENTER_AVERAGE_SECONDS,
   CalibrationWizard,
+  isRadioMasterT8LDevice,
   type GamepadLike,
   type WizardSnapshot
 } from '../input/RadioProfile';
@@ -16,6 +17,9 @@ const AXIS_PROMPTS: Record<string, string> = {
   pitch: 'Move PITCH from FORWARD to BACK, then pause at the back.',
   roll: 'Move ROLL from LEFT to RIGHT, then pause at the right.'
 };
+
+const T8L_NOTE =
+  'RadioMaster T8L detected: USB joystick mode sends only channels 1–8 to the PC. SD (CH9) and SA (CH10) are not reported by the browser until you remap them into channels 1–8 in the RadioMaster Web UI (VCP mode). For flight mode, use Three-position switch with SB, SC or a remapped switch axis.';
 
 function findPad(deviceId: string): GamepadLike | null {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return null;
@@ -189,6 +193,11 @@ export function CalibrationModal() {
           focused. Chromium and Firefox may only expose a pad after its first stick movement or button
           press. Firefox requires HTTPS.
         </p>
+        {isRadioMasterT8LDevice(deviceId) ? (
+          <p className="calibration-hardware-note" data-testid="cal-t8l-note">
+            <strong>{T8L_NOTE}</strong>
+          </p>
+        ) : null}
       </div>
 
       {waiting ? (
@@ -200,6 +209,9 @@ export function CalibrationModal() {
 
       <div className="calibration-layout">
         <div className="calibration-bars" aria-label="Live raw axis values">
+          <div className="cal-live-counts" data-testid="cal-live-counts">
+            {barCount} axes · {snap?.buttonCount ?? 0} buttons exposed
+          </div>
           {Array.from({ length: barCount }, (_, i) => {
             const raw = liveAxes[i] ?? 0;
             const clamped = Math.max(-1, Math.min(1, raw));
@@ -335,7 +347,17 @@ export function CalibrationModal() {
                 <button type="button" className="btn" onClick={() => chooseMode('none')}>
                   Skip — use M key
                 </button>
-                <button type="button" className="btn" onClick={() => chooseMode('button')}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => chooseMode('button')}
+                  disabled={(snap?.buttonCount ?? 0) === 0}
+                  title={
+                    (snap?.buttonCount ?? 0) === 0
+                      ? 'The browser reports no gamepad buttons for this controller'
+                      : undefined
+                  }
+                >
                   Momentary cycle button
                 </button>
                 <button type="button" className="btn" onClick={() => chooseMode('axis')}>
@@ -354,8 +376,8 @@ export function CalibrationModal() {
               </p>
               <p className="cal-small" data-testid="cal-pressed-buttons">
                 {snap?.pressedButtons.length
-                  ? `Controller reports pressed: ${snap.pressedButtons.map((b) => `B${b}`).join(', ')}`
-                  : 'Controller reports pressed: none'}
+                  ? `${snap?.buttonCount ?? 0} buttons exposed; pressed: ${snap.pressedButtons.map((b) => `B${b}`).join(', ')}`
+                  : `${snap?.buttonCount ?? 0} buttons exposed; pressed: none`}
               </p>
               <div className="button-row">
                 <button type="button" className="btn btn-primary" onClick={() => chooseMode('axis')}>

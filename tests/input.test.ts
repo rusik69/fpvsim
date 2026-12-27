@@ -8,6 +8,7 @@ import {
   armActive,
   bindingSummary,
   isButtonPressed,
+  isRadioMasterT8LDevice,
   modeAxisActive,
   modeButtonPressed,
   nextFlightMode,
@@ -285,6 +286,25 @@ describe('ARM edge and mode bindings', () => {
 });
 
 describe('calibration wizard', () => {
+  it('detects the RadioMaster T8L and counts exposed buttons', () => {
+    const t8lId = 'RadioMaster Joystick (Vendor: 03eb Product: 6200)';
+    expect(isRadioMasterT8LDevice(t8lId)).toBe(true);
+    expect(isRadioMasterT8LDevice('Fake USB Radio')).toBe(false);
+    expect(isRadioMasterT8LDevice(null)).toBe(false);
+    const pad = makePad(t8lId, 8, 0);
+    const wizard = new CalibrationWizard(pad.id);
+    wizard.update(pad, HOLD);
+    expect(wizard.snapshot().buttonCount).toBe(0);
+    expect(wizard.snapshot().pressedButtons).toEqual([]);
+    pad.buttons = [
+      { pressed: true, value: 1 },
+      { pressed: false, value: 0 }
+    ];
+    wizard.update(pad, HOLD);
+    expect(wizard.snapshot().buttonCount).toBe(2);
+    expect(wizard.snapshot().pressedButtons).toEqual([0]);
+  });
+
   it('calibrates four axes, ARM switch and a 3-position mode switch with live working copy', () => {
     const pad = makePad();
     const wizard = calibrateFourAxes(pad);

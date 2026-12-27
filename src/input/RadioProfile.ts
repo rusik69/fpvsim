@@ -52,6 +52,12 @@ export function readButtonStates(pad: GamepadLike): boolean[] {
   return readButtons(pad);
 }
 
+/** RadioMaster T8L exposes VID/PID 03eb:6200 as "RadioMaster Joystick". */
+export function isRadioMasterT8LDevice(deviceId: string | null | undefined): boolean {
+  if (!deviceId) return false;
+  return /03eb/i.test(deviceId) && /6200/i.test(deviceId);
+}
+
 function readAxes(pad: GamepadLike): number[] {
   const count = Math.max(0, pad.axes.length);
   const out = new Array<number>(count);
@@ -303,6 +309,7 @@ export interface WizardSnapshot {
   mode: ModeBinding;
   capture: WizardAxisCapture | null;
   liveAxes: number[];
+  buttonCount: number;
   pressedButtons: number[];
   centerElapsed: number;
   centerStarted: boolean;
@@ -331,6 +338,7 @@ export class CalibrationWizard {
   mode: ModeBinding = { kind: 'none' };
   error: string | null = null;
   liveAxes: number[] = [];
+  buttonCount = 0;
   pressedButtons: number[] = [];
   capture: WizardAxisCapture | null = null;
   centerElapsed = 0;
@@ -390,6 +398,7 @@ export class CalibrationWizard {
       mode: this.mode,
       capture: this.capture ? { ...this.capture } : null,
       liveAxes: [...this.liveAxes],
+      buttonCount: this.buttonCount,
       pressedButtons: [...this.pressedButtons],
       centerElapsed: this.centerElapsed,
       centerStarted: this.centerStarted,
@@ -684,6 +693,7 @@ export class CalibrationWizard {
     if (this.liveAxes.length !== axes.length) this.liveAxes = axes;
     else for (let i = 0; i < axes.length; i++) this.liveAxes[i] = axes[i];
     const buttons = readButtons(pad);
+    this.buttonCount = buttons.length;
     const pressed: number[] = [];
     for (let i = 0; i < buttons.length; i++) {
       if (buttons[i]) pressed.push(i);

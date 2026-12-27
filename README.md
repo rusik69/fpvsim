@@ -117,11 +117,20 @@ ROTORFIELD uses the browser **Gamepad API only**. No raw WebHID parser is implem
 
 Debug note: the Gamepad API is sampled once per animation frame. No raw HID or timers are used for radio input.
 
+### RadioMaster T8L note
+
+The RadioMaster T8L appears as `RadioMaster Joystick (Vendor: 03eb Product: 6200)`. In normal USB **Joystick** mode it sends only **channels 1–8** to the PC. Its default SD and SA momentary buttons are on **CH9 and CH10**, so they are not present in `navigator.getGamepads()` and cannot be registered by any browser simulator until they are remapped into channels 1–8. The calibration screen reports `N axes · M buttons exposed`, pressed button indexes, and shows a T8L warning when this VID/PID is detected.
+
+- Configure while powered off: hold **M + Power** to enter VCP mode, connect USB-C, open `https://radiomaster-rc.github.io/RM-Web-Page/Connection.html` in Chromium/Edge, connect the radio, and move SD/SA into an exposed channel slot in Channel Setup (a common workaround is swapping SB and SD). Save and disconnect.
+- For simulator use, power off and start normally with **Power only** (not M+Power), then connect USB-C; VCP mode is configuration-only and does not present the simulator joystick.
+- SB and SC are 3-position switches; SE is 2-position; SA/SD are momentary but can be configured as Click/Single/Double in the Web UI. Depending on firmware/browser, exposed switches can appear as **axes**, not buttons. ARM supports a 2-position axis switch; flight mode supports a 3-position axis switch. A momentary flight-mode cycle requires a real exposed Gamepad button.
+- In calibration, choose **Three-position switch** for SB/SC (or a remapped switch axis), and **Capture centre** explicitly for each stick.
+
 ### Physical-radio acceptance checklist
 
 A synthetic gamepad in automated tests is **not** a substitute for this check. On a physical workstation with a real radio:
 
-1. Put the radio in USB Joystick/HID mode, connect it over USB, focus Chromium/Firefox on `https://192.168.178.238/` (after trusting the local CA below).
+1. Put the radio in USB Joystick/HID mode, connect it over USB, focus Chromium/Firefox on `https://192.168.178.238/` (after trusting the local CA below). For a T8L, remap SD/SA into channels 1–8 first if those buttons are needed (see the T8L note above).
 2. Complete calibration: full travel on throttle/yaw/pitch/roll, ARM switch, and (if present) mode switch.
 3. Arm and hover in Free Flight. Verify rolls, pitch, yaw, throttle and mode switch respond in the correct directions.
 4. Pause and verify disarm + safe pad reset on Resume. Unplug the radio in flight and verify auto-pause/disarm and a safe disarmed pad state. Reconnect and verify the stored profile is reapplied and a fresh arm works.
@@ -235,7 +244,7 @@ npm run build
 npm run test:e2e
 ```
 
-- Unit tests cover deterministic flight, hover drift after spool-up, Acro rate step response (90% in 100–180 ms, ≤10% overshoot), Angle recovery from 30° tilt, Horizon blend, motor saturation/thrust limits, ground contact/takeoff, ordered/reverse/out-of-order/high-speed tunnelled gates, lap 3 timer freeze, crash fade and current-lap progress clearing, safe pause reset, radio axis normalization/deadband/inversion, profile axis reversal editing, calibration rejection and bindings, ARM edge rules, disconnect/reconnect, keyboard fallback, lesson validators, built-in track clear-corridor checks including last gate→gate 1, storage corrupt slices/quota/memory fallback, and record/lesson persistence.
+- Unit tests cover deterministic flight, hover drift after spool-up, Acro rate step response (90% in 100–180 ms, ≤10% overshoot), Angle recovery from 30° tilt, Horizon blend, motor saturation/thrust limits, ground contact/takeoff, ordered/reverse/out-of-order/high-speed tunnelled gates, lap 3 timer freeze, crash fade and current-lap progress clearing, safe pause reset, radio axis normalization/deadband/inversion, T8L VID/PID detection and exposed-button counts, profile axis reversal editing, calibration rejection and bindings, ARM edge rules, disconnect/reconnect, keyboard fallback, lesson validators, built-in track clear-corridor checks including last gate→gate 1, storage corrupt slices/quota/memory fallback, and record/lesson persistence.
 - Playwright covers menu boot with no console errors/non-origin requests, full calibration wizard and profile reload persistence, Edit Profile axis reversal, ARM/mode button reassignment (including duplicate-button rejection), cancellation, persisted flight use of reassigned buttons, cancel/disconnect during recalibration keeps old profile, free-flight takeoff + pause/resume safe reset, radio disconnect auto-pause and reconnect profile restoration, race countdown/arm rules/pause freeze/safe resume, school lesson checklists and Acro lock, settings tabs/edit/persist/reset, and corrupt stored JSON recovery.
 - Visual checks use the `F3` debug overlay on the Medium preset; default scenes are budgeted under 250 draw calls (measured ~19–32 calls depending on map/track).
 - Manual/deployed checks: the Proxmox CT, CA download, certificate SAN (`IP Address:192.168.178.238`), valid HTTPS via `curl --cacert`, hashed asset MIME/cache headers, nginx + renewal timer enabled, restart persistence, and a clean browser profile with the CA imported loading `https://192.168.178.238/` with `window.isSecureContext === true` and a keyboard-controlled takeoff.
