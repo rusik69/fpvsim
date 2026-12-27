@@ -522,7 +522,11 @@ export function SettingsModal() {
             <Toggle id="display-sticks" label="Stick overlay" checked={settings.display.sticks} onChange={(v) => setDisplay({ sticks: v })} />
             <Toggle id="display-marker" label="Next-gate marker" checked={settings.display.gateMarker} onChange={(v) => setDisplay({ gateMarker: v })} />
             <Toggle id="display-osd" label="OSD telemetry" checked={settings.display.osd} onChange={(v) => setDisplay({ osd: v })} />
-            <p className="field-hint">All display options default to on. Gate state is always shown with numbers as well as colour.</p>
+            <p className="field-hint">
+              OSD telemetry shows a dedicated FPV OSD (link quality, RSSI, distance, battery, timer and
+              flight data) in the FPV camera, and the corner telemetry list in other cameras. All
+              display options default to on; gate state is always shown with numbers as well as colour.
+            </p>
           </div>
         ) : null}
 

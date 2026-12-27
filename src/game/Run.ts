@@ -11,6 +11,9 @@ import { createAircraftModel, type AircraftModel } from '../sim/aircraft';
 import { BatteryModel, type BatteryWarning } from '../sim/battery';
 import { LessonRuntime } from './LessonRuntime';
 import { gateApertureCenterY, gateScale } from '../content/gates';
+import { clamp } from '../sim/math';
+import type { TerrainSampler } from '../sim/terrain';
+import { LinkModel, type LinkStatus } from '../sim/link';
 
 export type RunKind = 'free' | 'race' | 'school' | 'test';
 export type RacePhase = 'ready' | 'countdown' | 'running' | 'finished';
@@ -50,7 +53,7 @@ export interface RunConfig {
 
 export type RunEvent =
   | { type: 'armed' }
-  | { type: 'crash'; cause: 'collision' | 'bounds' | 'ground' }
+  | { type: 'crash'; cause: 'collision' | 'bounds' | 'ground' | 'water' }
   | { type: 'gatePassed'; gateId: string; gateIndex: number; lap: number; elapsedMs: number }
   | { type: 'lapCompleted'; lap: number; lapTimeMs: number; totalElapsedMs: number }
   | { type: 'raceFinished'; result: RaceResult }
@@ -95,6 +98,11 @@ export interface Telemetry {
   alphaDeg: number;
   stalled: boolean;
   launched: boolean;
+  linkQuality: number;
+  linkRssiDbm: number;
+  linkDistanceM: number;
+  linkStatus: LinkStatus;
+  linkLineOfSight: boolean;
 }
 
 export interface GateCrossingInput {
@@ -179,6 +187,7 @@ export class Run {
   battery: BatteryModel;
   readonly spawn: { x: number; z: number; yaw: number };
   readonly telemetry: Telemetry;
+  readonly link: LinkModel;
   events: RunEvent[] = [];
 
   phase: RacePhase = 'ready';
@@ -200,6 +209,7 @@ export class Run {
   private collision: CollisionSweep | null;
   private previousBest: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
   private bounds: { x: number; z: number };
+  private readonly terrain: TerrainSampler | null;
   private routeGates: GateObject[] = [];
   private readonly gateScratch: GateCrossing = { passed: false, distance: 0, localX: 0, localY: 0 };
 
@@ -216,6 +226,8 @@ export class Run {
     this.flight = createAircraftModel(this.drone);
     this.battery = new BatteryModel(this.drone);
     const map = getMapDef(config.mapId);
+    this.terrain = map.terrain ?? null;
+    this.flight.groundAt = (x, z) => this.groundElevationAt(x, z);
     let spawn = config.spawn ? { ...config.spawn } : { ...map.spawn };
     this.bounds = MAP_BOUNDS[config.mapId];
     this.collision = config.collision ?? null;
@@ -239,6 +251,8 @@ export class Run {
       this.lessonLockedMode = this.lessonRuntime.lesson.lockedMode ?? null;
     }
     this.spawn = spawn;
+    this.link = new LinkModel(this.drone.linkRangeM);
+    this.link.setHome(spawn.x, this.groundElevationAt(spawn.x, spawn.z), spawn.z);
     this.telemetry = {
       simTime: 0,
       armed: false,
@@ -259,7 +273,7 @@ export class Run {
       nextGateId: null,
       nextGateDistance: null,
       positionX: this.spawn.x,
-      positionY: this.drone.groundClearanceM,
+      positionY: this.groundElevationAt(this.spawn.x, this.spawn.z) + this.drone.groundClearanceM,
       positionZ: this.spawn.z,
       velocityX: 0,
       velocityY: 0,
@@ -277,7 +291,12 @@ export class Run {
       airspeed: 0,
       alphaDeg: 0,
       stalled: false,
-      launched: false
+      launched: false,
+      linkQuality: 1,
+      linkRssiDbm: -35,
+      linkDistanceM: 0,
+      linkStatus: 'strong',
+      linkLineOfSight: true
     };
     this.resetToSpawn();
     this.updateTelemetry('angle');
@@ -287,9 +306,51 @@ export class Run {
     this.collision = sweep;
   }
 
+  private groundElevationAt(x: number, z: number): number {
+    return this.terrain ? this.terrain.groundAt(x, z) : 0;
+  }
+
+  private isWhoop(): boolean {
+    return this.drone.kind === 'multirotor' && this.drone.class === 'whoop';
+  }
+
+  private bounceWhoop(prevX: number, prevY: number, prevZ: number, nextX: number, nextY: number, nextZ: number): void {
+    const s = this.flight.state;
+    const dx = nextX - prevX;
+    const dy = nextY - prevY;
+    const dz = nextZ - prevZ;
+    const len = Math.hypot(dx, dy, dz);
+    s.position.x = prevX;
+    s.position.y = prevY;
+    s.position.z = prevZ;
+    s.grounded = false;
+    if (len < 1e-7) {
+      s.velocity.x *= -0.4;
+      s.velocity.y *= -0.4;
+      s.velocity.z *= -0.4;
+      return;
+    }
+    const nx = dx / len;
+    const ny = dy / len;
+    const nz = dz / len;
+    const vn = s.velocity.x * nx + s.velocity.y * ny + s.velocity.z * nz;
+    if (vn > 0) {
+      s.velocity.x = (s.velocity.x - 2 * vn * nx) * 0.55;
+      s.velocity.y = (s.velocity.y - 2 * vn * ny) * 0.55;
+      s.velocity.z = (s.velocity.z - 2 * vn * nz) * 0.55;
+    } else {
+      s.velocity.x *= -0.45;
+      s.velocity.y *= -0.45;
+      s.velocity.z *= -0.45;
+    }
+  }
+
   private resetToSpawn(): void {
-    this.flight.reset(this.spawn.x, this.spawn.z, this.spawn.yaw, this.drone.groundClearanceM);
+    const y = this.groundElevationAt(this.spawn.x, this.spawn.z) + this.drone.groundClearanceM;
+    this.flight.reset(this.spawn.x, this.spawn.z, this.spawn.yaw, y);
     this.battery.reset();
+    this.link.reset();
+    this.link.update(0, this.spawn.x, y, this.spawn.z, this.terrain, true);
   }
 
   /**
@@ -322,7 +383,7 @@ export class Run {
     s.grounded = oldState.grounded;
     s.headingRad = oldState.headingRad;
     if (s.grounded) {
-      s.position.y = spec.groundClearanceM;
+      s.position.y = this.groundElevationAt(s.position.x, s.position.z) + spec.groundClearanceM;
       s.velocity.y = 0;
       s.angularVelocity.x = 0;
       s.angularVelocity.y = 0;
@@ -333,6 +394,8 @@ export class Run {
     }
     this.drone = spec;
     this.flight = newModel;
+    this.link.setRange(spec.linkRangeM);
+    this.link.update(0, s.position.x, s.position.y, s.position.z, this.terrain, true);
 
     const nextBattery = new BatteryModel(spec);
     const b = nextBattery.state;
@@ -418,7 +481,7 @@ export class Run {
     void reason;
   }
 
-  private triggerCrash(cause: 'collision' | 'bounds' | 'ground'): void {
+  private triggerCrash(cause: 'collision' | 'bounds' | 'ground' | 'water'): void {
     if (this.isFinished()) return;
     this.events.push({ type: 'crash', cause });
     this.armed = false;
@@ -527,24 +590,50 @@ export class Run {
     const curX = this.flight.state.position.x;
     const curY = this.flight.state.position.y;
     const curZ = this.flight.state.position.z;
+    this.link.update(dt, curX, curY, curZ, this.terrain);
 
     if (this.crashFadeRemaining <= 0) {
+      const whoop = this.isWhoop();
       let collided = false;
       if (this.collision) {
         collided = this.collision(prevX, prevY, prevZ, curX, curY, curZ, this.drone.collisionRadiusM);
       }
       if (collided) {
-        this.triggerCrash('collision');
-      } else if (
-        Math.abs(curX) > this.bounds.x ||
-        Math.abs(curZ) > this.bounds.z
-      ) {
-        this.triggerCrash('bounds');
-      } else if (
-        this.flight.lastGroundImpact.verticalSpeed >= this.drone.groundCrashVy ||
-        this.flight.lastGroundImpact.horizontalSpeed >= this.drone.groundCrashVh
-      ) {
-        this.triggerCrash('ground');
+        if (whoop) {
+          this.bounceWhoop(prevX, prevY, prevZ, curX, curY, curZ);
+        } else {
+          this.triggerCrash('collision');
+        }
+      } else if (Math.abs(curX) > this.bounds.x || Math.abs(curZ) > this.bounds.z) {
+        if (whoop) {
+          const s = this.flight.state;
+          s.position.x = clamp(curX, -this.bounds.x + 0.05, this.bounds.x - 0.05);
+          s.position.z = clamp(curZ, -this.bounds.z + 0.05, this.bounds.z - 0.05);
+          if (Math.abs(curX) > this.bounds.x) s.velocity.x *= -0.55;
+          if (Math.abs(curZ) > this.bounds.z) s.velocity.z *= -0.55;
+          s.grounded = false;
+        } else {
+          this.triggerCrash('bounds');
+        }
+      } else {
+        const water = this.terrain ? this.terrain.waterAt(curX, curZ) : null;
+        if (water !== null && curY <= water + this.drone.collisionRadiusM + 0.04) {
+          this.triggerCrash('water');
+        } else if (
+          this.flight.lastGroundImpact.verticalSpeed >= this.drone.groundCrashVy ||
+          this.flight.lastGroundImpact.horizontalSpeed >= this.drone.groundCrashVh
+        ) {
+          if (whoop) {
+            const s = this.flight.state;
+            const impact = this.flight.lastGroundImpact;
+            s.velocity.y = Math.max(s.velocity.y, Math.min(4, impact.verticalSpeed * 0.35));
+            s.velocity.x *= -0.35;
+            s.velocity.z *= -0.35;
+            s.grounded = false;
+          } else {
+            this.triggerCrash('ground');
+          }
+        }
       }
     }
 
@@ -678,7 +767,8 @@ export class Run {
     t.throttle = this.lastThrottle;
     t.motorAverage = (s.motors[0] + s.motors[1] + s.motors[2] + s.motors[3]) / 4;
     t.speed = Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z);
-    t.altitude = s.position.y - this.drone.groundClearanceM;
+    t.altitude =
+      s.position.y - (this.groundElevationAt(s.position.x, s.position.z) + this.drone.groundClearanceM);
     t.headingDeg = ((s.headingRad * 180) / Math.PI + 360) % 360;
     t.grounded = s.grounded;
     t.crashFadeRemaining = this.crashFadeRemaining;
@@ -718,6 +808,12 @@ export class Run {
     t.alphaDeg = (this.flight.alphaRad * 180) / Math.PI;
     t.stalled = this.flight.stalled;
     t.launched = this.flight.launched;
+    const l = this.link.state;
+    t.linkQuality = l.quality;
+    t.linkRssiDbm = l.rssiDbm;
+    t.linkDistanceM = l.distanceM;
+    t.linkStatus = l.status;
+    t.linkLineOfSight = l.lineOfSight;
   }
 
   private lastThrottle = 0;
@@ -742,7 +838,7 @@ export class Run {
     return this.routeGates;
   }
 
-  getGroundCenterY(): number {
-    return this.drone.groundClearanceM;
+  getGroundCenterY(x = this.flight.state.position.x, z = this.flight.state.position.z): number {
+    return this.groundElevationAt(x, z) + this.drone.groundClearanceM;
   }
 }

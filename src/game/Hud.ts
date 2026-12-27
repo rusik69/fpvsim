@@ -73,6 +73,16 @@ export class Hud {
   private stickSource: HTMLSpanElement;
   private debug: HTMLPreElement;
   private lessonPanel: HTMLDivElement;
+  private fpvOsd: HTMLDivElement;
+  private fpvWarning: HTMLDivElement;
+  private fpvLink: HTMLSpanElement;
+  private fpvRssi: HTMLSpanElement;
+  private fpvDistance: HTMLSpanElement;
+  private fpvBattery: HTMLSpanElement;
+  private fpvTimer: HTMLSpanElement;
+  private fpvAltitude: HTMLSpanElement;
+  private fpvSpeed: HTMLSpanElement;
+  private fpvThrottle: HTMLSpanElement;
   private last = new Map<string, string | number | boolean>();
   private splitHideAt = -1;
   private goUntil = -1;
@@ -229,6 +239,37 @@ export class Hud {
     this.debug.dataset.testid = 'hud-debug';
     this.debug.hidden = true;
     this.root.appendChild(this.debug);
+
+    this.fpvOsd = el('div', 'fpv-osd');
+    this.fpvOsd.dataset.testid = 'fpv-osd';
+    this.fpvOsd.hidden = true;
+    this.fpvWarning = el('div', 'fpv-osd-warn');
+    this.fpvWarning.dataset.testid = 'fpv-warning';
+    this.fpvWarning.hidden = true;
+    const fpvTop = el('div', 'fpv-osd-top');
+    this.fpvLink = el('span', 'fpv-osd-item');
+    this.fpvLink.dataset.testid = 'fpv-link';
+    this.fpvRssi = el('span', 'fpv-osd-item');
+    this.fpvRssi.dataset.testid = 'fpv-rssi';
+    this.fpvDistance = el('span', 'fpv-osd-item');
+    this.fpvDistance.dataset.testid = 'fpv-distance';
+    fpvTop.append(this.fpvLink, this.fpvRssi, this.fpvDistance);
+    const fpvCrosshair = el('div', 'fpv-crosshair');
+    fpvCrosshair.setAttribute('aria-hidden', 'true');
+    const fpvBottom = el('div', 'fpv-osd-bottom');
+    this.fpvBattery = el('span', 'fpv-osd-item');
+    this.fpvBattery.dataset.testid = 'fpv-battery';
+    this.fpvTimer = el('span', 'fpv-osd-item');
+    this.fpvTimer.dataset.testid = 'fpv-timer';
+    this.fpvAltitude = el('span', 'fpv-osd-item');
+    this.fpvAltitude.dataset.testid = 'fpv-altitude';
+    this.fpvSpeed = el('span', 'fpv-osd-item');
+    this.fpvSpeed.dataset.testid = 'fpv-speed';
+    this.fpvThrottle = el('span', 'fpv-osd-item');
+    this.fpvThrottle.dataset.testid = 'fpv-throttle';
+    fpvBottom.append(this.fpvBattery, this.fpvTimer, this.fpvAltitude, this.fpvSpeed, this.fpvThrottle);
+    this.fpvOsd.append(this.fpvWarning, fpvTop, fpvCrosshair, fpvBottom);
+    this.root.appendChild(this.fpvOsd);
   }
 
   private label(text: string): HTMLSpanElement {
@@ -307,7 +348,47 @@ export class Hud {
       this.armBox.classList.toggle('armed', armed);
     }
 
+    const fpvActive = cameraMode === 'fpv' && settings.display.osd;
+    if (this.root.dataset.camera !== cameraMode) this.root.dataset.camera = cameraMode;
     this.setHidden('osd-hidden', this.osdBox, !settings.display.osd);
+    this.setHidden('fpv-hidden', this.fpvOsd, !fpvActive);
+    if (fpvActive) {
+      const lq = Math.round(telemetry.linkQuality * 100);
+      const dist =
+        telemetry.linkDistanceM >= 1000
+          ? `${(telemetry.linkDistanceM / 1000).toFixed(2)} km`
+          : `${Math.round(telemetry.linkDistanceM)} m`;
+      const secs = Math.max(0, Math.floor(telemetry.simTime));
+      const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+      const ss = String(secs % 60).padStart(2, '0');
+      const warning =
+        telemetry.linkStatus === 'lost'
+          ? 'NO LINK'
+          : telemetry.linkStatus === 'critical'
+            ? 'LINK CRITICAL'
+            : telemetry.linkStatus === 'weak'
+              ? 'LINK WEAK'
+              : !telemetry.linkLineOfSight
+                ? 'LOS BLOCKED'
+                : '';
+      this.setText('fpvLink', this.fpvLink, `LQ ${lq}%`);
+      this.setText('fpvRssi', this.fpvRssi, `RSSI ${Math.round(telemetry.linkRssiDbm)}dBm`);
+      this.setText('fpvDist', this.fpvDistance, `DIS ${dist}`);
+      this.setText('fpvBattery', this.fpvBattery, `BAT ${telemetry.batteryVoltageV.toFixed(1)}V ${Math.round(telemetry.batteryPercent)}%`);
+      this.setText('fpvTimer', this.fpvTimer, `T ${mm}:${ss}`);
+      this.setText('fpvAlt', this.fpvAltitude, `ALT ${Math.max(0, telemetry.altitude).toFixed(1)} m`);
+      this.setText('fpvSpeed', this.fpvSpeed, `SPD ${telemetry.speed.toFixed(1)} m/s`);
+      this.setText('fpvThr', this.fpvThrottle, `THR ${Math.round(telemetry.throttle * 100)}%`);
+      this.setText('fpvWarn', this.fpvWarning, warning);
+      this.setHidden('fpvWarnHidden', this.fpvWarning, warning === '');
+      const stateKey = `${telemetry.linkStatus}|${telemetry.linkLineOfSight}`;
+      if (this.last.get('fpvLinkState') !== stateKey) {
+        this.last.set('fpvLinkState', stateKey);
+        this.fpvOsd.dataset.link = telemetry.linkStatus;
+        this.fpvOsd.dataset.los = telemetry.linkLineOfSight ? 'clear' : 'blocked';
+        this.fpvWarning.dataset.level = telemetry.linkStatus;
+      }
+    }
     this.setText('throttle', this.throttleText, `${Math.round(telemetry.throttle * 100)}%`);
     this.setStyle('throttle', this.throttleFill, 'width', `${Math.round(telemetry.throttle * 100)}%`);
     this.setText('speed', this.speedText, `${telemetry.speed.toFixed(1)} m/s`);

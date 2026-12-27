@@ -211,7 +211,7 @@ describe('aircraft catalog', () => {
       twinMotor: false,
       landingMaxSinkMs: 1.3,
       landingMaxGroundSpeedMs: 13.9,
-      linkRangeM: 800,
+      linkRangeM: 1200,
       modelStyle: 'forward-swept'
     });
     const penguin = getAircraftSpec('atomrc-penguin');

@@ -1,19 +1,24 @@
 import type { MapId } from './schemas';
 
 export const MAP_BOUNDS: Record<MapId, { x: number; z: number }> = {
-  'foundry-yard': { x: 140, z: 110 },
-  'harbor-terminal': { x: 130, z: 100 },
-  'metro-plaza': { x: 120, z: 95 },
-  'cedar-park': { x: 120, z: 95 },
-  'freight-depot': { x: 125, z: 100 },
-  'parking-deck': { x: 95, z: 85 },
-  'ruin-works': { x: 125, z: 95 },
-  'alpine-valley': { x: 600, z: 450 },
-  'desert-mesa': { x: 600, z: 450 },
-  'suburb-village': { x: 300, z: 240 },
+  'foundry-yard': { x: 200, z: 160 },
+  'harbor-terminal': { x: 190, z: 150 },
+  'metro-plaza': { x: 180, z: 145 },
+  'cedar-park': { x: 175, z: 140 },
+  'freight-depot': { x: 185, z: 150 },
+  'parking-deck': { x: 150, z: 125 },
+  'ruin-works': { x: 185, z: 145 },
+  'alpine-valley': { x: 750, z: 560 },
+  'desert-mesa': { x: 750, z: 560 },
+  'suburb-village': { x: 400, z: 300 },
   'tiny-house': { x: 7.5, z: 6.5 },
-  'tiny-flat': { x: 6, z: 5 }
+  'tiny-flat': { x: 6, z: 5 },
+  'alpine-fjord': { x: 5000, z: 5000 },
+  'canyon-coast': { x: 5000, z: 5000 },
+  'riverlands': { x: 5000, z: 5000 }
 };
+
+export const PLANE_MAP_IDS = ['alpine-fjord', 'canyon-coast', 'riverlands'] as const;
 
 export const MAP_NAMES: Record<MapId, string> = {
   'foundry-yard': 'Foundry Yard',
@@ -27,7 +32,10 @@ export const MAP_NAMES: Record<MapId, string> = {
   'desert-mesa': 'Red Mesa',
   'suburb-village': 'Maple Village',
   'tiny-house': 'Tiny House',
-  'tiny-flat': 'Tiny Flat'
+  'tiny-flat': 'Tiny Flat',
+  'alpine-fjord': 'Alpine Fjord',
+  'canyon-coast': 'Canyon Coast',
+  'riverlands': 'Riverlands'
 };
 
 export const LIMITS = {

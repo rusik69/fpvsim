@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initRapier, RunCollisionWorld } from '../src/render/physics';
 import { getDefaultAircraftSpec } from '../src/content/aircraft';
 import type { GateObject } from '../src/data/schemas';
+import { getMapDef } from '../src/content/maps';
 
 const DRONE_RADIUS = getDefaultAircraftSpec().collisionRadiusM;
 
@@ -107,8 +108,9 @@ describe('Rapier static collision queries', () => {
     const alpine = new RunCollisionWorld('alpine-valley');
     expect(alpine.sweepSphere(40, 4, -210, 80, 4, -210, DRONE_RADIUS)).toBe(true);
     expect(alpine.sweepSphere(-263, 5, -260, -257, 5, -260, DRONE_RADIUS)).toBe(true);
-    expect(alpine.sweepSphere(-150, 7, 70, -150, 7, 90, DRONE_RADIUS)).toBe(true);
-    expect(alpine.sweepSphere(-150, 3, 60, -150, 3, 80, DRONE_RADIUS)).toBe(false);
+    const alpineDeck = getMapDef('alpine-valley').terrain!.heightAt(-150, 80);
+    expect(alpine.sweepSphere(-150, alpineDeck + 7, 70, -150, alpineDeck + 7, 90, DRONE_RADIUS)).toBe(true);
+    expect(alpine.sweepSphere(-150, alpineDeck + 2, 60, -150, alpineDeck + 2, 80, DRONE_RADIUS)).toBe(false);
     expect(alpine.sweepSphere(0, 2, 0, 0, 2, -40, DRONE_RADIUS)).toBe(false);
     alpine.dispose();
 
@@ -165,6 +167,42 @@ describe('Rapier static collision queries', () => {
     expect(col.sweepSphere(0, centerY, -35, 0, centerY, -45, DRONE_RADIUS)).toBe(false);
     expect(col.sweepSphere(1.25 * 4, centerY, -37, 1.25 * 4, centerY, -43, DRONE_RADIUS)).toBe(true);
     expect(col.sweepSphere(0, centerY + 1.05 * 4, -37, 0, centerY + 1.05 * 4, -43, DRONE_RADIUS)).toBe(true);
+    col.dispose();
+  });
+
+  it('places distinct signature landmarks on the classic maps', () => {
+    const foundry = new RunCollisionWorld('foundry-yard');
+    const fg = getMapDef('foundry-yard').terrain!.heightAt(-140, -50);
+    expect(foundry.sweepSphere(-140, fg + 7, -58, -140, fg + 7, -42, DRONE_RADIUS)).toBe(false);
+    expect(foundry.sweepSphere(-151, fg + 7, -58, -151, fg + 7, -42, DRONE_RADIUS)).toBe(true);
+    foundry.dispose();
+
+    const harbor = new RunCollisionWorld('harbor-terminal');
+    const hg = getMapDef('harbor-terminal').terrain!.heightAt(162, -30);
+    expect(harbor.sweepSphere(154, hg + 5, -30, 170, hg + 5, -30, DRONE_RADIUS)).toBe(true);
+    harbor.dispose();
+
+    const park = new RunCollisionWorld('cedar-park');
+    const pg = getMapDef('cedar-park').terrain!.heightAt(-138, 62);
+    expect(park.sweepSphere(-144, pg + 6, 62, -132, pg + 6, 62, DRONE_RADIUS)).toBe(true);
+    park.dispose();
+
+    const desert = new RunCollisionWorld('desert-mesa');
+    const dg = getMapDef('desert-mesa').terrain!.heightAt(0, 285);
+    expect(desert.sweepSphere(0, dg + 9, 273, 0, dg + 9, 297, DRONE_RADIUS)).toBe(false);
+    expect(desert.sweepSphere(17, dg + 9, 273, 17, dg + 9, 297, DRONE_RADIUS)).toBe(true);
+    desert.dispose();
+  });
+
+  it('exposes unfinished shells and bridges as fly-through gaps', () => {
+    const col = new RunCollisionWorld('foundry-yard');
+    const terrain = getMapDef('foundry-yard').terrain!;
+    const shellGround = terrain.heightAt(-132, 54);
+    expect(col.sweepSphere(-132, shellGround + 4, 38, -132, shellGround + 4, 70, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(-144, shellGround + 4, 38, -144, shellGround + 4, 70, DRONE_RADIUS)).toBe(true);
+    const bridgeGround = terrain.heightAt(118, 0);
+    expect(col.sweepSphere(112, bridgeGround + 3, 0, 124, bridgeGround + 3, 0, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(118, bridgeGround + 7.4, -5, 118, bridgeGround + 7.4, 5, DRONE_RADIUS)).toBe(true);
     col.dispose();
   });
 

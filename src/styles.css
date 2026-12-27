@@ -735,6 +735,94 @@ p {
   margin: 0;
 }
 
+.map-alpine-fjord .map-card-art {
+  background:
+    linear-gradient(180deg, #2f5f92 0%, #78a3c7 36%, #d9cbb4 44%, #3d6470 45%, #27434d 70%, #4f6f4d 100%);
+}
+
+.map-alpine-fjord .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 30%;
+  height: 30%;
+  background: linear-gradient(110deg, transparent 0 12%, #dfe8ea 12% 24%, transparent 24% 36%, #cbd8dc 36% 50%, transparent 50% 62%, #eef3f4 62% 76%, transparent 76%);
+  clip-path: polygon(0 100%, 18% 30%, 34% 72%, 54% 10%, 72% 64%, 88% 36%, 100% 100%);
+  opacity: 0.9;
+}
+
+.map-canyon-coast .map-card-art {
+  background:
+    linear-gradient(180deg, #3d5f8a 0%, #8fa8c4 30%, #f0b67e 43%, #9b5b3d 44%, #6d3f2c 74%, #2e6370 100%);
+}
+
+.map-canyon-coast .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48%;
+  background:
+    linear-gradient(90deg, #7d452f 0 16%, transparent 16% 22%, #97583a 22% 42%, transparent 42% 48%, #75412c 48% 70%, transparent 70% 76%, #8c5035 76% 100%);
+  clip-path: polygon(0 42%, 14% 10%, 28% 38%, 44% 4%, 60% 36%, 78% 14%, 100% 44%, 100% 100%, 0 100%);
+}
+
+.map-riverlands .map-card-art {
+  background:
+    linear-gradient(180deg, #4780b6 0%, #94bcd9 34%, #e6dec6 44%, #6f9a59 46%, #4e7a49 78%, #3f6280 100%);
+}
+
+.map-riverlands .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 55%;
+  background:
+    linear-gradient(90deg, transparent 0 8%, #b98c4a 8% 24%, transparent 24% 30%, #7c9c4d 30% 46%, transparent 46% 52%, #b98c4a 52% 68%, transparent 68% 74%, #7c9c4d 74% 90%, transparent 90%),
+    linear-gradient(180deg, transparent 0 54%, #2f6d82 54% 66%, transparent 66%);
+  opacity: 0.88;
+}
+
+.plane-map-section {
+  margin-top: 42px;
+  padding-top: 26px;
+  border-top: 1px solid var(--border);
+}
+
+.plane-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 28px;
+}
+
+.plane-section-head h2 {
+  margin: 4px 0 0;
+  font-size: clamp(24px, 3vw, 34px);
+}
+
+.plane-section-note {
+  max-width: 560px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.plane-map-grid .map-card-art {
+  height: 170px;
+}
+
+.map-plane .map-card-badge {
+  background: rgba(255, 196, 108, 0.16);
+  border-color: rgba(255, 196, 108, 0.55);
+  color: #ffd08a;
+}
+
 .map-card-marker {
   position: absolute;
   left: 14px;
@@ -1804,6 +1892,112 @@ p {
 .hud-arm.armed .hud-dot {
   background: var(--accent);
   box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.22);
+}
+
+.fpv-osd {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: #eef8ff;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0 5px rgba(0, 0, 0, 0.8);
+}
+
+.fpv-osd[hidden] {
+  display: none;
+}
+
+.fpv-osd-top,
+.fpv-osd-bottom {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  white-space: nowrap;
+  max-width: 92%;
+}
+
+.fpv-osd-top {
+  top: 15%;
+}
+
+.fpv-osd-bottom {
+  bottom: 16%;
+}
+
+.fpv-osd-item {
+  padding: 2px 4px;
+  background: rgba(4, 8, 10, 0.22);
+  border-radius: 2px;
+}
+
+.fpv-osd-warn {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 3px;
+  color: #ffd166;
+  background: rgba(28, 17, 2, 0.56);
+  border: 1px solid rgba(255, 196, 92, 0.55);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+
+.fpv-osd-warn[data-level='critical'],
+.fpv-osd-warn[data-level='lost'] {
+  color: #ffb4ad;
+  background: rgba(45, 9, 7, 0.66);
+  border-color: rgba(255, 112, 102, 0.7);
+}
+
+.fpv-crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  opacity: 0.55;
+}
+
+.fpv-crosshair::before,
+.fpv-crosshair::after {
+  content: '';
+  position: absolute;
+  background: #f2fbff;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+}
+
+.fpv-crosshair::before {
+  left: 50%;
+  top: 0;
+  width: 1.5px;
+  height: 100%;
+  transform: translateX(-50%);
+}
+
+.fpv-crosshair::after {
+  top: 50%;
+  left: 0;
+  height: 1.5px;
+  width: 100%;
+  transform: translateY(-50%);
+}
+
+.fpv-osd[data-link='critical'] .fpv-osd-top,
+.fpv-osd[data-link='lost'] .fpv-osd-top {
+  color: #ffc2bb;
 }
 
 .hud-osd {

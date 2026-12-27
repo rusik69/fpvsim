@@ -154,7 +154,7 @@ describe('built-in tracks', () => {
   });
 
   it('match schema and required counts/names', () => {
-    expect(BUILTIN_TRACKS).toHaveLength(14);
+    expect(BUILTIN_TRACKS).toHaveLength(15);
     const counts: Record<string, number> = {};
     for (const t of BUILTIN_TRACKS) {
       expect(TrackDefSchema.safeParse(t).success, t.name).toBe(true);
@@ -162,7 +162,7 @@ describe('built-in tracks', () => {
       counts[t.mapId] = (counts[t.mapId] ?? 0) + 1;
     }
     expect(counts).toEqual({
-      'foundry-yard': 3,
+      'foundry-yard': 4,
       'harbor-terminal': 3,
       'metro-plaza': 1,
       'cedar-park': 1,
@@ -173,7 +173,7 @@ describe('built-in tracks', () => {
       'desert-mesa': 1,
       'suburb-village': 1
     });
-    expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'foundry-yard').map((t) => t.objects.length)).toEqual([5, 7, 9]);
+    expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'foundry-yard').map((t) => t.objects.length)).toEqual([5, 7, 9, 20]);
     expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'harbor-terminal').map((t) => t.objects.length)).toEqual([5, 7, 9]);
     expect(BUILTIN_TRACKS.map((t) => t.name)).toEqual([
       'Apron Sprint',
@@ -189,7 +189,8 @@ describe('built-in tracks', () => {
       'Ruin Run',
       'Valley Run',
       'Mesa Run',
-      'Village Loop'
+      'Village Loop',
+      'Foundry Nationals'
     ]);
     for (const id of ['plaza-circuit', 'park-loop', 'freight-run', 'deck-dash', 'ruin-run', 'valley-run', 'mesa-run', 'village-loop']) {
       const track = BUILTIN_TRACKS.find((t) => t.id === id)!;

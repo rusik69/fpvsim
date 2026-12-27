@@ -13,7 +13,10 @@ export const MAP_IDS = [
   'desert-mesa',
   'suburb-village',
   'tiny-house',
-  'tiny-flat'
+  'tiny-flat',
+  'alpine-fjord',
+  'canyon-coast',
+  'riverlands'
 ] as const;
 export const MapIdSchema = z.enum(MAP_IDS);
 export type MapId = z.infer<typeof MapIdSchema>;
@@ -32,7 +35,7 @@ export const GateObjectSchema = z.object({
   id: idBase,
   type: z.literal('gate'),
   x: FINITE,
-  y: FINITE.min(0).max(60),
+  y: FINITE.min(0).max(2000),
   z: FINITE,
   yaw: YawSchema,
   scale: z.number().min(0.5).max(12).default(1)

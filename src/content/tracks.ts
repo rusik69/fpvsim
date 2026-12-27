@@ -45,7 +45,9 @@ function makeBuiltIn(
   gates: GateSpec[],
   gateScale = 1
 ): TrackDef {
-  const spawn = MAP_DEFS[mapId].spawn;
+  const mapDef = MAP_DEFS[mapId];
+  const terrain = mapDef.terrain ?? null;
+  const spawn = mapDef.spawn;
   const objects: GateObject[] = gates.map((spec, i) => {
     const prev = i === 0 ? spawn : gates[i - 1];
     const next = i === gates.length - 1 ? gates[0] : gates[i + 1];
@@ -54,7 +56,7 @@ function makeBuiltIn(
       id: `g${i + 1}`,
       type: 'gate',
       x: spec.x,
-      y: spec.y,
+      y: spec.y + (terrain ? terrain.heightAt(spec.x, spec.z) : 0),
       z: spec.z,
       yaw: Math.round(yaw * 100) / 100,
       scale: gateScale
@@ -202,7 +204,29 @@ export const BUILTIN_TRACKS: TrackDef[] = [
       { x: -140, z: 120, y: 28 }
     ],
     4
-  )
+  ),
+  makeBuiltIn('foundry-nationals', 'Foundry Nationals', 'foundry-yard', [
+    { x: 0, z: -24, y: 2.6 },
+    { x: 12, z: -30, y: 3.0 },
+    { x: 24, z: -38, y: 3.4 },
+    { x: 40, z: -40, y: 3.8 },
+    { x: 52, z: -28, y: 4.0 },
+    { x: 52, z: -12, y: 4.4 },
+    { x: 44, z: 2, y: 4.6 },
+    { x: 48, z: 18, y: 4.0 },
+    { x: 38, z: 34, y: 3.6 },
+    { x: 22, z: 44, y: 3.4 },
+    { x: 4, z: 38, y: 3.2 },
+    { x: -16, z: 44, y: 3.6 },
+    { x: -36, z: 38, y: 4.0 },
+    { x: -50, z: 22, y: 4.4 },
+    { x: -48, z: 4, y: 4.6 },
+    { x: -48, z: -10, y: 4.2 },
+    { x: -40, z: -18, y: 3.8 },
+    { x: -30, z: -14, y: 3.6 },
+    { x: -20, z: -24, y: 3.3 },
+    { x: -10, z: -16, y: 3.0 }
+  ])
 ];
 
 export function getBuiltinTrack(id: string): TrackDef | undefined {

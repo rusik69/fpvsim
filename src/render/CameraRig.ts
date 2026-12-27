@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CameraMode } from '../data/schemas';
 import type { MapRenderSpec } from '../content/maps';
+import type { TerrainSampler } from '../sim/terrain';
 
 export type { CameraMode };
 
@@ -33,6 +34,7 @@ export class CameraRig {
   private spawn = { x: 0, z: 0, yaw: 0 };
   private bounds = { x: 140, z: 110 };
   private skyRadius = 560;
+  private terrain: TerrainSampler | null = null;
   private overviewCamera: MapRenderSpec['overviewCamera'] | null = null;
   private chasePos = new THREE.Vector3();
   private hasChase = false;
@@ -52,19 +54,26 @@ export class CameraRig {
   configureEnvironment(
     spawn: { x: number; z: number; yaw: number },
     bounds: { x: number; z: number },
-    render?: Pick<MapRenderSpec, 'fogFar' | 'overviewCamera'>
+    render?: Pick<
+      MapRenderSpec,
+      'fogFar' | 'overviewCamera' | 'cameraNear' | 'cameraFar' | 'skyRadius'
+    >,
+    terrain: TerrainSampler | null = null
   ): void {
     this.spawn = { ...spawn };
     this.bounds = { ...bounds };
-    this.skyRadius = Math.max(560, (render?.fogFar ?? 560) * 1.8);
+    this.terrain = terrain;
+    this.skyRadius = Math.max(560, render?.skyRadius ?? (render?.fogFar ?? 560) * 1.8);
     this.overviewCamera = render?.overviewCamera ?? null;
+    const near = render?.cameraNear ?? 0.03;
     const far = Math.max(
       900,
+      render?.cameraFar ?? 0,
       Math.hypot(bounds.x, bounds.z) * 2.6,
       this.skyRadius * 1.15
     );
-    if (this.camera.near !== 0.03 || this.camera.far !== far) {
-      this.camera.near = 0.03;
+    if (this.camera.near !== near || this.camera.far !== far) {
+      this.camera.near = near;
       this.camera.far = far;
       this.camera.updateProjectionMatrix();
     }
@@ -134,6 +143,9 @@ export class CameraRig {
       }
       this.tmpPos.copy(posePos).addScaledVector(this.tmpDir, -dist);
       this.tmpPos.y += 1.35;
+      const ground = this.terrain ? this.terrain.groundAt(this.tmpPos.x, this.tmpPos.z) : 0;
+      const chaseFloor = this.terrain ? ground + 0.35 : 0.35;
+      if (this.tmpPos.y < chaseFloor) this.tmpPos.y = chaseFloor;
       if (!this.hasChase) {
         this.chasePos.copy(this.tmpPos);
         this.hasChase = true;
@@ -157,9 +169,12 @@ export class CameraRig {
       const yaw = (this.spawn.yaw * Math.PI) / 180;
       const fx = Math.sin(yaw);
       const fz = -Math.cos(yaw);
-      cam.position.set(this.spawn.x - fx * 5.2, 1.65, this.spawn.z - fz * 5.2);
+      const px = this.spawn.x - fx * 5.2;
+      const pz = this.spawn.z - fz * 5.2;
+      const py = (this.terrain ? this.terrain.heightAt(px, pz) : 0) + 1.65;
+      cam.position.set(px, py, pz);
       cam.up.set(0, 1, 0);
-      cam.lookAt(posePos.x, Math.max(0.2, posePos.y), posePos.z);
+      cam.lookAt(posePos.x, Math.max(py - 1.45, posePos.y), posePos.z);
       return;
     }
 

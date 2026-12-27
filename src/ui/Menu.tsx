@@ -71,7 +71,23 @@ const SMALL_WORDS = [
   'eleven',
   'twelve',
   'thirteen',
-  'fourteen'
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
+  'twenty-one',
+  'twenty-two',
+  'twenty-three',
+  'twenty-four',
+  'twenty-five',
+  'twenty-six',
+  'twenty-seven',
+  'twenty-eight',
+  'twenty-nine',
+  'thirty'
 ];
 
 function countWord(n: number, capitalized = false): string {
@@ -168,53 +184,53 @@ export function MenuScreen() {
 const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] }> = {
   'foundry-yard': {
     kicker: 'DAYLIGHT OVERCAST',
-    body: 'Concrete training apron, container lanes, an open steel shed frame, fly-through warehouse hangars, pipe racks and floodlights.',
-    facts: ['Playable bounds X ±140 m · Z ±110 m', '40×40 m training apron south of the pad', 'Spawn (0, 0), facing north']
+    body: 'Concrete apron, fly-through hangars, an unfinished concrete shell, elevated footbridge and a 20-gate national-style race course.',
+    facts: ['Playable bounds X ±200 m · Z ±160 m', '20-gate course mixing hairpins, esses and a slalom finish', 'Spawn (0, 0), facing north']
   },
   'harbor-terminal': {
     kicker: 'DUSK QUAY',
-    body: 'An open quay edge over water, stacked containers, a gantry frame, fly-through warehouse bays, bollards and warm lamps.',
-    facts: ['Playable bounds X ±130 m · Z ±100 m', 'Open quay edge north of the pad', 'Spawn (0, 0), facing north']
+    body: 'An open quay edge over water, stacked containers, a gantry frame, fly-through bays, an unfinished transit shed and a footbridge over the container gap.',
+    facts: ['Playable bounds X ±190 m · Z ±150 m', 'Open quay edge north of the pad', 'Spawn (0, 0), facing north']
   },
   'metro-plaza': {
     kicker: 'CITY SQUARE',
-    body: 'Downtown towers, plaza shelter, fly-through street canopy, fountain and cross streets.',
-    facts: ['Playable bounds X ±120 m · Z ±95 m', 'Open plaza loop through city canyons', 'Spawn (0, 0), facing north']
+    body: 'Downtown towers, plaza shelter, fountain, cross streets, an outer unfinished tower frame and a pedestrian bridge over the north street.',
+    facts: ['Playable bounds X ±180 m · Z ±145 m', 'Open plaza loop through city canyons', 'Spawn (0, 0), facing north']
   },
   'cedar-park': {
     kicker: 'AUTUMN PARK',
-    body: 'Open lawn, tree groves, pavilion, pond and garden paths.',
-    facts: ['Playable bounds X ±120 m · Z ±95 m', 'Open park loop around the lawn', 'Spawn (0, 0), facing north']
+    body: 'Rolling lawn, tree groves, pavilion, pond with a long footbridge, garden paths and a back-lot unfinished shelter.',
+    facts: ['Playable bounds X ±175 m · Z ±140 m', 'Open park loop around the lawn', 'Spawn (0, 0), facing north']
   },
   'freight-depot': {
     kicker: 'LOGISTICS YARD',
-    body: 'Three open-ended warehouse hangars, loading lanes, containers and yard lamps.',
-    facts: ['Playable bounds X ±125 m · Z ±100 m', 'Central hangar tunnel and side bays', 'Spawn (0, 0), facing north']
+    body: 'Three open-ended warehouse hangars, loading lanes, containers, yard lamps, an unfinished loading bay and a service-road bridge.',
+    facts: ['Playable bounds X ±185 m · Z ±150 m', 'Central hangar tunnel and side bays', 'Spawn (0, 0), facing north']
   },
   'parking-deck': {
     kicker: 'DUSK PARKING',
-    body: 'Covered parking deck with open sides, canopy, columns and overhead bay lighting.',
-    facts: ['Playable bounds X ±95 m · Z ±85 m', 'Deck roof and open lanes', 'Spawn (0, 0), facing north']
+    body: 'Covered parking deck with open sides, canopy, columns, an unfinished stair core and a bridge over the access lane.',
+    facts: ['Playable bounds X ±150 m · Z ±125 m', 'Deck roof and open lanes', 'Spawn (0, 0), facing north']
   },
   'ruin-works': {
     kicker: 'ABANDONED WORKS',
-    body: 'Roofless ruined halls, broken walls, rubble and tall chimney over open ground.',
-    facts: ['Playable bounds X ±125 m · Z ±95 m', 'Open ruin courtyards and broken-wall portals', 'Spawn (0, 0), facing north']
+    body: 'Roofless ruined halls, broken walls, rubble, a chimney, a far ruin shell and a broken-span bridge over the sunken yard.',
+    facts: ['Playable bounds X ±185 m · Z ±145 m', 'Open ruin courtyards and broken-wall portals', 'Spawn (0, 0), facing north']
   },
   'alpine-valley': {
     kicker: 'VALLEY AIRFIELD',
-    body: 'Grass strip, farm sheds, wind turbines, railway bridge and lake in a wide valley.',
-    facts: ['Playable bounds X ±600 m · Z ±450 m', 'Long-range plane and drone flying', 'Spawn (0, 0), facing north']
+    body: 'Grass strip, farm sheds, wind turbines, bridges, lake, unfinished barn frame and hills in a wide valley.',
+    facts: ['Playable bounds X ±750 m · Z ±560 m', 'Long-range plane and drone flying', 'Spawn (0, 0), facing north']
   },
   'desert-mesa': {
     kicker: 'DESERT CANYON',
-    body: 'Red-rock mesa tunnel, stepped pyramids, rock spires and desert airstrip.',
-    facts: ['Playable bounds X ±600 m · Z ±450 m', 'Long-range plane and drone flying', 'Spawn (0, 0), facing north']
+    body: 'Red-rock mesa tunnel, stepped pyramids, rock spires, desert airstrip, abandoned adobe shell and a rail bridge over the wash.',
+    facts: ['Playable bounds X ±750 m · Z ±560 m', 'Long-range plane and drone flying', 'Spawn (0, 0), facing north']
   },
   'suburb-village': {
     kicker: 'VILLAGE GREEN',
-    body: 'Clapboard houses, church, shop, hedged gardens, roads, pond and trees.',
-    facts: ['Playable bounds X ±300 m · Z ±240 m', 'Plane and drone village loop', 'Spawn (0, 0), facing north']
+    body: 'Clapboard houses, church, shop, hedged gardens, roads, a bridge across the pond and an outlying unfinished barn.',
+    facts: ['Playable bounds X ±400 m · Z ±300 m', 'Plane and drone village loop', 'Spawn (0, 0), facing north']
   },
   'tiny-house': {
     kicker: 'INDOOR HOUSE',
@@ -225,6 +241,21 @@ const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] 
     kicker: 'INDOOR FLAT',
     body: 'One-bedroom apartment with kitchen, living room, bath and narrow doorways.',
     facts: ['Playable bounds X ±6 m · Z ±5 m', 'Tiny Whoop indoor flying', 'Free Flight only']
+  },
+  'alpine-fjord': {
+    kicker: '10 KM FJORD · FIXED-WING',
+    body: 'A 10×10 km alpine valley with a long runway, steep snow-dusted peaks, a carved fjord, bridges, villages and pine forests.',
+    facts: ['Playable bounds X ±5 km · Z ±5 km', 'Fixed-wing aircraft only', 'Runway spawn facing north']
+  },
+  'canyon-coast': {
+    kicker: '10 KM CANYON · FIXED-WING',
+    body: 'Canyon walls cut across high desert plateau, opening to a broad coast with adobe villages, rail bridges and rock towers.',
+    facts: ['Playable bounds X ±5 km · Z ±5 km', 'Fixed-wing aircraft only', 'Runway spawn facing north']
+  },
+  riverlands: {
+    kicker: '10 KM RIVERLANDS · FIXED-WING',
+    body: 'Farmland patchwork split by a winding river, with timber villages, barns, bridges, wind turbines and scattered woodlands.',
+    facts: ['Playable bounds X ±5 km · Z ±5 km', 'Fixed-wing aircraft only', 'Runway spawn facing north']
   }
 };
 
@@ -236,6 +267,56 @@ export function FreeFlightScreen() {
   const settingsOpen = useAppStore((s) => s.settingsOpen);
   const aircraft = getAircraftSpec(settings.flight.aircraftId);
   const wingSelected = aircraft.kind === 'wing';
+  const mapIds = Object.keys(MAP_DEFS) as MapId[];
+  const standardMapIds = mapIds.filter((id) => !MAP_DEFS[id].planeOnly);
+  const planeMapIds = mapIds.filter((id) => MAP_DEFS[id].planeOnly);
+  const renderMapCard = (id: MapId) => {
+    const map = MAP_DEFS[id];
+    const blurb = MAP_BLURBS[id];
+    const indoor = map.render.indoor === true;
+    const planeOnly = map.planeOnly === true;
+    const indoorBlocked = indoor && wingSelected;
+    const planeBlocked = planeOnly && !wingSelected;
+    const blocked = indoorBlocked || planeBlocked;
+    const blockedTitle = indoorBlocked
+      ? 'Indoor maps are for multirotors'
+      : planeBlocked
+        ? 'Choose a fixed-wing aircraft to fly long-range maps'
+        : undefined;
+    return (
+      <article
+        key={id}
+        className={`map-card map-${id}${indoor ? ' map-indoor' : ''}${planeOnly ? ' map-plane' : ''}`}
+      >
+        <div className="map-card-art" aria-hidden="true">
+          <span className="map-card-sky" />
+          <span className="map-card-horizon" />
+          <span className="map-card-marker">{blurb.kicker}</span>
+          {indoor ? <span className="map-card-badge">Tiny Whoop</span> : null}
+          {planeOnly ? <span className="map-card-badge">Fixed-wing</span> : null}
+        </div>
+        <div className="map-card-body">
+          <h2>{map.name}</h2>
+          <p>{blurb.body}</p>
+          <ul className="fact-list">
+            {blurb.facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid={`start-free-${id}`}
+            disabled={blocked}
+            title={blockedTitle}
+            onClick={() => startFlight({ kind: 'free', mapId: id })}
+          >
+            Start Free Flight
+          </button>
+        </div>
+      </article>
+    );
+  };
   return (
     <div className="screen">
       <TopBar onBack={() => goScreen('menu')} />
@@ -264,46 +345,33 @@ export function FreeFlightScreen() {
               <p className="field-hint" data-testid="indoor-wing-hint">
                 Indoor maps are for multirotors — pick a drone or tiny whoop to fly inside.
               </p>
-            ) : null}
+            ) : (
+              <p className="field-hint" data-testid="plane-wing-hint">
+                Long-range maps are for fixed-wing aircraft — pick a wing to fly the 10×10 km maps.
+              </p>
+            )}
           </div>
         )}
         <div className="map-grid">
-          {(Object.keys(MAP_DEFS) as MapId[]).map((id) => {
-            const map = MAP_DEFS[id];
-            const blurb = MAP_BLURBS[id];
-            const indoor = map.render.indoor === true;
-            const indoorBlocked = indoor && wingSelected;
-            return (
-              <article key={id} className={`map-card map-${id}${indoor ? ' map-indoor' : ''}`}>
-                <div className="map-card-art" aria-hidden="true">
-                  <span className="map-card-sky" />
-                  <span className="map-card-horizon" />
-                  <span className="map-card-marker">{blurb.kicker}</span>
-                  {indoor ? <span className="map-card-badge">Tiny Whoop</span> : null}
-                </div>
-                <div className="map-card-body">
-                  <h2>{map.name}</h2>
-                  <p>{blurb.body}</p>
-                  <ul className="fact-list">
-                    {blurb.facts.map((fact) => (
-                      <li key={fact}>{fact}</li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    data-testid={`start-free-${id}`}
-                    disabled={indoorBlocked}
-                    title={indoorBlocked ? 'Indoor maps are for multirotors' : undefined}
-                    onClick={() => startFlight({ kind: 'free', mapId: id })}
-                  >
-                    Start Free Flight
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+          {standardMapIds.map(renderMapCard)}
         </div>
+        {planeMapIds.length > 0 ? (
+          <section className="plane-map-section" data-testid="plane-map-section">
+            <div className="plane-section-head">
+              <div>
+                <p className="eyebrow">LONG-RANGE FIXED-WING</p>
+                <h2>10 × 10 km landscapes</h2>
+              </div>
+              <p className="plane-section-note">
+                Wide-open airfields, mountain ridges, canyons and rivers built for wings. Select a
+                fixed-wing aircraft to unlock these maps.
+              </p>
+            </div>
+            <div className="map-grid plane-map-grid">
+              {planeMapIds.map(renderMapCard)}
+            </div>
+          </section>
+        ) : null}
       </main>
     </div>
   );

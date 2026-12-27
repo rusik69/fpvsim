@@ -24,7 +24,7 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByRole('button', { name: /Flight School/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Settings/ })).toBeVisible();
     await expect(page.locator('.menu-lead')).toContainText(
-      'Twelve maps, fourteen timed tracks, six flight-school lessons and 45 aircraft'
+      'Fifteen maps, fifteen timed tracks, six flight-school lessons and 45 aircraft'
     );
     await expect(page.getByTestId('controller-pill')).toContainText('No controller');
     await expect(page.getByText('Track Editor')).toHaveCount(0);
@@ -314,12 +314,38 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
+  test('FPV OSD shows link telemetry and follows camera and OSD settings', async ({ page }) => {
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true });
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await expect(page.locator('.flight-screen')).toHaveClass(/camera-fpv/);
+    await expect(page.getByTestId('fpv-osd')).toBeVisible();
+    await expect(page.getByTestId('hud-osd')).toBeVisible();
+    await expect(page.getByTestId('fpv-link')).toContainText('LQ 100%');
+    await expect(page.getByTestId('fpv-rssi')).toContainText('RSSI');
+    await expect(page.getByTestId('fpv-distance')).toContainText('DIS 0 m');
+    await expect(page.getByTestId('fpv-battery')).toContainText('BAT');
+    await expect(page.getByTestId('fpv-timer')).toContainText('T 00:');
+    await expect(page.getByTestId('fpv-altitude')).toContainText('ALT');
+    await expect(page.getByTestId('fpv-speed')).toContainText('SPD');
+    await expect(page.getByTestId('fpv-throttle')).toContainText('THR');
+
+    await page.keyboard.press('c');
+    await expect(page.locator('.flight-screen')).toHaveClass(/camera-chase/);
+    await expect(page.getByTestId('fpv-osd')).toBeHidden();
+    await expect(page.getByTestId('hud-osd')).toBeVisible();
+    await assertCleanDiagnostics(diag);
+  });
+
   test('new maps and races appear and load', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
-    await expect(page.locator('.menu-stats')).toContainText('12');
+    await expect(page.locator('.menu-stats')).toContainText('15');
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    await expect(page.locator('.map-card')).toHaveCount(12);
+    await expect(page.locator('.map-card')).toHaveCount(15);
     await expect(page.getByTestId('start-free-metro-plaza')).toBeVisible();
     await expect(page.getByTestId('start-free-alpine-valley')).toBeVisible();
     await expect(page.getByTestId('start-free-tiny-house')).toBeVisible();
@@ -331,7 +357,7 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByTestId('pause-exit').click();
     await page.waitForSelector('.menu-screen');
     await page.getByRole('button', { name: /Races/ }).click();
-    await expect(page.locator('.track-card')).toHaveCount(14);
+    await expect(page.locator('.track-card')).toHaveCount(15);
     await expect(page.getByTestId('track-card-plaza-circuit')).toBeVisible();
     await page.getByTestId('start-race-plaza-circuit').click();
     await waitGameReady(page);
@@ -377,7 +403,7 @@ test.describe('ROTORFIELD core flows', () => {
     await installFakeRadio(page, { seedProfile: true, seedSettings: true, axes: [0, -1, 0, 0, -1, 1, 0, 0] });
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Races/ }).click();
-    await expect(page.locator('.track-card')).toHaveCount(14);
+    await expect(page.locator('.track-card')).toHaveCount(15);
     await expect(page.getByTestId('record-total-apron-sprint')).toHaveText('No record');
     await page.getByTestId('start-race-apron-sprint').click();
     await waitGameReady(page);
@@ -669,11 +695,14 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
-  test('twelve maps, fourteen tracks, indoor gating and plane races work end to end', async ({ page }) => {
+  test('fifteen maps, fifteen tracks, indoor/plane gating and wing races work end to end', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    await expect(page.locator('.map-card')).toHaveCount(12);
+    await expect(page.locator('.map-card')).toHaveCount(15);
+    await expect(page.getByTestId('plane-map-section')).toBeVisible();
+    await expect(page.getByTestId('start-free-alpine-fjord')).toBeDisabled();
+    await expect(page.getByTestId('plane-wing-hint')).toBeVisible();
     await expect(page.getByTestId('start-free-tiny-house')).toBeEnabled();
     await page.getByTestId('aircraft-select').selectOption('betafpv-air65-ii');
     await page.getByTestId('start-free-tiny-house').click();
@@ -688,6 +717,7 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByRole('button', { name: /Free Flight/ }).click();
     await page.getByTestId('aircraft-select').selectOption('tbs-chupito');
     await expect(page.getByTestId('indoor-wing-hint')).toBeVisible();
+    await expect(page.getByTestId('start-free-alpine-fjord')).toBeEnabled();
     await expect(page.getByTestId('start-free-tiny-house')).toBeDisabled();
     await expect(page.getByTestId('start-free-tiny-house')).toHaveAttribute(
       'title',
@@ -713,14 +743,12 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByTestId('aircraft-select').selectOption('geprc-vapor-d5');
     await page.getByRole('button', { name: 'Back' }).click();
     await page.getByRole('button', { name: /Races/ }).click();
-    await expect(page.locator('.track-card')).toHaveCount(14);
+    await expect(page.locator('.track-card')).toHaveCount(15);
     await assertCleanDiagnostics(diag);
   });
 
-  test('overview screenshots for the five new maps stay under the draw-call budget', async ({
-    page
-  }) => {
-    test.setTimeout(180000);
+  test('overview screenshots for all maps stay under the draw-call budget', async ({ page }) => {
+    test.setTimeout(300000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
       seedProfile: true,
@@ -732,10 +760,27 @@ test.describe('ROTORFIELD core flows', () => {
       }
     });
     const diag = attachDiagnostics(page);
-    const maps = ['alpine-valley', 'desert-mesa', 'suburb-village', 'tiny-house', 'tiny-flat'];
-    for (const mapId of maps) {
+    const standardMaps = [
+      'foundry-yard',
+      'harbor-terminal',
+      'metro-plaza',
+      'cedar-park',
+      'freight-depot',
+      'parking-deck',
+      'ruin-works',
+      'alpine-valley',
+      'desert-mesa',
+      'suburb-village',
+      'tiny-house',
+      'tiny-flat'
+    ];
+    const planeMaps = ['alpine-fjord', 'canyon-coast', 'riverlands'];
+    for (const mapId of [...standardMaps, ...planeMaps]) {
       await page.goto('/', { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: /Free Flight/ }).click();
+      if (planeMaps.includes(mapId)) {
+        await page.getByTestId('aircraft-select').selectOption('tbs-chupito');
+      }
       await page.getByTestId(`start-free-${mapId}`).click();
       await waitGameReady(page);
       await page.keyboard.press('F3');
@@ -744,6 +789,91 @@ test.describe('ROTORFIELD core flows', () => {
       const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
       expect(calls, `${mapId} draw calls`).toBeLessThan(250);
       await page.screenshot({ path: `test-results/overview-${mapId}.png` });
+    }
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('aircraft models render all classes and wings in chase and FPV under budget', async ({
+    page
+  }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await installFakeRadio(page, {
+      seedProfile: true,
+      seedSettings: true,
+      settings: {
+        ...LOW_SETTINGS,
+        video: { ...LOW_SETTINGS.video, quality: 'low', renderScale: 75, shadows: false, antialias: false, dprCap: 1 }
+      }
+    });
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await page.keyboard.press('F3');
+    await expect(page.locator('.flight-screen')).toHaveClass(/camera-fpv/);
+    await expect(page.getByTestId('hud-debug')).toContainText('camera fpv · own model hidden');
+    await expect(page.getByTestId('fpv-osd')).toBeVisible();
+    await page.screenshot({ path: 'test-results/model-fpv-no-own-model.png' });
+    await page.keyboard.press('c');
+    await expect(page.locator('.flight-screen')).toHaveClass(/camera-chase/);
+    await expect(page.getByTestId('hud-debug')).toContainText('draw calls');
+    const ids = [
+      'betafpv-meteor75-pro-2-o4',
+      'betafpv-pavo-pico-ii',
+      'geprc-vapor-d5',
+      'geprc-moz7-v2',
+      'tbs-chupito',
+      'tbs-mojito',
+      'atomrc-penguin',
+      'atomrc-dolphin-pro',
+      'sonicmodell-ar-wing-pro'
+    ];
+    for (const id of ids) {
+      await page.getByTestId('flight-aircraft-select').selectOption(id);
+      await expect(page.getByTestId('hud-debug')).toContainText(`(${id})`);
+      await waitRaf(page, 2);
+      const debug = (await page.getByTestId('hud-debug').textContent()) ?? '';
+      const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
+      expect(calls, `${id} draw calls`).toBeLessThan(250);
+      await expect(page.getByTestId('hud-debug')).toContainText('own model visible');
+      await page.screenshot({ path: `test-results/model-${id}-chase.png` });
+    }
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('three 10 km plane maps load for wings under the draw-call budget', async ({ page }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await installFakeRadio(page, {
+      seedProfile: true,
+      seedSettings: true,
+      settings: {
+        ...LOW_SETTINGS,
+        flight: { ...LOW_SETTINGS.flight, aircraftId: 'tbs-chupito' },
+        camera: { ...LOW_SETTINGS.camera, mode: 'chase' },
+        video: { ...LOW_SETTINGS.video, quality: 'low', renderScale: 75, shadows: false, antialias: false, dprCap: 1 }
+      }
+    });
+    const diag = attachDiagnostics(page);
+    for (const mapId of ['alpine-fjord', 'canyon-coast', 'riverlands']) {
+      await page.goto('/', { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: /Free Flight/ }).click();
+      await expect(page.getByTestId(`start-free-${mapId}`)).toBeEnabled();
+      await page.getByTestId(`start-free-${mapId}`).click();
+      await waitGameReady(page);
+      await expect(page.getByTestId('hud-airspeed')).toBeVisible();
+      await page.keyboard.press('F3');
+      await expect(page.getByTestId('hud-debug')).toContainText('draw calls');
+      const debug = (await page.getByTestId('hud-debug').textContent()) ?? '';
+      const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
+      expect(calls, `${mapId} draw calls`).toBeLessThan(250);
+      await page.screenshot({ path: `test-results/plane-${mapId}.png` });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-testid="pause-exit"]');
+      await page.getByTestId('pause-exit').click();
+      await page.waitForSelector('.menu-screen');
     }
     await assertCleanDiagnostics(diag);
   });

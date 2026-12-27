@@ -1,5 +1,8 @@
 import type { MapId } from '../data/schemas';
-import { MAP_BOUNDS } from '../data/constants';
+import { MAP_BOUNDS, PLANE_MAP_IDS } from '../data/constants';
+import type { TerrainSampler } from '../sim/terrain';
+import { createTerrain, liftColliders } from './terrain';
+import { PLANE_LAYOUTS, villageHouseSpecs, type PlaneMapId } from './planeLayouts';
 
 export type MapTag =
   | 'warehouse'
@@ -32,7 +35,14 @@ export type MapTag =
   | 'bridge'
   | 'car'
   | 'hedge'
-  | 'pyramid';
+  | 'pyramid'
+  | 'church'
+  | 'lighthouse'
+  | 'windmill'
+  | 'arch'
+  | 'barn'
+  | 'adobe-house'
+  | 'radio-mast';
 
 export interface BoxColliderDef {
   kind: 'box';
@@ -75,7 +85,10 @@ export interface MapRenderSpec {
     | 'desert'
     | 'farm'
     | 'wood'
-    | 'carpet';
+    | 'carpet'
+    | 'alpine'
+    | 'canyon'
+    | 'riverlands';
   skyTop: string;
   skyUpper: string;
   skyHorizon: string;
@@ -107,10 +120,19 @@ export interface MapRenderSpec {
     | 'village'
     | 'airfield'
     | 'desert'
-    | 'indoor';
+    | 'indoor'
+    | 'alpine-fjord'
+    | 'canyon-coast'
+    | 'riverlands';
   fence?: boolean;
   indoor?: boolean;
   overviewCamera?: { position: [number, number, number]; target: [number, number, number] };
+  cameraNear?: number;
+  cameraFar?: number;
+  skyRadius?: number;
+  shadowFollow?: boolean;
+  cloudiness?: number;
+  sunDisc?: boolean;
 }
 
 export interface MapDef {
@@ -121,6 +143,8 @@ export interface MapDef {
   apron?: { minX: number; maxX: number; minZ: number; maxZ: number };
   colliders: MapColliderDef[];
   render: MapRenderSpec;
+  terrain?: TerrainSampler | null;
+  planeOnly?: boolean;
 }
 
 function box(
@@ -235,6 +259,120 @@ function hangar(spec: HangarSpec): BoxColliderDef[] {
   return out;
 }
 
+/** Open unfinished concrete frame: two doorway walls, low side walls, columns and overhead beams. */
+function abandonedShell(
+  prefix: string,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  height: number
+): MapColliderDef[] {
+  const out: MapColliderDef[] = [];
+  const wall = 0.7;
+  const door = Math.min(width * 0.42, 12);
+  const side = (width - door) / 2;
+  const halfW = width / 2;
+  const halfD = depth / 2;
+  for (const sz of [-1, 1]) {
+    const wz = z + sz * (halfD - wall / 2);
+    out.push(box(`${prefix}-wall-${sz}-l`, x - door / 2 - side / 2, wz, side, wall, height, 'ruin-wall'));
+    out.push(box(`${prefix}-wall-${sz}-r`, x + door / 2 + side / 2, wz, side, wall, height, 'ruin-wall'));
+  }
+  for (const sx of [-1, 1]) {
+    out.push(
+      box(`${prefix}-low-${sx}`, x + sx * (halfW - wall / 2), z, wall, depth, height * 0.36, 'ruin-wall')
+    );
+    for (const sz of [-1, 1]) {
+      out.push(
+        box(
+          `${prefix}-col-${sx}-${sz}`,
+          x + sx * (halfW - 0.45),
+          z + sz * (halfD - 0.45),
+          0.9,
+          0.9,
+          height,
+          'column'
+        )
+      );
+    }
+  }
+  for (const sx of [-0.24, 0.24]) {
+    out.push(
+      box(
+        `${prefix}-beam-${sx}`,
+        x + sx * width,
+        z,
+        0.55,
+        depth * 0.9,
+        0.6,
+        'gantry-beam',
+        { y: height - 0.6 }
+      )
+    );
+  }
+  return out;
+}
+
+/** Bridge deck with edge rails and supports, leaving the span open underneath. */
+function spanBridge(
+  prefix: string,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  deckY: number,
+  thickness = 0.8,
+  supportH = deckY
+): MapColliderDef[] {
+  const out: MapColliderDef[] = [
+    box(`${prefix}-deck`, x, z, width, depth, thickness, 'bridge', { y: deckY })
+  ];
+  const alongX = width >= depth;
+  const supportOff = (alongX ? width : depth) / 2 - 2;
+  for (const side of [-1, 1]) {
+    const px = alongX ? x + side * supportOff : x;
+    const pz = alongX ? z : z + side * supportOff;
+    out.push(cyl(`${prefix}-support-${side}`, px, pz, 0.45, supportH, 'column'));
+  }
+  for (const edge of [-1, 1]) {
+    const rx = alongX ? x : x + edge * (width / 2 - 0.18);
+    const rz = alongX ? z + edge * (depth / 2 - 0.18) : z;
+    out.push(
+      box(
+        `${prefix}-rail-${edge}`,
+        rx,
+        rz,
+        alongX ? width : 0.3,
+        alongX ? 0.3 : depth,
+        0.8,
+        'bridge',
+        { y: deckY + thickness }
+      )
+    );
+  }
+  return out;
+}
+
+function archWay(
+  prefix: string,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  height: number,
+  openingW: number,
+  openingH: number
+): BoxColliderDef[] {
+  const pillarW = (width - openingW) / 2;
+  const lintelH = height - openingH;
+  return [
+    box(`${prefix}-pillar-l`, x - openingW / 2 - pillarW / 2, z, pillarW, depth, height, 'arch'),
+    box(`${prefix}-pillar-r`, x + openingW / 2 + pillarW / 2, z, pillarW, depth, height, 'arch'),
+    box(`${prefix}-lintel`, x, z, width, depth, lintelH, 'arch', { y: openingH })
+  ];
+}
+
 function containerRows(
   prefix: string,
   xs: number[],
@@ -305,7 +443,12 @@ const foundryColliders: MapColliderDef[] = [
     [54, 0],
     [24, 54],
     [-24, 54]
-  ].map(([x, z], i) => cyl(`fy-light-${i}`, x, z, 0.35, 14, 'floodlight'))
+  ].map(([x, z], i) => cyl(`fy-light-${i}`, x, z, 0.35, 14, 'floodlight')),
+
+  // Outlying unfinished frame and elevated walkway crossing the rail gap.
+  ...abandonedShell('fy-abb', -132, 54, 34, 26, 9),
+  ...spanBridge('fy-bridge', 118, 0, 46, 5, 7),
+  ...archWay('fy-signature-arch', -140, -50, 26, 8, 20, 16, 14)
 ];
 
 const harborColliders: MapColliderDef[] = [
@@ -378,7 +521,12 @@ const harborColliders: MapColliderDef[] = [
     [53, 45],
     [-53, 0],
     [53, 0]
-  ].map(([x, z], i) => cyl(`ht-lamp-${i}`, x, z, 0.28, 11, 'lamppost'))
+  ].map(([x, z], i) => cyl(`ht-lamp-${i}`, x, z, 0.28, 11, 'lamppost')),
+
+  // Unfinished transit shed on the west apron and a footbridge over the container gap.
+  ...abandonedShell('ht-abb', -145, 18, 36, 28, 10),
+  ...spanBridge('ht-bridge', 112, 22, 44, 5, 7),
+  cyl('ht-lighthouse', 162, -30, 4.2, 26, 'lighthouse')
 ];
 
 const metroPlazaColliders: MapColliderDef[] = [
@@ -397,7 +545,12 @@ const metroPlazaColliders: MapColliderDef[] = [
   cyl('mp-lamp-nw', -58, -50, 0.3, 10, 'lamppost'),
   cyl('mp-lamp-ne', 58, -50, 0.3, 10, 'lamppost'),
   cyl('mp-lamp-sw', -58, 50, 0.3, 10, 'lamppost'),
-  cyl('mp-lamp-se', 58, 50, 0.3, 10, 'lamppost')
+  cyl('mp-lamp-se', 58, 50, 0.3, 10, 'lamppost'),
+
+  // Outer unfinished tower frame and a pedestrian bridge across the north street.
+  ...abandonedShell('mp-abb', -132, 20, 32, 24, 12),
+  ...spanBridge('mp-bridge', 0, -108, 60, 6, 8),
+  ...archWay('mp-signature-arch', 128, 0, 24, 8, 22, 14, 15)
 ];
 
 const CEDAR_TREES: [number, number][] = [
@@ -425,7 +578,12 @@ const cedarParkColliders: MapColliderDef[] = [
   cyl('cp-pav-col-2', -63, 30, 0.3, 4, 'column'),
   cyl('cp-pav-col-3', -53, 20, 0.3, 4, 'column'),
   cyl('cp-pav-col-4', -53, 30, 0.3, 4, 'column'),
-  ...CEDAR_TREES.map(([x, z], i) => cyl(`cp-tree-${i}`, x, z, 0.45, 5, 'tree'))
+  ...CEDAR_TREES.map(([x, z], i) => cyl(`cp-tree-${i}`, x, z, 0.45, 5, 'tree')),
+
+  // Back-lot unfinished shelter and a footbridge across the pond.
+  ...abandonedShell('cp-abb', 128, -92, 28, 24, 7),
+  ...spanBridge('cp-pond-bridge', -40, -55, 82, 6, 7, 0.8, 4),
+  cyl('cp-windmill', -138, 62, 3.2, 18, 'windmill')
 ];
 
 const freightDepotColliders: MapColliderDef[] = [
@@ -437,7 +595,12 @@ const freightDepotColliders: MapColliderDef[] = [
   cyl('fd-lamp-w', -50, 50, 0.3, 10, 'lamppost'),
   cyl('fd-lamp-e', 50, 50, 0.3, 10, 'lamppost'),
   cyl('fd-lamp-nw', -50, -95, 0.3, 10, 'lamppost'),
-  cyl('fd-lamp-ne', 50, -95, 0.3, 10, 'lamppost')
+  cyl('fd-lamp-ne', 50, -95, 0.3, 10, 'lamppost'),
+
+  // Outlying unfinished loading bay and a bridge over the service road.
+  ...abandonedShell('fd-abb', 138, 58, 34, 28, 9),
+  ...spanBridge('fd-bridge', 0, 78, 50, 5, 7),
+  ...archWay('fd-signature-arch', 0, -108, 32, 9, 21, 20, 14)
 ];
 
 const parkingDeckColliders: MapColliderDef[] = [
@@ -455,7 +618,12 @@ const parkingDeckColliders: MapColliderDef[] = [
   cyl('pd-lamp-nw', -40, -76, 0.3, 10, 'lamppost'),
   cyl('pd-lamp-ne', 40, -76, 0.3, 10, 'lamppost'),
   cyl('pd-lamp-sw', -40, 60, 0.3, 10, 'lamppost'),
-  cyl('pd-lamp-se', 40, 60, 0.3, 10, 'lamppost')
+  cyl('pd-lamp-se', 40, 60, 0.3, 10, 'lamppost'),
+
+  // Outer unfinished stair core and a crossing bridge over the access lane.
+  ...abandonedShell('pd-abb', 102, -58, 30, 24, 8),
+  ...spanBridge('pd-bridge', -95, 0, 44, 5, 8),
+  cyl('pd-radio-mast', 126, 60, 1.8, 32, 'radio-mast')
 ];
 
 const ruinWorksColliders: MapColliderDef[] = [
@@ -468,7 +636,13 @@ const ruinWorksColliders: MapColliderDef[] = [
   box('rw-rubble', -42, 15, 8, 8, 2, 'stack'),
   cyl('rw-chimney', 105, -52, 2.2, 20, 'stack'),
   cyl('rw-lamp-w', -50, -90, 0.3, 10, 'lamppost'),
-  cyl('rw-lamp-e', 50, -90, 0.3, 10, 'lamppost')
+  cyl('rw-lamp-e', 50, -90, 0.3, 10, 'lamppost'),
+
+  // Far ruin shell and a broken-span bridge over the sunken yard.
+  ...abandonedShell('rw-abb', -118, 48, 34, 28, 10),
+  ...spanBridge('rw-bridge', 88, -72, 46, 5, 7),
+  box('rw-church-hall', 132, 110, 26, 16, 14, 'church'),
+  box('rw-church-tower', 132, 128, 8, 8, 25, 'church')
 ];
 
 function steppedPyramid(
@@ -566,7 +740,13 @@ const alpineValleyColliders: MapColliderDef[] = [
   cyl('av-turbine-a', -260, -260, 1.8, 48, 'wind-turbine'),
   cyl('av-turbine-b', -260, 0, 1.8, 48, 'wind-turbine'),
   cyl('av-turbine-c', -260, 220, 1.8, 48, 'wind-turbine'),
-  ...ALPINE_TREES.map(([x, z], i) => cyl(`av-tree-${i}`, x, z, 0.5, 6, 'tree'))
+  ...ALPINE_TREES.map(([x, z], i) => cyl(`av-tree-${i}`, x, z, 0.5, 6, 'tree')),
+
+  // Outlying unfinished barn frame and a high bridge across the side ravine.
+  ...abandonedShell('av-abb', 460, 250, 40, 30, 12),
+  ...spanBridge('av-bridge-far', 420, -260, 70, 8, 12, 1, 12),
+  box('av-church-hall', 520, -182, 16, 24, 12, 'church', { yaw: 90 }),
+  box('av-church-tower', 520, -204, 8, 8, 24, 'church')
 ];
 
 const DESERT_SPIRES: [string, number, number, number, number][] = [
@@ -601,7 +781,12 @@ const desertMesaColliders: MapColliderDef[] = [
   box('dm-boulder-e', -320, 300, 16, 16, 14, 'rock'),
   box('dm-boulder-f', 420, 0, 12, 12, 10, 'rock'),
   box('dm-boulder-g', -150, 260, 10, 10, 8, 'rock'),
-  box('dm-boulder-h', 360, 320, 12, 12, 10, 'rock')
+  box('dm-boulder-h', 360, 320, 12, 12, 10, 'rock'),
+
+  // Abandoned adobe shell and a desert rail bridge over the wash.
+  ...abandonedShell('dm-adobe', -380, 60, 38, 28, 9),
+  ...spanBridge('dm-bridge', 0, 190, 80, 6, 10, 1, 10),
+  ...archWay('dm-signature-arch', 0, 285, 42, 10, 26, 28, 18)
 ];
 
 const VILLAGE_SIDE_HOUSES: [number, number][] = [
@@ -689,7 +874,12 @@ const villageColliders: MapColliderDef[] = [
     [-170, -115, -55, 55, 115, 170].map((z, j) =>
       cyl(`sv-lamp-${side}-${j}`, x, z, 0.2, 6, 'lamppost')
     )
-  ).slice(0, 10)
+  ).slice(0, 10),
+
+  // Outlying unfinished barn frame and a long bridge across the village pond.
+  ...abandonedShell('sv-abb', -330, 60, 34, 26, 9),
+  ...spanBridge('sv-pond-bridge', -160, -140, 86, 6, 7, 0.8, 4),
+  cyl('sv-windmill', 320, -170, 3.4, 20, 'windmill')
 ];
 
 const tinyHouseFurniture: [string, number, number, number, number, number][] = [
@@ -753,6 +943,120 @@ const tinyFlatColliders: MapColliderDef[] = [
   )
 ];
 
+const foundryTerrain = createTerrain('foundry-yard', foundryColliders);
+const foundryCollidersLifted = liftColliders(foundryColliders, foundryTerrain);
+const harborTerrain = createTerrain('harbor-terminal', harborColliders);
+const harborCollidersLifted = liftColliders(harborColliders, harborTerrain);
+const metroPlazaTerrain = createTerrain('metro-plaza', metroPlazaColliders);
+const metroPlazaCollidersLifted = liftColliders(metroPlazaColliders, metroPlazaTerrain);
+const cedarParkTerrain = createTerrain('cedar-park', cedarParkColliders);
+const cedarParkCollidersLifted = liftColliders(cedarParkColliders, cedarParkTerrain);
+const freightDepotTerrain = createTerrain('freight-depot', freightDepotColliders);
+const freightDepotCollidersLifted = liftColliders(freightDepotColliders, freightDepotTerrain);
+const parkingDeckTerrain = createTerrain('parking-deck', parkingDeckColliders);
+const parkingDeckCollidersLifted = liftColliders(parkingDeckColliders, parkingDeckTerrain);
+const ruinWorksTerrain = createTerrain('ruin-works', ruinWorksColliders);
+const ruinWorksCollidersLifted = liftColliders(ruinWorksColliders, ruinWorksTerrain);
+const alpineValleyTerrain = createTerrain('alpine-valley', alpineValleyColliders);
+const alpineValleyCollidersLifted = liftColliders(alpineValleyColliders, alpineValleyTerrain);
+const desertMesaTerrain = createTerrain('desert-mesa', desertMesaColliders);
+const desertMesaCollidersLifted = liftColliders(desertMesaColliders, desertMesaTerrain);
+const villageTerrain = createTerrain('suburb-village', villageColliders);
+const villageCollidersLifted = liftColliders(villageColliders, villageTerrain);
+
+function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
+  const layout = PLANE_LAYOUTS[id];
+  const af = layout.airfield;
+  const out: MapColliderDef[] = [];
+  const apronX = af.x + af.width / 2 + 130;
+  for (const [i, dz] of [-320, 0, 320].entries()) {
+    out.push(
+      ...hangar({
+        id: `${id}-hangar-${i}`,
+        x: apronX,
+        z: af.z + dz,
+        width: 72,
+        depth: 32,
+        height: 13,
+        tunnel: 'x',
+        doorWidth: 24,
+        doorHeight: 8.5
+      })
+    );
+  }
+  const terminalX = af.x - af.width / 2 - 96;
+  const terminalZ = af.z - af.length / 2 + 190;
+  out.push(
+    box(
+      `${id}-terminal`,
+      terminalX,
+      terminalZ,
+      44,
+      28,
+      11,
+      id === 'canyon-coast' ? 'adobe-house' : 'village-house'
+    )
+  );
+  out.push(box(`${id}-tower`, af.x - af.width / 2 - 72, af.z + af.length / 2 - 250, 17, 17, 34, 'city-building'));
+
+  for (const village of layout.villages) {
+    const tag = village.style === 'adobe' ? 'adobe-house' : village.style === 'farm' ? 'barn' : 'village-house';
+    for (const [i, h] of villageHouseSpecs(village, id).entries()) {
+      out.push(
+        box(`${id}-${village.style}-${Math.round(village.x)}-${i}`, h.x, h.z, h.width, h.depth, h.height, tag, {
+          yaw: h.yaw
+        })
+      );
+    }
+  }
+
+  for (const [i, landmark] of layout.landmarks.entries()) {
+    if (landmark.kind === 'turbine') {
+      out.push(cyl(`${id}-turbine-${i}`, landmark.x, landmark.z, 4, landmark.height, 'wind-turbine'));
+    } else {
+      out.push(cyl(`${id}-mast-${i}`, landmark.x, landmark.z, 2.8, landmark.height, 'radio-mast'));
+    }
+  }
+
+  if (id === 'alpine-fjord') {
+    out.push(
+      box('alpine-fjord-bridge', -1263, 0, 760, 12, 1.4, 'bridge', { y: 38 }),
+      box('alpine-fjord-bridge-rail-a', -1263, -5.8, 760, 0.5, 1.2, 'bridge', { y: 39.4 }),
+      box('alpine-fjord-bridge-rail-b', -1263, 5.8, 760, 0.5, 1.2, 'bridge', { y: 39.4 })
+    );
+  } else if (id === 'canyon-coast') {
+    out.push(
+      box('canyon-coast-bridge', -1080, 0, 400, 14, 1.5, 'bridge', { y: 26 }),
+      box('canyon-coast-bridge-rail-a', -1080, -6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 }),
+      box('canyon-coast-bridge-rail-b', -1080, 6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 })
+    );
+  } else {
+    out.push(
+      box('riverlands-bridge', -920, 500, 380, 12, 1.4, 'bridge', { y: 15 }),
+      box('riverlands-bridge-rail-a', -920, 494.2, 380, 0.5, 1.2, 'bridge', { y: 16.4 }),
+      box('riverlands-bridge-rail-b', -920, 505.8, 380, 0.5, 1.2, 'bridge', { y: 16.4 })
+    );
+  }
+  return out;
+}
+
+const planeColliders: Record<PlaneMapId, MapColliderDef[]> = {
+  'alpine-fjord': buildPlaneColliders('alpine-fjord'),
+  'canyon-coast': buildPlaneColliders('canyon-coast'),
+  riverlands: buildPlaneColliders('riverlands')
+};
+const planeTerrain: Record<PlaneMapId, TerrainSampler | null> = {
+  'alpine-fjord': createTerrain('alpine-fjord', planeColliders['alpine-fjord']),
+  'canyon-coast': createTerrain('canyon-coast', planeColliders['canyon-coast']),
+  riverlands: createTerrain('riverlands', planeColliders.riverlands)
+};
+const planeCollidersLifted: Record<PlaneMapId, MapColliderDef[]> = {
+  'alpine-fjord': liftColliders(planeColliders['alpine-fjord'], planeTerrain['alpine-fjord']),
+  'canyon-coast': liftColliders(planeColliders['canyon-coast'], planeTerrain['canyon-coast']),
+  riverlands: liftColliders(planeColliders.riverlands, planeTerrain.riverlands)
+};
+void PLANE_MAP_IDS;
+
 export const MAP_DEFS: Record<MapId, MapDef> = {
   'foundry-yard': {
     id: 'foundry-yard',
@@ -760,7 +1064,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     bounds: MAP_BOUNDS['foundry-yard'],
     spawn: { x: 0, z: 0, yaw: 0 },
     apron: { minX: -20, maxX: 20, minZ: 10, maxZ: 50 },
-    colliders: foundryColliders,
+    colliders: foundryCollidersLifted,
+    terrain: foundryTerrain,
     render: {
       groundStyle: 'industrial',
       skyTop: '#7d95a5',
@@ -778,6 +1083,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.9,
       sunPos: [55, 90, 45],
       fenceColor: '#596063',
+      cloudiness: 0.4,
+      sunDisc: true,
       decor: 'industrial'
     }
   },
@@ -786,7 +1093,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Harbor Terminal',
     bounds: MAP_BOUNDS['harbor-terminal'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: harborColliders,
+    colliders: harborCollidersLifted,
+    terrain: harborTerrain,
     render: {
       groundStyle: 'harbor',
       skyTop: '#0d2233',
@@ -804,6 +1112,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.4,
       sunPos: [-70, 55, 30],
       fenceColor: '#9fae9f',
+      cloudiness: 0.25,
+      sunDisc: true,
       water: { kind: 'harbor', edgeZ: -55 },
       pointLights: [
         { x: -53, y: 9.5, z: 0, color: '#ffab5e', intensity: 65, distance: 62 },
@@ -820,7 +1130,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Metro Plaza',
     bounds: MAP_BOUNDS['metro-plaza'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: metroPlazaColliders,
+    colliders: metroPlazaCollidersLifted,
+    terrain: metroPlazaTerrain,
     render: {
       groundStyle: 'city',
       skyTop: '#294b6b',
@@ -838,6 +1149,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.8,
       sunPos: [70, 85, 35],
       fenceColor: '#3d4650',
+      cloudiness: 0.32,
+      sunDisc: true,
       decor: 'city'
     }
   },
@@ -846,7 +1159,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Cedar Park',
     bounds: MAP_BOUNDS['cedar-park'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: cedarParkColliders,
+    colliders: cedarParkCollidersLifted,
+    terrain: cedarParkTerrain,
     render: {
       groundStyle: 'park',
       skyTop: '#3e6f9e',
@@ -864,7 +1178,9 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.75,
       sunPos: [-60, 80, 40],
       fenceColor: '#5d6c4c',
-      water: { kind: 'pond', x: -40, z: -55, width: 28, depth: 20 },
+      cloudiness: 0.48,
+      sunDisc: true,
+      water: { kind: 'pond', x: -40, z: -55, width: 32, depth: 24 },
       paths: [
         { x: 20, z: 0, width: 5, depth: 120, yaw: 0, color: '#c9b48a' },
         { x: 0, z: 5, width: 110, depth: 4, yaw: 0, color: '#c9b48a' }
@@ -877,7 +1193,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Freight Depot',
     bounds: MAP_BOUNDS['freight-depot'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: freightDepotColliders,
+    colliders: freightDepotCollidersLifted,
+    terrain: freightDepotTerrain,
     render: {
       groundStyle: 'warehouse',
       skyTop: '#465763',
@@ -895,6 +1212,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.6,
       sunPos: [40, 70, 20],
       fenceColor: '#4f585b',
+      cloudiness: 0.34,
+      sunDisc: true,
       decor: 'warehouse'
     }
   },
@@ -903,7 +1222,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Parking Deck',
     bounds: MAP_BOUNDS['parking-deck'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: parkingDeckColliders,
+    colliders: parkingDeckCollidersLifted,
+    terrain: parkingDeckTerrain,
     render: {
       groundStyle: 'parking',
       skyTop: '#1c2433',
@@ -921,6 +1241,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.35,
       sunPos: [-65, 50, 25],
       fenceColor: '#7a8491',
+      cloudiness: 0.2,
+      sunDisc: true,
       pointLights: [
         { x: -18, y: 6, z: -50, color: '#eaf2ff', intensity: 45, distance: 32 },
         { x: 18, y: 6, z: -50, color: '#eaf2ff', intensity: 45, distance: 32 },
@@ -936,7 +1258,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Ruin Works',
     bounds: MAP_BOUNDS['ruin-works'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: ruinWorksColliders,
+    colliders: ruinWorksCollidersLifted,
+    terrain: ruinWorksTerrain,
     render: {
       groundStyle: 'ruins',
       skyTop: '#5b6972',
@@ -954,6 +1277,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.5,
       sunPos: [50, 75, -30],
       fenceColor: '#736a59',
+      cloudiness: 0.28,
+      sunDisc: true,
       decor: 'ruins'
     }
   },
@@ -962,7 +1287,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Alpine Valley',
     bounds: MAP_BOUNDS['alpine-valley'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: alpineValleyColliders,
+    colliders: alpineValleyCollidersLifted,
+    terrain: alpineValleyTerrain,
     render: {
       groundStyle: 'farm',
       skyTop: '#4a7fb1',
@@ -980,13 +1306,15 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.8,
       sunPos: [180, 260, 120],
       fenceColor: '#66735a',
-      water: { kind: 'pond', x: -260, z: 150, width: 200, depth: 120 },
+      cloudiness: 0.5,
+      sunDisc: true,
+      water: { kind: 'pond', x: -260, z: 150, width: 240, depth: 150 },
       paths: [
         { x: 0, z: -40, width: 26, depth: 260, yaw: 0, color: '#3d4245' },
         { x: 30, z: -40, width: 8, depth: 200, yaw: 0, color: '#51575a' },
         { x: -150, z: 80, width: 6, depth: 420, yaw: 0, color: '#b9a27a' }
       ],
-      overviewCamera: { position: [0, 280, 380], target: [0, 0, -30] },
+      overviewCamera: { position: [0, 380, 620], target: [0, 25, -40] },
       decor: 'airfield'
     }
   },
@@ -995,7 +1323,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Red Mesa',
     bounds: MAP_BOUNDS['desert-mesa'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: desertMesaColliders,
+    colliders: desertMesaCollidersLifted,
+    terrain: desertMesaTerrain,
     render: {
       groundStyle: 'desert',
       skyTop: '#2f648c',
@@ -1013,11 +1342,13 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.9,
       sunPos: [-180, 240, 100],
       fenceColor: '#8c6c52',
+      cloudiness: 0.25,
+      sunDisc: true,
       paths: [
         { x: 0, z: -140, width: 30, depth: 300, yaw: 0, color: '#4b4038' },
         { x: 220, z: 40, width: 8, depth: 360, yaw: 0, color: '#8c7458' }
       ],
-      overviewCamera: { position: [0, 280, 380], target: [0, 10, -40] },
+      overviewCamera: { position: [0, 380, 600], target: [0, 25, -40] },
       decor: 'desert'
     }
   },
@@ -1026,7 +1357,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     name: 'Maple Village',
     bounds: MAP_BOUNDS['suburb-village'],
     spawn: { x: 0, z: 0, yaw: 0 },
-    colliders: villageColliders,
+    colliders: villageCollidersLifted,
+    terrain: villageTerrain,
     render: {
       groundStyle: 'suburb',
       skyTop: '#5587b5',
@@ -1044,7 +1376,9 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunIntensity: 1.7,
       sunPos: [120, 180, 80],
       fenceColor: '#5f6a56',
-      water: { kind: 'pond', x: -160, z: -140, width: 70, depth: 45 },
+      cloudiness: 0.45,
+      sunDisc: true,
+      water: { kind: 'pond', x: -160, z: -140, width: 84, depth: 56 },
       paths: [
         { x: 0, z: 0, width: 12, depth: 420, yaw: 0, color: '#3f4448' },
         { x: 0, z: 0, width: 420, depth: 10, yaw: 0, color: '#3f4448' },
@@ -1057,7 +1391,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
         { x: -90, y: 5, z: 70, color: '#ffd6a0', intensity: 55, distance: 70 },
         { x: 90, y: 5, z: 70, color: '#ffd6a0', intensity: 55, distance: 70 }
       ],
-      overviewCamera: { position: [0, 190, 250], target: [0, 0, 0] },
+      overviewCamera: { position: [0, 280, 430], target: [0, 10, 0] },
       decor: 'village'
     }
   },
@@ -1129,6 +1463,115 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       ],
       overviewCamera: { position: [0, 11, 9], target: [0, 0.4, 0] },
       decor: 'indoor'
+    }
+  }
+  ,
+  'alpine-fjord': {
+    id: 'alpine-fjord',
+    name: 'Alpine Fjord',
+    bounds: MAP_BOUNDS['alpine-fjord'],
+    spawn: { x: 0, z: 660, yaw: 0 },
+    colliders: planeCollidersLifted['alpine-fjord'],
+    terrain: planeTerrain['alpine-fjord'],
+    planeOnly: true,
+    render: {
+      groundStyle: 'alpine',
+      skyTop: '#3568a0',
+      skyUpper: '#7ea7ca',
+      skyHorizon: '#e8dcc6',
+      skyLower: '#8d9d8a',
+      background: '#7fa3bd',
+      fogColor: '#c3d2d6',
+      fogNear: 420,
+      fogFar: 10500,
+      hemiSky: '#e2eef5',
+      hemiGround: '#4f6040',
+      ambient: 1.5,
+      sunColor: '#ffe6bf',
+      sunIntensity: 1.9,
+      sunPos: [900, 1600, 700],
+      fenceColor: '#66735a',
+      fence: false,
+      decor: 'alpine-fjord',
+      cameraNear: 0.3,
+      cameraFar: 18000,
+      skyRadius: 11500,
+      shadowFollow: true,
+      cloudiness: 0.65,
+      sunDisc: true,
+      overviewCamera: { position: [1800, 1100, 2200], target: [0, 30, 0] }
+    }
+  },
+  'canyon-coast': {
+    id: 'canyon-coast',
+    name: 'Canyon Coast',
+    bounds: MAP_BOUNDS['canyon-coast'],
+    spawn: { x: 0, z: 710, yaw: 0 },
+    colliders: planeCollidersLifted['canyon-coast'],
+    terrain: planeTerrain['canyon-coast'],
+    planeOnly: true,
+    render: {
+      groundStyle: 'canyon',
+      skyTop: '#3d5f8a',
+      skyUpper: '#8fa8c4',
+      skyHorizon: '#f6c58f',
+      skyLower: '#9b7255',
+      background: '#b58a66',
+      fogColor: '#dcb892',
+      fogNear: 380,
+      fogFar: 10000,
+      hemiSky: '#f1e3cf',
+      hemiGround: '#6b4c38',
+      ambient: 1.45,
+      sunColor: '#ffd9a6',
+      sunIntensity: 1.95,
+      sunPos: [-1000, 1300, 600],
+      fenceColor: '#8c6c52',
+      fence: false,
+      decor: 'canyon-coast',
+      cameraNear: 0.3,
+      cameraFar: 17000,
+      skyRadius: 11500,
+      shadowFollow: true,
+      cloudiness: 0.3,
+      sunDisc: true,
+      overviewCamera: { position: [1800, 950, 2200], target: [0, 35, 0] }
+    }
+  },
+  riverlands: {
+    id: 'riverlands',
+    name: 'Riverlands',
+    bounds: MAP_BOUNDS.riverlands,
+    spawn: { x: 0, z: 660, yaw: 0 },
+    colliders: planeCollidersLifted.riverlands,
+    terrain: planeTerrain.riverlands,
+    planeOnly: true,
+    render: {
+      groundStyle: 'riverlands',
+      skyTop: '#4c86bd',
+      skyUpper: '#95bddb',
+      skyHorizon: '#e9e0c8',
+      skyLower: '#8fa36d',
+      background: '#7fa3bd',
+      fogColor: '#cad7cc',
+      fogNear: 450,
+      fogFar: 10500,
+      hemiSky: '#e8f1ed',
+      hemiGround: '#566447',
+      ambient: 1.5,
+      sunColor: '#ffe8c0',
+      sunIntensity: 1.85,
+      sunPos: [700, 1400, 900],
+      fenceColor: '#5f6a56',
+      fence: false,
+      decor: 'riverlands',
+      cameraNear: 0.3,
+      cameraFar: 17000,
+      skyRadius: 11500,
+      shadowFollow: true,
+      cloudiness: 0.45,
+      sunDisc: true,
+      overviewCamera: { position: [1700, 900, 2000], target: [0, 20, 0] }
     }
   }
 };

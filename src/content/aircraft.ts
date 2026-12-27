@@ -281,7 +281,7 @@ const WING_ENTRIES: WingEntry[] = [
     twinMotor: false,
     landingMaxSinkMs: 1.3,
     landingMaxGroundSpeedMs: 13.9,
-    linkRangeM: 800,
+    linkRangeM: 1200,
     modelStyle: 'forward-swept'
   },
   {
@@ -304,7 +304,7 @@ const WING_ENTRIES: WingEntry[] = [
     twinMotor: false,
     landingMaxSinkMs: 1.5,
     landingMaxGroundSpeedMs: 18.0,
-    linkRangeM: 1500,
+    linkRangeM: 2400,
     modelStyle: 'forward-swept-long'
   },
   {
@@ -327,7 +327,7 @@ const WING_ENTRIES: WingEntry[] = [
     twinMotor: true,
     landingMaxSinkMs: 1.5,
     landingMaxGroundSpeedMs: 10.0,
-    linkRangeM: 600,
+    linkRangeM: 900,
     modelStyle: 'twin-v-tail'
   },
   {
@@ -350,7 +350,7 @@ const WING_ENTRIES: WingEntry[] = [
     twinMotor: false,
     landingMaxSinkMs: 1.5,
     landingMaxGroundSpeedMs: 11.0,
-    linkRangeM: 1000,
+    linkRangeM: 1600,
     modelStyle: 'pusher-v-tail'
   },
   {
@@ -373,7 +373,7 @@ const WING_ENTRIES: WingEntry[] = [
     twinMotor: false,
     landingMaxSinkMs: 1.5,
     landingMaxGroundSpeedMs: 12.0,
-    linkRangeM: 900,
+    linkRangeM: 1400,
     modelStyle: 'swept-wing'
   }
 ];

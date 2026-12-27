@@ -420,6 +420,8 @@ describe('aircraft model factory and in-flight swapping', () => {
     expect(aircraftSwapRejection(chupito, { kind: 'race', gates: [{ scale: 6 }] })).toBeNull();
     expect(aircraftSwapRejection(chupito, { kind: 'free', gates: [], indoor: true })).toContain('Indoor');
     expect(aircraftSwapRejection(multi, { kind: 'free', gates: [], indoor: true })).toBeNull();
+    expect(aircraftSwapRejection(multi, { kind: 'free', gates: [], planeOnly: true })).toContain('fixed-wing');
+    expect(aircraftSwapRejection(chupito, { kind: 'free', gates: [], planeOnly: true })).toBeNull();
     expect(wingRaceAllowed([{ scale: 4 }, { scale: 6 }])).toBe(true);
     expect(wingRaceAllowed([{ scale: 1 }])).toBe(false);
     expect(DEFAULT_AIRCRAFT_ID).toBe('geprc-vapor-d5');

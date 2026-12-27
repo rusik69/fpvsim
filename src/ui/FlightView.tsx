@@ -147,7 +147,7 @@ export function FlightView() {
   const trackName = request?.track?.name ?? '';
 
   return (
-    <div className="flight-screen">
+    <div className={`flight-screen camera-${settings.camera.mode}`}>
       <div
         className="game-host"
         ref={containerRef}

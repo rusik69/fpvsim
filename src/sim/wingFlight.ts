@@ -41,6 +41,7 @@ export class WingFlightModel implements AircraftModel {
   alphaRad = 0;
   stalled = false;
   launched = false;
+  groundAt: (x: number, z: number) => number = () => 0;
 
   private relaunchLocked = false;
   private launchAssist = false;
@@ -86,7 +87,7 @@ export class WingFlightModel implements AircraftModel {
     };
   }
 
-  reset(x: number, z: number, yawDeg: number, y = this.spec.groundClearanceM): void {
+  reset(x: number, z: number, yawDeg: number, y?: number): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     this.airspeed = 0;
@@ -98,8 +99,9 @@ export class WingFlightModel implements AircraftModel {
     this.activeThrottle = 0;
     this.activePowerScale = 1;
     const s = this.state;
+    const resetY = y ?? this.groundAt(x, z) + this.spec.groundClearanceM;
     s.position.x = x;
-    s.position.y = y;
+    s.position.y = resetY;
     s.position.z = z;
     s.velocity.x = 0;
     s.velocity.y = 0;
@@ -112,7 +114,7 @@ export class WingFlightModel implements AircraftModel {
     s.motors[1] = 0;
     s.motors[2] = 0;
     s.motors[3] = 0;
-    s.grounded = y <= this.spec.groundClearanceM + 1e-9;
+    s.grounded = resetY <= this.groundAt(x, z) + this.spec.groundClearanceM + 1e-9;
     s.headingRad = (yawDeg * Math.PI) / 180;
   }
 
@@ -230,7 +232,7 @@ export class WingFlightModel implements AircraftModel {
         s.angularVelocity.x = 0;
         s.angularVelocity.y = 0;
         s.angularVelocity.z = 0;
-        s.position.y = spec.groundClearanceM;
+        s.position.y = this.groundAt(s.position.x, s.position.z) + spec.groundClearanceM;
         this.airspeed = 0;
         this.alphaRad = 0;
         this.stalled = false;
@@ -375,8 +377,8 @@ export class WingFlightModel implements AircraftModel {
     quatIntegrateBodyRate(s.quaternion, nwx, nwy, nwz, dt);
     this.updateHeading(s.headingRad);
 
-    // Ground contact / belly landing.
-    const groundY = spec.groundClearanceM;
+    // Ground contact / belly landing against the local terrain.
+    const groundY = this.groundAt(s.position.x, s.position.z) + spec.groundClearanceM;
     if (s.position.y <= groundY) {
       const verticalImpact = Math.max(0, -preClampVy);
       const horizontalImpact = preClampHorizontal;

@@ -6,6 +6,7 @@ export interface AircraftSwapContext {
   kind: RunKind;
   gates: readonly { scale?: number }[];
   indoor?: boolean;
+  planeOnly?: boolean;
 }
 
 export function wingRaceAllowed(gates: readonly { scale?: number }[]): boolean {
@@ -21,6 +22,9 @@ export function aircraftSwapRejection(
     return spec.kind === 'multirotor' && spec.id === DEFAULT_AIRCRAFT_ID
       ? null
       : 'Flight School uses the default multirotor';
+  }
+  if (context.planeOnly) {
+    return spec.kind === 'wing' ? null : 'Long-range maps are for fixed-wing aircraft';
   }
   if (spec.kind === 'wing') {
     if (context.indoor) return 'Indoor maps are for multirotors';

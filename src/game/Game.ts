@@ -203,6 +203,12 @@ export class Game {
         shadowMapSize: shadowMapSizeFor(this.settings.video.quality)
       });
       const map = getMapDef(this.request.mapId);
+      let fallbackWingId: AircraftId | null = null;
+      if (map.planeOnly && this.droneSpec.kind !== 'wing') {
+        const wing = getAircraftSpec('tbs-chupito');
+        this.droneSpec = wing;
+        fallbackWingId = wing.id;
+      }
       this.cameraRig = new CameraRig(16 / 9);
       this.cameraRig.mode = this.settings.camera.mode;
       this.collisionWorld = new RunCollisionWorld(this.request.mapId);
@@ -245,6 +251,11 @@ export class Game {
       this.run.setCollisionSweep((px, py, pz, nx, ny, nz, r) =>
         this.collisionWorld.sweepSphere(px, py, pz, nx, ny, nz, r)
       );
+      if (fallbackWingId) {
+        this.hintMessage = `Long-range maps require a fixed-wing aircraft — switched to ${this.droneSpec.name}`;
+        this.hintUntil = this.run.simTime + 3.4;
+        this.callbacks.onAircraftChange?.(fallbackWingId);
+      }
 
       // Pad for non-default custom spawn points.
       if (
@@ -252,7 +263,8 @@ export class Game {
         Math.abs(this.run.spawn.z - map.spawn.z) > 0.01
       ) {
         this.customPad = makePadMesh();
-        this.customPad.position.set(this.run.spawn.x, 0.03, this.run.spawn.z);
+        const padGround = map.terrain ? map.terrain.heightAt(this.run.spawn.x, this.run.spawn.z) : 0;
+        this.customPad.position.set(this.run.spawn.x, padGround + 0.03, this.run.spawn.z);
         this.scene.add(this.customPad);
       }
 
@@ -263,7 +275,7 @@ export class Game {
         this.setupLessonPanel();
       }
       this.audio.setVolumes(this.settings.audio);
-      this.cameraRig.configureEnvironment(this.run.spawn, map.bounds, map.render);
+      this.cameraRig.configureEnvironment(this.run.spawn, map.bounds, map.render, map.terrain ?? null);
       this.cameraRig.mode = this.settings.camera.mode;
       this.mapVisual.setCameraMode(this.settings.camera.mode);
 
@@ -335,7 +347,8 @@ export class Game {
     return aircraftSwapRejection(spec, {
       kind: this.request.kind,
       gates: this.run?.gates ?? [],
-      indoor
+      indoor,
+      planeOnly: map.planeOnly === true
     });
   }
 
@@ -1238,6 +1251,9 @@ export class Game {
       this.droneSpec.kind === 'wing' ? this.droneSpec.wingspanM * 3 : 0
     );
     this.camSnapPending = false;
+    const camPos = this.cameraRig.camera.position;
+    this.mapVisual.setViewpoint(camPos.x, camPos.y, camPos.z);
+    this.mapVisual.setShadowFocus(this.renderPos.x, this.renderPos.y, this.renderPos.z);
     if (!frozen) {
       this.mapVisual.tick(this.run.simTime);
     }
@@ -1401,7 +1417,7 @@ export class Game {
       `sim steps/frame ${this.lastSimSteps} · accumulator ${this.accumulator.toFixed(4)} s`,
       `pos ${s ? `${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}` : '-'} · speed ${this.run?.telemetry.speed.toFixed(2) ?? '-'} m/s`,
       `battery ${t ? `${t.batteryVoltageV.toFixed(1)}V ${t.batteryPercent.toFixed(0)}% ${t.flightTimeSec.toFixed(1)}s` : '-'}`,
-      `camera ${this.settings.camera.mode} · dpr ${this.renderer?.getPixelRatio().toFixed(2) ?? '-'} · quality ${this.settings.video.quality}`,
+      `camera ${this.settings.camera.mode} · own model ${this.drone?.group.visible ? 'visible' : 'hidden'} · dpr ${this.renderer?.getPixelRatio().toFixed(2) ?? '-'} · quality ${this.settings.video.quality}`,
       `aircraft ${this.droneSpec.name} (${this.droneSpec.id}) · ${this.droneSpec.kind} · ${this.droneSpec.massKg.toFixed(2)} kg · ${this.droneSpec.maxThrustN} N`,
       `airspeed ${t ? t.airspeed.toFixed(1) : '-'} m/s · α ${t ? t.alphaDeg.toFixed(1) : '-'}° · stalled ${t ? t.stalled : false} · launched ${t ? t.launched : false}`,
       `radio ${this.radio.status} · profile ${this.radioProfile?.deviceId ?? 'none'} · audio ${this.audio.hasContext ? 'on' : 'off'}`,

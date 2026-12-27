@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { MAP_DEFS } from '../src/content/maps';
+import { MAP_IDS } from '../src/data/schemas';
+import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
+import { Run } from '../src/game/Run';
+import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
+
+const IDLE = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
+
+describe('terrain sampler', () => {
+  it('samples every outdoor map and keeps water below its surface', () => {
+    for (const id of MAP_IDS) {
+      const map = MAP_DEFS[id];
+      if (map.render.indoor) {
+        expect(map.terrain ?? null, id).toBeNull();
+        continue;
+      }
+      const terrain = map.terrain;
+      expect(terrain, id).toBeTruthy();
+      if (!terrain) continue;
+      expect(Number.isFinite(terrain.heightAt(map.spawn.x, map.spawn.z)), id).toBe(true);
+      expect(terrain.groundAt(map.spawn.x, map.spawn.z), id).toBeGreaterThanOrEqual(-10);
+      expect(terrain.slopeRadAt(map.spawn.x, map.spawn.z), id).toBeGreaterThanOrEqual(0);
+    }
+    const park = MAP_DEFS['cedar-park'].terrain!;
+    const water = park.waterAt(-40, -55);
+    expect(water).not.toBeNull();
+    expect(park.heightAt(-40, -55)).toBeLessThan(water!);
+    expect(park.groundAt(-40, -55)).toBe(water!);
+    expect(park.surfaceAt(-40, -55)).toBe('water');
+
+    const alpine = MAP_DEFS['alpine-valley'].terrain!;
+    expect(alpine.heightAt(0, 0)).toBeCloseTo(3, 5);
+    expect(alpine.heightAt(-520, 0)).toBeGreaterThan(alpine.heightAt(0, 0));
+  });
+
+  it('covers the three 10 km plane maps with airfields, water and fixed-wing gating', () => {
+    const expected = { 'alpine-fjord': 12, 'canyon-coast': 40, riverlands: 18 } as const;
+    for (const id of ['alpine-fjord', 'canyon-coast', 'riverlands'] as const) {
+      const map = MAP_DEFS[id];
+      expect(map.planeOnly, id).toBe(true);
+      expect(map.terrain, id).toBeTruthy();
+      expect(map.bounds.x, id).toBe(5000);
+      expect(map.bounds.z, id).toBe(5000);
+      expect(map.terrain!.heightAt(map.spawn.x, map.spawn.z), id).toBeCloseTo(expected[id], 1);
+    }
+    expect(MAP_DEFS['alpine-fjord'].terrain!.waterAt(-1400, -3000)).not.toBeNull();
+    expect(MAP_DEFS['canyon-coast'].terrain!.waterAt(0, 3700)).not.toBeNull();
+    expect(MAP_DEFS.riverlands.terrain!.waterAt(-900, -3200)).not.toBeNull();
+    expect(MAP_DEFS.riverlands.terrain!.surfaceAt(800, -1600)).toBe('farm');
+  });
+
+  it('starts a run on the local terrain surface and reports zero altitude on the pad', () => {
+    const map = MAP_DEFS['alpine-valley'];
+    const terrain = map.terrain!;
+    const spec = getDefaultAircraftSpec();
+    const run = new Run({ kind: 'free', mapId: 'alpine-valley', drone: spec });
+    const ground = terrain.groundAt(map.spawn.x, map.spawn.z);
+    expect(run.flight.state.position.y).toBeCloseTo(ground + spec.groundClearanceM, 6);
+    expect(run.telemetry.altitude).toBeCloseTo(0, 6);
+    expect(run.getGroundCenterY()).toBeCloseTo(ground + spec.groundClearanceM, 6);
+  });
+
+  it('crashes into water instead of resting on the surface', () => {
+    const run = new Run({ kind: 'free', mapId: 'cedar-park' });
+    run.armed = true;
+    const s = run.flight.state;
+    s.position.x = -40;
+    s.position.z = -55;
+    s.position.y = -0.05 + run.drone.collisionRadiusM + 0.02;
+    run.drainEvents();
+    run.step(FIXED_DT, IDLE, 'angle', DEFAULT_FLIGHT_TUNING);
+    expect(run.drainEvents().some((e) => e.type === 'crash' && e.cause === 'water')).toBe(true);
+    expect(run.armed).toBe(false);
+    expect(run.flight.state.position.x).toBeCloseTo(0, 6);
+    expect(run.flight.state.position.z).toBeCloseTo(0, 6);
+  });
+});
+
+describe('tiny whoop collisions', () => {
+  it('bounces off geometry without resetting or disarming', () => {
+    const whoop = getAircraftSpec('betafpv-meteor75-pro-2-o4');
+    const run = new Run({ kind: 'free', mapId: 'foundry-yard', drone: whoop });
+    run.armed = true;
+    run.flight.state.position.x = 1.99;
+    run.flight.state.velocity.x = 6;
+    run.setCollisionSweep((_px, _py, _pz, nx) => nx > 2.0);
+    run.drainEvents();
+    run.step(FIXED_DT, IDLE, 'angle', DEFAULT_FLIGHT_TUNING);
+    const ev = run.drainEvents();
+    expect(ev.some((e) => e.type === 'crash')).toBe(false);
+    expect(run.armed).toBe(true);
+    expect(run.crashFadeRemaining).toBe(0);
+    expect(run.flight.state.position.x).toBeLessThanOrEqual(2.0);
+    expect(run.flight.state.position.x).toBeGreaterThan(1.5);
+    expect(run.flight.state.velocity.x).toBeLessThan(0);
+  });
+
+  it('still resets an ordinary multirotor on the same collision', () => {
+    const run = new Run({ kind: 'free', mapId: 'foundry-yard' });
+    run.armed = true;
+    run.flight.state.position.x = 1.99;
+    run.flight.state.velocity.x = 6;
+    run.setCollisionSweep((_px, _py, _pz, nx) => nx > 2.0);
+    run.drainEvents();
+    run.step(FIXED_DT, IDLE, 'angle', DEFAULT_FLIGHT_TUNING);
+    expect(run.drainEvents().some((e) => e.type === 'crash' && e.cause === 'collision')).toBe(true);
+    expect(run.flight.state.position.x).toBeCloseTo(0, 6);
+  });
+});

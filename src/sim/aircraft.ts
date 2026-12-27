@@ -35,6 +35,8 @@ export interface GroundImpact {
 export interface AircraftModel {
   readonly state: AircraftState;
   lastGroundImpact: GroundImpact;
+  /** Terrain elevation under a world x/z point; defaults to a flat y = 0. */
+  groundAt: (x: number, z: number) => number;
   airspeed: number;
   alphaRad: number;
   stalled: boolean;

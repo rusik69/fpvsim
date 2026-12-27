@@ -299,7 +299,7 @@ describe('race lifecycle and ordered gates', () => {
     const run = new Run({ kind: 'race', mapId: 'foundry-yard', track: makeTrack([gate1, gate2], 1) });
     startRunning(run);
     run.drainEvents();
-    run.flight.state.position.x = 150; // beyond ±140
+    run.flight.state.position.x = 250; // beyond expanded ±200 bounds
     run.flight.state.position.y = 4;
     run.step(FIXED_DT, LOW, 'angle', DEFAULT_FLIGHT_TUNING);
     const ev = run.drainEvents();

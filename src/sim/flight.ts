@@ -132,6 +132,7 @@ export class FlightModel implements AircraftModel {
   alphaRad = 0;
   stalled = false;
   launched = false;
+  groundAt: (x: number, z: number) => number = () => 0;
 
   private qHeading: Quat = quat();
   private qPitch: Quat = quat();
@@ -169,13 +170,14 @@ export class FlightModel implements AircraftModel {
     };
   }
 
-  reset(x: number, z: number, yawDeg: number, y = this.spec.groundClearanceM): void {
+  reset(x: number, z: number, yawDeg: number, y?: number): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     this.activePowerScale = 1;
     const s = this.state;
+    const resetY = y ?? this.groundAt(x, z) + this.spec.groundClearanceM;
     s.position.x = x;
-    s.position.y = y;
+    s.position.y = resetY;
     s.position.z = z;
     s.velocity.x = 0;
     s.velocity.y = 0;
@@ -188,7 +190,7 @@ export class FlightModel implements AircraftModel {
     s.motors[1] = 0;
     s.motors[2] = 0;
     s.motors[3] = 0;
-    s.grounded = y <= this.spec.groundClearanceM + 1e-9;
+    s.grounded = resetY <= this.groundAt(x, z) + this.spec.groundClearanceM + 1e-9;
     s.headingRad = (yawDeg * Math.PI) / 180;
   }
 
@@ -262,8 +264,10 @@ export class FlightModel implements AircraftModel {
     gv.x = s.velocity.x; gv.y = s.velocity.y; gv.z = s.velocity.z;
     gq.x = s.quaternion.x; gq.y = s.quaternion.y; gq.z = s.quaternion.z; gq.w = s.quaternion.w;
     gw.x = s.angularVelocity.x; gw.y = s.angularVelocity.y; gw.z = s.angularVelocity.z;
-    gm[0] = s.motors[0]; gm[1] = s.motors[1]; gm[2] = s.motors[2]; gm[3] = s.motors[3];
+    gm[0] = s.motors[0]; gm[1] = s.motors[1]; gm[2] = s.motors[2];     gm[3] = s.motors[3];
+    const prevX = s.position.x;
     const prevY = s.position.y;
+    const prevZ = s.position.z;
     const scale = clamp(powerScale, 0, 1);
     this.activePowerScale = scale;
     const throttle = clamp(input.throttle, 0, 1);
@@ -398,10 +402,11 @@ export class FlightModel implements AircraftModel {
     );
     this.updateHeading(s.headingRad);
 
-    // Analytic ground at y=0: sphere rests with centre at the ground clearance.
-    const groundY = spec.groundClearanceM;
+    // Analytic terrain contact: the sphere rests with centre at clearance above the surface.
+    const groundY = this.groundAt(s.position.x, s.position.z) + spec.groundClearanceM;
+    const prevGroundY = this.groundAt(prevX, prevZ) + spec.groundClearanceM;
     if (s.position.y <= groundY) {
-      if (prevY > groundY + 1e-6 && preClampVy < 0) {
+      if (prevY > prevGroundY + 1e-6 && preClampVy < 0) {
         this.lastGroundImpact.verticalSpeed = -preClampVy;
         this.lastGroundImpact.horizontalSpeed = preClampHorizontal;
       }

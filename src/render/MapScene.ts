@@ -5,6 +5,9 @@ import type { RingDef } from '../content/lessons';
 import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec } from '../content/maps';
 import { GATE_OUTER } from '../data/constants';
 import { gateFrameBoxes, gateScale } from '../content/gates';
+import type { TerrainSampler, TerrainSurface } from '../sim/terrain';
+import { TERRAIN_RECIPES } from '../content/terrain';
+import { PLANE_LAYOUTS, type PlaneMapId } from '../content/planeLayouts';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -48,7 +51,26 @@ const GROUND_SEEDS: Record<MapId, number> = {
   'desert-mesa': 0x7e81,
   'suburb-village': 0x8d91,
   'tiny-house': 0x9ca1,
-  'tiny-flat': 0xabb1
+  'tiny-flat': 0xabb1,
+  'alpine-fjord': 0xacf1,
+  'canyon-coast': 0xbd12,
+  'riverlands': 0xce23
+};
+
+const SURFACE_COLORS: Record<TerrainSurface, string> = {
+  grass: '#5b7b48',
+  forest: '#3d5c38',
+  rock: '#7c766b',
+  snow: '#e4ebee',
+  sand: '#c6a772',
+  'red-rock': '#9f5b3e',
+  canyon: '#b16d45',
+  farm: '#7f8f4d',
+  asphalt: '#6d7270',
+  urban: '#686d70',
+  dirt: '#8d7659',
+  water: '#2a5663',
+  indoor: '#777772'
 };
 
 const GROUND_BASE: Record<GroundStyle, { base: [number, number, number]; noise: number }> = {
@@ -63,7 +85,10 @@ const GROUND_BASE: Record<GroundStyle, { base: [number, number, number]; noise: 
   desert: { base: [188, 144, 98], noise: 22 },
   farm: { base: [102, 126, 72], noise: 24 },
   wood: { base: [132, 94, 58], noise: 14 },
-  carpet: { base: [122, 112, 100], noise: 16 }
+  carpet: { base: [122, 112, 100], noise: 16 },
+  canyon: { base: [164, 108, 70], noise: 24 },
+  alpine: { base: [118, 136, 98], noise: 26 },
+  riverlands: { base: [94, 126, 70], noise: 24 }
 };
 
 function makeGroundCanvas(style: GroundStyle, seed: number): HTMLCanvasElement {
@@ -801,6 +826,27 @@ function materialForTag(tag: string, color: string | undefined, textureCache: Ma
     case 'village-house':
       spec = { color: '#ffffff', map: getTexture('siding', '#d9c9a8', 0x31a1), roughness: 0.88, metalness: 0.04 };
       break;
+    case 'adobe-house':
+      spec = { color: '#d5a271', roughness: 0.93, metalness: 0.02 };
+      break;
+    case 'barn':
+      spec = { color: '#ffffff', map: getTexture('siding', '#8a3c2e', 0x41b3), roughness: 0.88, metalness: 0.04 };
+      break;
+    case 'radio-mast':
+      spec = { color: '#b54a3e', roughness: 0.55, metalness: 0.45 };
+      break;
+    case 'church':
+      spec = { color: '#e7dfcf', roughness: 0.9, metalness: 0.02 };
+      break;
+    case 'lighthouse':
+      spec = { color: '#e9e7df', roughness: 0.75, metalness: 0.08 };
+      break;
+    case 'windmill':
+      spec = { color: '#c7b89a', roughness: 0.85, metalness: 0.08 };
+      break;
+    case 'arch':
+      spec = { color: '#ffffff', map: getTexture('rock', '#9a6a4c', 0x51c3), roughness: 0.95, metalness: 0.02 };
+      break;
     case 'roof-pitched':
       spec = { color: '#ffffff', map: getTexture('shingle', '#5f4334', 0x41b2), roughness: 0.92, metalness: 0.04 };
       break;
@@ -947,6 +993,10 @@ export class MapVisual {
   private shadowSize: number;
   private shadowsEnabled: boolean;
   private skyRadius = 560;
+  private skyMesh: THREE.Mesh | null = null;
+  private cloudMesh: THREE.Mesh | null = null;
+  private sunDisc: THREE.Mesh | null = null;
+  private sunDirection = new THREE.Vector3(0, 1, 0);
   private ceilingGroup: THREE.Group | null = null;
   private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
 
@@ -978,24 +1028,237 @@ export class MapVisual {
     this.sun.shadow.camera.top = extent;
     this.sun.shadow.camera.bottom = -extent;
     this.sun.shadow.camera.near = 10;
-    this.sun.shadow.camera.far = extent * 3;
+    const sunDistance = Math.hypot(render.sunPos[0], render.sunPos[1], render.sunPos[2]);
+    this.sun.shadow.camera.far = render.shadowFollow ? sunDistance + extent * 2 : extent * 3;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.035;
-    this.skyRadius = Math.max(560, render.fogFar * 1.8);
+    this.skyRadius = Math.max(560, render.skyRadius ?? render.fogFar * 1.8);
     this.group.add(this.sun);
     this.group.add(this.sun.target);
     this.sun.target.position.set(0, 0, 0);
 
     this.buildSky();
+    if (render.sunDisc) {
+      this.sunDirection.set(render.sunPos[0], render.sunPos[1], render.sunPos[2]).normalize();
+    }
     this.buildGround();
+    if (this.map.planeOnly) {
+      this.buildPlaneWater();
+      this.buildPlaneAirfield();
+    }
     this.buildApron();
     this.buildPad(this.map.spawn.x, this.map.spawn.z);
     this.buildWaterAndQuay();
     this.buildThemeFeatures();
+    this.buildClouds();
     this.buildFence();
     this.buildColliderVisuals();
     this.buildDecor();
     this.buildPointLights();
+  }
+
+  private buildPlaneTerrain(terrain: TerrainSampler): void {
+    const bounds = this.map.bounds;
+    const margin = 350;
+    const totalW = (bounds.x + margin) * 2;
+    const totalD = (bounds.z + margin) * 2;
+    const chunks = 6;
+    const cells = 12;
+    const chunkW = totalW / chunks;
+    const chunkD = totalD / chunks;
+    const mat = this.track(
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 })
+    );
+    const color = new THREE.Color();
+    for (let ix = 0; ix < chunks; ix++) {
+      for (let iz = 0; iz < chunks; iz++) {
+        const cx = -totalW / 2 + (ix + 0.5) * chunkW;
+        const cz = -totalD / 2 + (iz + 0.5) * chunkD;
+        const geo = this.track(new THREE.PlaneGeometry(chunkW, chunkD, cells, cells));
+        geo.rotateX(-Math.PI / 2);
+        geo.translate(cx, 0, cz);
+        const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+        const colors = new Float32Array(pos.count * 3);
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const surface = terrain.surfaceAt(x, z);
+          const y = terrain.heightAt(x, z);
+          pos.setY(i, y - 0.05);
+          color.set(SURFACE_COLORS[surface]);
+          const shade = 0.92 + 0.08 * Math.sin(x * 0.0041 + z * 0.0033) + 0.03 * Math.sin(z * 0.013);
+          colors[i * 3] = color.r * shade;
+          colors[i * 3 + 1] = color.g * shade;
+          colors[i * 3 + 2] = color.b * shade;
+        }
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, mat);
+        this.group.add(mesh);
+      }
+    }
+  }
+
+  private buildPlaneWater(): void {
+    const recipe = TERRAIN_RECIPES[this.mapId];
+    if (!recipe?.waters?.length) return;
+    const waterMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: '#2d6274',
+        roughness: 0.22,
+        metalness: 0.28,
+        emissive: '#0a2530',
+        emissiveIntensity: 0.32,
+        side: THREE.DoubleSide
+      })
+    );
+    for (const water of recipe.waters) {
+      if (water.kind === 'ellipse') {
+        const geo = this.track(new THREE.CircleGeometry(1, 64));
+        geo.rotateX(-Math.PI / 2);
+        geo.scale(water.rx, 1, water.rz);
+        const mesh = new THREE.Mesh(geo, waterMat);
+        mesh.position.set(water.x, water.level - 0.05, water.z);
+        this.group.add(mesh);
+      } else if (water.kind === 'polyline') {
+        const pts = water.points;
+        const positions: number[] = [];
+        const indices: number[] = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const prev = pts[Math.max(0, i - 1)];
+          const next = pts[Math.min(pts.length - 1, i + 1)];
+          let tx = next[0] - prev[0];
+          let tz = next[1] - prev[1];
+          const len = Math.hypot(tx, tz) || 1;
+          tx /= len;
+          tz /= len;
+          const px = -tz;
+          const pz = tx;
+          const half = p[3] / 2;
+          positions.push(p[0] + px * half, p[2] - 0.05, p[1] + pz * half);
+          positions.push(p[0] - px * half, p[2] - 0.05, p[1] - pz * half);
+        }
+        for (let i = 0; i < pts.length - 1; i++) {
+          const o = i * 2;
+          indices.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+        }
+        const geo = this.track(new THREE.BufferGeometry());
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        this.group.add(new THREE.Mesh(geo, waterMat));
+      }
+    }
+  }
+
+  private buildPlaneAirfield(): void {
+    const mapId = this.mapId as PlaneMapId;
+    const layout = PLANE_LAYOUTS[mapId];
+    if (!layout) return;
+    const terrain = this.map.terrain;
+    const af = layout.airfield;
+    const base = terrain ? terrain.heightAt(af.x, af.z) : af.elevation;
+    const group = new THREE.Group();
+    group.position.set(af.x, base, af.z);
+    group.rotation.y = (-af.yaw * Math.PI) / 180;
+    const asphalt = this.track(
+      new THREE.MeshStandardMaterial({ color: '#30363a', roughness: 0.94, metalness: 0.02 })
+    );
+    const apronMat = this.track(
+      new THREE.MeshStandardMaterial({ color: '#4a5052', roughness: 0.92, metalness: 0.02 })
+    );
+    const runway = this.track(new THREE.PlaneGeometry(af.width, af.length));
+    runway.rotateX(-Math.PI / 2);
+    const runwayMesh = new THREE.Mesh(runway, asphalt);
+    runwayMesh.position.y = 0.18;
+    runwayMesh.receiveShadow = true;
+    group.add(runwayMesh);
+    const apronW = 220;
+    const apronD = af.length * 0.56;
+    const apron = this.track(new THREE.PlaneGeometry(apronW, apronD));
+    apron.rotateX(-Math.PI / 2);
+    const apronMesh = new THREE.Mesh(apron, apronMat);
+    apronMesh.position.set(af.width / 2 + apronW / 2, 0.13, 0);
+    apronMesh.receiveShadow = true;
+    group.add(apronMesh);
+
+    const marks: THREE.BufferGeometry[] = [];
+    const addMark = (x: number, z: number, w: number, d: number) => {
+      const g = new THREE.BoxGeometry(w, 0.06, d);
+      g.translate(x, 0.25, z);
+      marks.push(g);
+    };
+    for (let z = -af.length / 2 + 110; z <= af.length / 2 - 110; z += 76) {
+      addMark(0, z, 1.3, 28);
+    }
+    for (const end of [-1, 1]) {
+      const zEdge = end * (af.length / 2 - 52);
+      for (const side of [-1, 1]) addMark(side * (af.width / 2 - 17), zEdge, 4.4, 24);
+      for (const side of [-1, 1]) addMark(side * (af.width / 2 - 2.4), end * 0, 0.8, af.length - 100);
+    }
+    for (const z of [-240, 0, 240]) addMark(af.width / 2 + 46, z, 1.1, 90);
+    const merged = mergeGeometries(marks, false);
+    for (const g of marks) g.dispose();
+    if (merged) {
+      const markMat = this.track(
+        new THREE.MeshStandardMaterial({
+          color: '#ebe7da',
+          roughness: 0.75,
+          metalness: 0.02,
+          emissive: '#3a3a34',
+          emissiveIntensity: 0.25
+        })
+      );
+      group.add(new THREE.Mesh(this.track(merged), markMat));
+    }
+    this.group.add(group);
+  }
+
+  private buildClouds(): void {
+    const cloudiness = this.map.render.cloudiness ?? 0;
+    if (cloudiness <= 0) return;
+    const bounds = this.map.bounds;
+    const plane = this.map.planeOnly === true;
+    const rnd = mulberry32(0x7a31 ^ (bounds.x * 73856093));
+    const geoms: THREE.BufferGeometry[] = [];
+    const cloudCount = plane ? Math.round(16 + cloudiness * 24) : Math.round(8 + cloudiness * 18);
+    const baseRadius = plane ? 180 : Math.max(16, bounds.x * 0.11);
+    const baseY = plane ? 1150 : Math.max(140, Math.max(bounds.x, bounds.z) * 0.62);
+    for (let i = 0; i < cloudCount; i++) {
+      const cx = (rnd() * 2 - 1) * bounds.x * 1.05;
+      const cz = (rnd() * 2 - 1) * bounds.z * 1.05;
+      const cy = baseY + rnd() * (plane ? 1350 : baseY * 0.6);
+      const puffs = 3 + Math.floor(rnd() * 3);
+      for (let p = 0; p < puffs; p++) {
+        const radius = baseRadius * (1 + rnd() * (plane ? 1.55 : 0.9));
+        const g = new THREE.IcosahedronGeometry(1, 1);
+        g.scale(radius * (1.1 + rnd() * 0.5), radius * (0.28 + rnd() * 0.16), radius * (0.8 + rnd() * 0.4));
+        g.translate(
+          cx + (rnd() - 0.5) * radius * 3.2,
+          cy + (rnd() - 0.5) * radius * 0.35,
+          cz + (rnd() - 0.5) * radius * 2.2
+        );
+        geoms.push(g);
+      }
+    }
+    const merged = mergeGeometries(geoms, false);
+    for (const g of geoms) g.dispose();
+    if (!merged) return;
+    const mat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 1,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false
+      })
+    );
+    const clouds = new THREE.Mesh(this.track(merged), mat);
+    clouds.renderOrder = 1;
+    this.cloudMesh = clouds;
+    this.group.add(clouds);
   }
 
   private buildSky(): void {
@@ -1028,7 +1291,28 @@ export class MapVisual {
     const sky = new THREE.Mesh(geo, mat);
     sky.frustumCulled = false;
     sky.renderOrder = -10;
+    this.skyMesh = sky;
     this.group.add(sky);
+    if (render.sunDisc) {
+      const discRadius = radius * (this.map.planeOnly ? 0.03 : 0.042);
+      const discGeo = this.track(new THREE.CircleGeometry(discRadius, 40));
+      const discMat = this.track(
+        new THREE.MeshBasicMaterial({
+          color: render.sunColor,
+          fog: false,
+          depthWrite: false,
+          toneMapped: false,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.96
+        })
+      );
+      const disc = new THREE.Mesh(discGeo, discMat);
+      disc.frustumCulled = false;
+      disc.renderOrder = -9;
+      this.sunDisc = disc;
+      this.group.add(disc);
+    }
   }
 
   private track<T extends THREE.Texture | THREE.Material | THREE.BufferGeometry>(item: T): T {
@@ -1039,6 +1323,46 @@ export class MapVisual {
   private buildGround(): void {
     const bounds = this.map.bounds;
     const render = this.map.render;
+    const terrain = this.map.terrain;
+    if (terrain && this.map.planeOnly) {
+      this.buildPlaneTerrain(terrain);
+      return;
+    }
+    if (terrain) {
+      const margin = Math.max(25, Math.max(bounds.x, bounds.z) * 0.15);
+      const width = (bounds.x + margin) * 2;
+      const depth = (bounds.z + margin) * 2;
+      const segX = Math.min(200, Math.max(48, Math.ceil(width / 6)));
+      const segZ = Math.min(160, Math.max(42, Math.ceil(depth / 6)));
+      const geo = this.track(new THREE.PlaneGeometry(width, depth, segX, segZ));
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const colors = new Float32Array(pos.count * 3);
+      const color = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        const surface = terrain.surfaceAt(x, z);
+        const water = terrain.waterAt(x, z);
+        let y = terrain.heightAt(x, z);
+        if (water !== null) y = Math.min(y, water - 0.7);
+        pos.setY(i, y - 0.03);
+        color.set(SURFACE_COLORS[surface]);
+        const shade = 0.9 + 0.1 * Math.sin(x * 0.061 + z * 0.043) + 0.04 * Math.sin(z * 0.17);
+        colors[i * 3] = color.r * shade;
+        colors[i * 3 + 1] = color.g * shade;
+        colors[i * 3 + 2] = color.b * shade;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const mat = this.track(
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 })
+      );
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+      return;
+    }
     const harborEdge = render.water?.kind === 'harbor' ? render.water.edgeZ : null;
     const tex = this.track(
       canvasTexture(makeGroundCanvas(render.groundStyle, GROUND_SEEDS[this.mapId]), 16, 14)
@@ -1095,14 +1419,18 @@ export class MapVisual {
     const geo = this.track(new THREE.PlaneGeometry(w, d));
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set((apron.minX + apron.maxX) / 2, 0.015, (apron.minZ + apron.maxZ) / 2);
+    const apronGround = this.map.terrain
+      ? this.map.terrain.heightAt((apron.minX + apron.maxX) / 2, (apron.minZ + apron.maxZ) / 2)
+      : 0;
+    mesh.position.set((apron.minX + apron.maxX) / 2, apronGround + 0.015, (apron.minZ + apron.maxZ) / 2);
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
 
   private buildPad(x: number, z: number): THREE.Group {
     const pad = new THREE.Group();
-    pad.position.set(x, 0.03, z);
+    const base = this.map.terrain ? this.map.terrain.heightAt(x, z) : 0;
+    pad.position.set(x, base + 0.03, z);
     const discGeo = this.track(new THREE.CircleGeometry(1.35, 32));
     const discMat = this.track(new THREE.MeshStandardMaterial({ color: '#30383d', roughness: 0.8, metalness: 0.2 }));
     const disc = new THREE.Mesh(discGeo, discMat);
@@ -1139,7 +1467,7 @@ export class MapVisual {
     const quayEdge = waterSpec.edgeZ;
     const bounds = this.map.bounds;
     const waterW = (bounds.x + 60) * 2;
-    const waterD = 80;
+    const waterD = bounds.z + 80;
     const waterGeo = this.track(new THREE.PlaneGeometry(waterW, waterD, 1, 1));
     const waterMat = this.track(
       new THREE.MeshStandardMaterial({
@@ -1177,9 +1505,13 @@ export class MapVisual {
 
   private buildThemeFeatures(): void {
     const render = this.map.render;
+    const terrain = this.map.terrain ?? null;
     if (render.water?.kind === 'pond') {
       const { x, z, width, depth } = render.water;
-      const pondGeo = this.track(new THREE.PlaneGeometry(width, depth));
+      const level = terrain ? terrain.waterAt(x, z) ?? -0.05 : -0.05;
+      const pondGeo = this.track(new THREE.CircleGeometry(1, 48));
+      pondGeo.rotateX(-Math.PI / 2);
+      pondGeo.scale(width / 2, 1, depth / 2);
       const pondMat = this.track(
         new THREE.MeshStandardMaterial({
           color: '#315d66',
@@ -1190,29 +1522,59 @@ export class MapVisual {
         })
       );
       const pond = new THREE.Mesh(pondGeo, pondMat);
-      pond.rotation.x = -Math.PI / 2;
-      pond.position.set(x, -0.05, z);
+      pond.position.set(x, level - 0.02, z);
       this.group.add(pond);
-      const hw = width / 2 + 0.8;
-      const hd = depth / 2 + 0.8;
-      const rimGeo = this.track(new THREE.BufferGeometry());
-      rimGeo.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(
-          [
-            x - hw, -0.035, z - hd, x + hw, -0.035, z - hd,
-            x + hw, -0.035, z - hd, x + hw, -0.035, z + hd,
-            x + hw, -0.035, z + hd, x - hw, -0.035, z + hd,
-            x - hw, -0.035, z + hd, x - hw, -0.035, z - hd
-          ],
-          3
-        )
-      );
+      const rimPoints: THREE.Vector3[] = [];
+      for (let i = 0; i <= 48; i++) {
+        const angle = (i / 48) * Math.PI * 2;
+        const px = x + Math.cos(angle) * (width / 2 + 0.4);
+        const pz = z + Math.sin(angle) * (depth / 2 + 0.4);
+        const py = (terrain ? terrain.heightAt(px, pz) : 0) + 0.03;
+        rimPoints.push(new THREE.Vector3(px, py, pz));
+      }
+      const rimGeo = this.track(new THREE.BufferGeometry().setFromPoints(rimPoints));
       const rimMat = this.track(new THREE.LineBasicMaterial({ color: '#9bb0ab' }));
-      this.group.add(new THREE.LineSegments(rimGeo, rimMat));
+      this.group.add(new THREE.Line(rimGeo, rimMat));
     }
     if (render.paths) {
       for (const path of render.paths) {
+        if (terrain) {
+          const along = Math.max(2, Math.ceil(path.depth / 8));
+          const positions: number[] = [];
+          const indices: number[] = [];
+          const angle = (path.yaw * Math.PI) / 180;
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          for (let i = 0; i <= along; i++) {
+            const lz = -path.depth / 2 + (path.depth * i) / along;
+            for (const side of [-1, 1]) {
+              const lx = (side * path.width) / 2;
+              const wx = path.x + lx * cos + lz * sin;
+              const wz = path.z - lx * sin + lz * cos;
+              positions.push(wx, terrain.heightAt(wx, wz) + 0.06, wz);
+            }
+          }
+          for (let i = 0; i < along; i++) {
+            const o = i * 2;
+            indices.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+          }
+          const geo = this.track(new THREE.BufferGeometry());
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+          geo.setIndex(indices);
+          geo.computeVertexNormals();
+          const mat = this.track(
+            new THREE.MeshStandardMaterial({
+              color: path.color,
+              roughness: 0.92,
+              metalness: 0.02,
+              side: THREE.DoubleSide
+            })
+          );
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.receiveShadow = true;
+          this.group.add(mesh);
+          continue;
+        }
         const geo = this.track(new THREE.PlaneGeometry(path.width, path.depth));
         geo.rotateX(-Math.PI / 2);
         geo.rotateY((path.yaw * Math.PI) / 180);
@@ -1236,16 +1598,24 @@ export class MapVisual {
     const addLine = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => {
       points.push(x1, y1, z1, x2, y2, z2);
     };
+    const terrain = this.map.terrain ?? null;
     const addFenceRun = (ax: number, az: number, bx: number, bz: number) => {
       const len = Math.hypot(bx - ax, bz - az);
-      const posts = Math.max(1, Math.round(len / 10));
-      for (const h of [0.55, 1.15]) addLine(ax, h, az, bx, h, bz);
-      for (let i = 0; i <= posts; i++) {
-        const t = i / posts;
-        const x = ax + (bx - ax) * t;
-        const z = az + (bz - az) * t;
-        addLine(x, 0, z, x, 1.35, z);
+      const posts = Math.max(1, Math.round(len / (terrain ? 7 : 10)));
+      for (let i = 0; i < posts; i++) {
+        const t0 = i / posts;
+        const t1 = (i + 1) / posts;
+        const x0 = ax + (bx - ax) * t0;
+        const z0 = az + (bz - az) * t0;
+        const x1 = ax + (bx - ax) * t1;
+        const z1 = az + (bz - az) * t1;
+        const g0 = terrain ? terrain.heightAt(x0, z0) : 0;
+        const g1 = terrain ? terrain.heightAt(x1, z1) : 0;
+        for (const h of [0.55, 1.15]) addLine(x0, g0 + h, z0, x1, g1 + h, z1);
+        addLine(x0, g0, z0, x0, g0 + 1.35, z0);
       }
+      const gx = terrain ? terrain.heightAt(bx, bz) : 0;
+      addLine(bx, gx, bz, bx, gx + 1.35, bz);
     };
     if (!harbor) addFenceRun(-bounds.x, -bounds.z, bounds.x, -bounds.z);
     addFenceRun(-bounds.x, bounds.z, -bounds.x, -bounds.z);
@@ -1270,6 +1640,27 @@ export class MapVisual {
     }
   }
 
+  /** Keep the sky dome centred on the viewpoint so it never clips at the far plane. */
+  setViewpoint(x: number, y: number, z: number): void {
+    if (this.skyMesh) this.skyMesh.position.set(x, y, z);
+    if (this.sunDisc) {
+      this.sunDisc.position.set(
+        x + this.sunDirection.x * this.skyRadius * 0.92,
+        y + this.sunDirection.y * this.skyRadius * 0.92,
+        z + this.sunDirection.z * this.skyRadius * 0.92
+      );
+      this.sunDisc.lookAt(x, y, z);
+    }
+  }
+
+  setShadowFocus(x: number, y: number, z: number): void {
+    if (!this.map.render.shadowFollow) return;
+    const [sx, sy, sz] = this.map.render.sunPos;
+    this.sun.position.set(x + sx, y + sy, z + sz);
+    this.sun.target.position.set(x, y, z);
+    this.sun.target.updateMatrixWorld();
+  }
+
   setCameraMode(mode: string): void {
     if (!this.ceilingGroup) return;
     this.ceilingGroup.visible = !(this.map.render.indoor && mode === 'overview');
@@ -1278,6 +1669,9 @@ export class MapVisual {
   tick(timeSec: number): void {
     for (const rotor of this.windRotors) {
       rotor.group.rotation.z = rotor.phase + timeSec * rotor.speed;
+    }
+    if (this.cloudMesh) {
+      this.cloudMesh.position.x = Math.sin(timeSec * 0.012) * 140;
     }
   }
 
@@ -1288,6 +1682,10 @@ export class MapVisual {
     >();
     const crownGeoms: THREE.BufferGeometry[] = [];
     const lampGeoms: THREE.BufferGeometry[] = [];
+    const terrain = this.map.terrain ?? null;
+    let groundDecor = false;
+    const groundOffset = (x: number, z: number) =>
+      groundDecor && terrain ? terrain.heightAt(x, z) : 0;
     const bucketFor = (tag: string, color?: string) => {
       const key = `${tag}|${color ?? ''}`;
       let entry = extraBuckets.get(key);
@@ -1310,7 +1708,7 @@ export class MapVisual {
     ) => {
       const g = new THREE.BoxGeometry(w, h, d);
       if (rotY !== 0) g.rotateY(rotY);
-      g.translate(x, yBottom + h / 2, z);
+      g.translate(x, yBottom + groundOffset(x, z) + h / 2, z);
       bucketFor(tag, color).geoms.push(g);
     };
     const addCylTo = (
@@ -1324,7 +1722,7 @@ export class MapVisual {
       segs = 8
     ) => {
       const g = new THREE.CylinderGeometry(radius, radius * 1.04, height, segs, 1);
-      g.translate(x, yBottom + height / 2, z);
+      g.translate(x, yBottom + groundOffset(x, z) + height / 2, z);
       bucketFor(tag, color).geoms.push(g);
     };
     const addConeTo = (
@@ -1337,16 +1735,22 @@ export class MapVisual {
       segs = 7
     ) => {
       const g = new THREE.ConeGeometry(radius, height, segs);
-      g.translate(x, height / 2, z);
+      g.translate(x, groundOffset(x, z) + height / 2, z);
       bucketFor(tag, color).geoms.push(g);
     };
     const addCrownAt = (x: number, y: number, z: number, radius: number, squash = 1) => {
       const g = new THREE.IcosahedronGeometry(radius, 1);
       g.scale(1, squash, 1);
-      g.translate(x, y, z);
+      g.translate(x, y + groundOffset(x, z), z);
       crownGeoms.push(g);
     };
-
+    const localPoint = (col: { x: number; z: number; yaw: number }, lx: number, lz: number) => {
+      const a = (-col.yaw * Math.PI) / 180;
+      return {
+        x: col.x + lx * Math.cos(a) + lz * Math.sin(a),
+        z: col.z - lx * Math.sin(a) + lz * Math.cos(a)
+      };
+    };
     // Under-roof trusses and pipe-rack extras.
     for (const roof of this.map.colliders) {
       if (roof.kind !== 'box' || roof.tag !== 'roof') continue;
@@ -1395,14 +1799,15 @@ export class MapVisual {
       addCrownAt(tree.x + crownR * 0.1, tree.y + tree.height * 1.2, tree.z + crownR * 0.1, crownR * 0.52, 0.95);
     }
 
-    // Village houses: gabled roofs, windows and doors.
+    // Village, barn and adobe houses: roofs, rotated windows and doors.
     for (const col of this.map.colliders) {
-      if (col.kind !== 'box' || col.tag !== 'village-house') continue;
-      const rise = Math.min(4.2, Math.max(1.1, Math.min(col.width, col.depth) * 0.26));
+      if (col.kind !== 'box' || (col.tag !== 'village-house' && col.tag !== 'barn')) continue;
+      const rot = (-col.yaw * Math.PI) / 180;
+      const rise = Math.min(4.6, Math.max(1.1, Math.min(col.width, col.depth) * 0.28));
       const roof = gableRoofGeometry(col.width + 1.2, col.depth + 1.2, rise);
       const m = new THREE.Matrix4().compose(
         new THREE.Vector3(col.x, col.y + col.height, col.z),
-        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (-col.yaw * Math.PI) / 180),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot),
         new THREE.Vector3(1, 1, 1)
       );
       roof.applyMatrix4(m);
@@ -1417,21 +1822,88 @@ export class MapVisual {
           for (let cx = 0; cx < colsX; cx++) {
             const lx = -col.width / 2 + ((cx + 0.5) * col.width) / colsX;
             for (const face of [-1, 1]) {
-              addBoxTo('glass', undefined, col.x + lx, winBottom, col.z + face * (col.depth / 2 + 0.03), 1.15, 1.35, 0.12);
+              const pt = localPoint(col, lx, face * (col.depth / 2 + 0.03));
+              addBoxTo('glass', undefined, pt.x, winBottom, pt.z, 1.15, 1.35, 0.12, rot);
             }
           }
           for (let cz = 0; cz < colsZ; cz++) {
             const lz = -col.depth / 2 + ((cz + 0.5) * col.depth) / colsZ;
             for (const face of [-1, 1]) {
-              addBoxTo('glass', undefined, col.x + face * (col.width / 2 + 0.03), winBottom, col.z + lz, 0.12, 1.35, 1.15);
+              const pt = localPoint(col, face * (col.width / 2 + 0.03), lz);
+              addBoxTo('glass', undefined, pt.x, winBottom, pt.z, 0.12, 1.35, 1.15, rot);
             }
           }
         }
-        addBoxTo('furniture', '#4a3526', col.x + col.width * 0.2, col.y, col.z + col.depth / 2 + 0.04, 1.35, 2.25, 0.16);
+        const door = localPoint(col, col.width * 0.2, col.depth / 2 + 0.04);
+        addBoxTo('furniture', '#4a3526', door.x, col.y, door.z, 1.35, 2.25, 0.16, rot);
       }
-      if (col.height <= 10 && col.width >= 8) {
-        addBoxTo('village-house', undefined, col.x + col.width * 0.28, col.y + col.height + rise * 0.5, col.z, 1.1, Math.max(1.1, rise * 0.7), 1.1);
+      if (col.height <= 12 && col.width >= 8) {
+        const stack = localPoint(col, col.width * 0.28, 0);
+        addBoxTo('village-house', undefined, stack.x, col.y + col.height + rise * 0.5, stack.z, 1.1, Math.max(1.1, rise * 0.7), 1.1, rot);
       }
+    }
+
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'adobe-house') continue;
+      const rot = (-col.yaw * Math.PI) / 180;
+      addBoxTo('adobe-house', undefined, col.x, col.y + col.height, col.z, col.width + 1.1, 0.45, col.depth + 1.1, rot);
+      addBoxTo('adobe-house', undefined, col.x, col.y + col.height + 0.45, col.z, col.width * 0.45, 0.5, col.depth * 0.45, rot);
+      if (col.height >= 4) {
+        for (const face of [-1, 1]) {
+          const pt = localPoint(col, col.width * 0.18, face * (col.depth / 2 + 0.03));
+          addBoxTo('glass', undefined, pt.x, col.y + 1.4, pt.z, 0.9, 1.2, 0.12, rot);
+        }
+        const door = localPoint(col, -col.width * 0.2, col.depth / 2 + 0.04);
+        addBoxTo('furniture', '#4a3526', door.x, col.y, door.z, 1.25, 2.1, 0.16, rot);
+      }
+    }
+
+    // Signature landmark dressing: lighthouse bands, windmill sails and church roofs.
+    for (const col of this.map.colliders) {
+      if (col.kind === 'cylinder' && col.tag === 'lighthouse') {
+        for (const f of [0.28, 0.62]) {
+          addCylTo('furniture', '#a63a32', col.x, col.y + col.height * f, col.z, col.radius * 1.02, col.height * 0.13, 12);
+        }
+        addCylTo('glass', undefined, col.x, col.y + col.height - 2.4, col.z, col.radius * 0.82, 2.2, 12);
+        addCylTo('lighthouse', undefined, col.x, col.y + col.height, col.z, col.radius * 1.02, 1.2, 12);
+        addCylTo('furniture', '#3d464b', col.x, col.y + col.height + 1.2, col.z, col.radius * 0.55, 1.1, 10);
+      }
+    }
+    const sailMat = this.track(
+      new THREE.MeshStandardMaterial({ color: '#e4d7b8', roughness: 0.82, metalness: 0.05 })
+    );
+    const sailHubGeo = this.track(new THREE.CylinderGeometry(1, 1, 1.4, 10));
+    sailHubGeo.rotateX(Math.PI / 2);
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'cylinder' || col.tag !== 'windmill') continue;
+      addCylTo('furniture', '#594331', col.x, col.y + col.height - 0.6, col.z, col.radius * 1.12, 0.75, 12);
+      const sails = new THREE.Group();
+      sails.position.set(col.x, col.y + col.height + 0.35, col.z + col.radius + 0.4);
+      const hub = new THREE.Mesh(sailHubGeo, sailMat);
+      hub.scale.set(col.radius * 0.42, col.radius * 0.42, col.radius * 0.42);
+      sails.add(hub);
+      const bladeLen = col.height * 0.44;
+      const bladeGeo = this.track(new THREE.BoxGeometry(col.radius * 0.34, bladeLen, 0.3));
+      bladeGeo.translate(0, bladeLen * 0.55, 0);
+      for (let k = 0; k < 4; k++) {
+        const blade = new THREE.Mesh(bladeGeo, sailMat);
+        blade.rotation.z = (k * Math.PI) / 2;
+        sails.add(blade);
+      }
+      this.group.add(sails);
+      this.windRotors.push({ group: sails, phase: col.x * 0.11 + col.z * 0.09, speed: 0.7 });
+    }
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'church') continue;
+      const rise = Math.min(5.5, Math.max(1.8, Math.min(col.width, col.depth) * 0.34));
+      const roof = gableRoofGeometry(col.width + 1.4, col.depth + 1.4, rise);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(col.x, col.y + col.height, col.z),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (-col.yaw * Math.PI) / 180),
+        new THREE.Vector3(1, 1, 1)
+      );
+      roof.applyMatrix4(m);
+      bucketFor('roof-pitched').geoms.push(roof);
     }
 
     // Cars: cabin glazing and roof cap.
@@ -1464,8 +1936,20 @@ export class MapVisual {
       this.windRotors.push({ group: rotor, phase: col.x * 0.13 + col.z * 0.07, speed: 1.15 });
     }
 
-    // Lamp heads, floodlight fixtures and ceiling light strips (emissive, no collider).
+    // Lamp heads, floodlight fixtures, mast beacons and ceiling light strips (emissive, no collider).
     for (const col of this.map.colliders) {
+      if (col.kind === 'cylinder' && col.tag === 'radio-mast') {
+        const g = new THREE.BoxGeometry(2.2, 1.4, 2.2);
+        g.translate(col.x, col.y + col.height + 0.6, col.z);
+        lampGeoms.push(g);
+        continue;
+      }
+      if (col.kind === 'cylinder' && col.tag === 'lighthouse') {
+        const g = new THREE.BoxGeometry(col.radius * 1.2, 1.4, col.radius * 1.2);
+        g.translate(col.x, col.y + col.height - 0.8, col.z);
+        lampGeoms.push(g);
+        continue;
+      }
       if (col.tag !== 'floodlight' && col.tag !== 'lamppost') continue;
       if (col.kind === 'cylinder') {
         const g = new THREE.BoxGeometry(
@@ -1510,24 +1994,28 @@ export class MapVisual {
     const rnd = mulberry32((0x9e3779b1 ^ (bx * 73856093) ^ (bz * 19349663)) >>> 0);
     const scatter = (
       count: number,
-      minOff: number,
-      maxOff: number,
+      _minOff: number,
+      _maxOff: number,
       cb: (x: number, z: number, i: number) => void
     ) => {
+      groundDecor = true;
       for (let i = 0; i < count; i++) {
         const side = i % 4;
-        const off = minOff + rnd() * (maxOff - minOff);
+        const depthBand = 0.66 + rnd() * 0.22;
+        const along = (rnd() * 2 - 1) * 0.9;
         if (side === 0 || side === 1) {
-          const x = (side === 0 ? -1 : 1) * (bx + off);
-          const z = -(bz + maxOff) + rnd() * (bz * 1.45 + maxOff);
+          const x = (side === 0 ? -1 : 1) * bx * depthBand;
+          let z = along * bz;
+          // Keep harbor backdrop out of the open water.
+          if (this.mapId === 'harbor-terminal' && z < -40) z = 25 + rnd() * 95;
           cb(x, z, i);
         } else if (side === 2) {
-          cb((rnd() * 2 - 1) * (bx + maxOff), -bz - off, i);
+          cb(along * bx, -bz * depthBand, i);
         } else {
-          // Keep the south side well behind the overview camera.
-          cb((rnd() * 2 - 1) * (bx + maxOff), bz * 2.1 + off, i);
+          cb(along * bx, bz * depthBand, i);
         }
       }
+      groundDecor = false;
     };
     const addOuterTree = (x: number, z: number, h: number) => {
       addCylTo('tree', undefined, x, 0, z, 0.28 + h * 0.03, h * 0.48, 6);
@@ -1663,6 +2151,49 @@ export class MapVisual {
           const z = (rnd() * 2 - 1) * (bz - 18);
           addBoxTo('village-house', undefined, x, 0, z, 5 + rnd() * 3, 2.6, 4 + rnd() * 2);
         }
+      } else if (decor === 'alpine-fjord' || decor === 'riverlands') {
+        const layout = PLANE_LAYOUTS[this.mapId as PlaneMapId];
+        groundDecor = true;
+        for (const forest of layout.forests) {
+          for (let i = 0; i < forest.count; i++) {
+            const angle = rnd() * Math.PI * 2;
+            const radial = Math.sqrt(rnd()) * forest.radius;
+            const x = forest.x + Math.cos(angle) * radial;
+            const z = forest.z + Math.sin(angle) * radial;
+            const h = forest.minHeight + rnd() * (forest.maxHeight - forest.minHeight);
+            addOuterTree(x, z, h);
+          }
+        }
+        for (let i = 0; i < 90; i++) {
+          const x = (rnd() * 2 - 1) * bx * 0.86;
+          const z = (rnd() * 2 - 1) * bz * 0.86;
+          if (Math.abs(x) < 260 && Math.abs(z) < 980) continue;
+          addOuterTree(x, z, 10 + rnd() * 15);
+        }
+        if (decor === 'riverlands') {
+          for (let i = 0; i < 80; i++) {
+            const x = (rnd() * 2 - 1) * bx * 0.82;
+            const z = (rnd() * 2 - 1) * bz * 0.82;
+            if (Math.abs(x) < 280 && Math.abs(z) < 1000) continue;
+            addBoxTo('backdrop-hay', '#c9ad5e', x, 0, z, 5 + rnd() * 4, 4 + rnd() * 3, 5 + rnd() * 4, rnd() * 3);
+          }
+        }
+        groundDecor = false;
+      } else if (decor === 'canyon-coast') {
+        groundDecor = true;
+        for (let i = 0; i < 90; i++) {
+          const x = (rnd() * 2 - 1) * bx * 0.86;
+          const z = (rnd() * 2 - 1) * bz * 0.86;
+          if (Math.abs(x) < 360 && Math.abs(z) < 920) continue;
+          if (i % 3 === 0) {
+            addBoxTo('rock', undefined, x, 0, z, 45 + rnd() * 85, 32 + rnd() * 78, 36 + rnd() * 70, rnd() * 3);
+          } else if (i % 3 === 1) {
+            addCylTo('rock', undefined, x, 0, z, 18 + rnd() * 36, 42 + rnd() * 84, 8);
+          } else {
+            addConeTo('rock', undefined, x, z, 32 + rnd() * 42, 28 + rnd() * 52, 7);
+          }
+        }
+        groundDecor = false;
       } else {
         scatter(22, 18, 120, (x, z) => addOuterTree(x, z, 5 + rnd() * 5));
       }
@@ -1673,6 +2204,7 @@ export class MapVisual {
       count: number,
       cb: (x: number, z: number, i: number) => void
     ) => {
+      groundDecor = true;
       for (let i = 0; i < count; i++) {
         const side = i % 4;
         const along = (rnd() * 2 - 1) * 0.82;
@@ -1681,9 +2213,10 @@ export class MapVisual {
         else if (side === 2) cb(along * bx, -bz + 8 + rnd() * 24, i);
         else cb(along * bx, bz - 8 - rnd() * 24, i);
       }
+      groundDecor = false;
     };
     const carColors = ['#b84a3c', '#3f6fa3', '#d1b24a', '#5c6a70', '#d7d9d6', '#3f7a58'];
-    if (!this.map.render.indoor) {
+    if (!this.map.render.indoor && !this.map.planeOnly) {
       if (decor === 'industrial' || decor === 'warehouse' || decor === 'harbor') {
         const palette = ['#b4532a', '#356f7c', '#c39a2c', '#3e6d88', '#5f7f62'];
         innerBand(34, (x, z, i) => {
@@ -1820,6 +2353,7 @@ export class MapVisual {
 
     // Airstrip markings, runway lights and perimeter fencing on the big plane maps.
     if (this.mapId === 'alpine-valley' || this.mapId === 'desert-mesa') {
+      groundDecor = true;
       const zMin = this.mapId === 'alpine-valley' ? -166 : -286;
       const zMax = this.mapId === 'alpine-valley' ? 86 : 8;
       for (let z = zMin + 4; z <= zMax - 4; z += 12) {
@@ -1832,7 +2366,7 @@ export class MapVisual {
       for (let z = zMin; z <= zMax; z += 18) {
         for (const x of [-15.5, 15.5]) {
           const g = new THREE.BoxGeometry(0.3, 0.24, 0.3);
-          g.translate(x, 0.32, z);
+          g.translate(x, (terrain ? terrain.heightAt(x, z) : 0) + 0.32, z);
           lampGeoms.push(g);
         }
       }
@@ -1843,6 +2377,7 @@ export class MapVisual {
           addBoxTo('furniture', '#8a7354', x, 0.86, z + 5, 0.1, 0.1, 9.9);
         }
       }
+      groundDecor = false;
     }
 
     // Rooftop units, parapet trim and column base plates.
@@ -1900,13 +2435,6 @@ export class MapVisual {
       }
     }
 
-    const localPoint = (col: { x: number; z: number; yaw: number }, lx: number, lz: number) => {
-      const a = (-col.yaw * Math.PI) / 180;
-      return {
-        x: col.x + lx * Math.cos(a) + lz * Math.sin(a),
-        z: col.z - lx * Math.sin(a) + lz * Math.cos(a)
-      };
-    };
 
     // Shipping containers: corner castings, roof ribs and door lock bars.
     for (const col of this.map.colliders) {
@@ -1985,7 +2513,17 @@ export class MapVisual {
       }
       for (let k = 0; k < 3; k++) {
         const p = localPoint(col, (rnd() - 0.5) * col.width * 0.8, (rnd() > 0.5 ? 1 : -1) * (col.depth / 2 + 0.7));
-        addBoxTo('rock', undefined, p.x, 0, p.z, 0.6 + rnd() * 0.8, 0.3 + rnd() * 0.5, 0.5 + rnd() * 0.7, rnd() * 1.8);
+        addBoxTo(
+          'rock',
+          undefined,
+          p.x,
+          terrain ? terrain.heightAt(p.x, p.z) : 0,
+          p.z,
+          0.6 + rnd() * 0.8,
+          0.3 + rnd() * 0.5,
+          0.5 + rnd() * 0.7,
+          rnd() * 1.8
+        );
       }
     }
 
