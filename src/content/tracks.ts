@@ -163,7 +163,46 @@ export const BUILTIN_TRACKS: TrackDef[] = [
     { x: 44, z: -4, y: 4.1 },
     { x: 28, z: 36, y: 3.8 },
     { x: -16, z: 16, y: 3.2 }
-  ])
+  ]),
+  makeBuiltIn(
+    'valley-run',
+    'Valley Run',
+    'alpine-valley',
+    [
+      { x: 0, z: -120, y: 35 },
+      { x: 220, z: -120, y: 45 },
+      { x: 300, z: 60, y: 40 },
+      { x: 120, z: 220, y: 50 },
+      { x: -200, z: 140, y: 35 }
+    ],
+    6
+  ),
+  makeBuiltIn(
+    'mesa-run',
+    'Mesa Run',
+    'desert-mesa',
+    [
+      { x: 0, z: -110, y: 35 },
+      { x: 0, z: -240, y: 35 },
+      { x: 140, z: -300, y: 40 },
+      { x: 300, z: -120, y: 42 },
+      { x: 0, z: 40, y: 40 }
+    ],
+    6
+  ),
+  makeBuiltIn(
+    'village-loop',
+    'Village Loop',
+    'suburb-village',
+    [
+      { x: 0, z: -150, y: 28 },
+      { x: 140, z: -120, y: 32 },
+      { x: 200, z: 20, y: 30 },
+      { x: 90, z: 160, y: 32 },
+      { x: -140, z: 120, y: 28 }
+    ],
+    4
+  )
 ];
 
 export function getBuiltinTrack(id: string): TrackDef | undefined {

@@ -23,6 +23,9 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByRole('button', { name: /Races/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Flight School/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Settings/ })).toBeVisible();
+    await expect(page.locator('.menu-lead')).toContainText(
+      'Twelve maps, fourteen timed tracks, six flight-school lessons and 45 aircraft'
+    );
     await expect(page.getByTestId('controller-pill')).toContainText('No controller');
     await expect(page.getByText('Track Editor')).toHaveCount(0);
     const noticeDisplay = await page.locator('.desktop-notice').evaluate((el) => getComputedStyle(el).display);
@@ -314,11 +317,12 @@ test.describe('ROTORFIELD core flows', () => {
   test('new maps and races appear and load', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
-    await expect(page.locator('.menu-stats')).toContainText('7');
+    await expect(page.locator('.menu-stats')).toContainText('12');
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    await expect(page.locator('.map-card')).toHaveCount(7);
+    await expect(page.locator('.map-card')).toHaveCount(12);
     await expect(page.getByTestId('start-free-metro-plaza')).toBeVisible();
-    await expect(page.getByTestId('start-free-ruin-works')).toBeVisible();
+    await expect(page.getByTestId('start-free-alpine-valley')).toBeVisible();
+    await expect(page.getByTestId('start-free-tiny-house')).toBeVisible();
     await page.getByTestId('start-free-metro-plaza').click();
     await waitGameReady(page);
     await expect(page.getByTestId('hud-prompt')).toBeVisible();
@@ -327,7 +331,7 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByTestId('pause-exit').click();
     await page.waitForSelector('.menu-screen');
     await page.getByRole('button', { name: /Races/ }).click();
-    await expect(page.locator('.track-card')).toHaveCount(11);
+    await expect(page.locator('.track-card')).toHaveCount(14);
     await expect(page.getByTestId('track-card-plaza-circuit')).toBeVisible();
     await page.getByTestId('start-race-plaza-circuit').click();
     await waitGameReady(page);
@@ -373,7 +377,7 @@ test.describe('ROTORFIELD core flows', () => {
     await installFakeRadio(page, { seedProfile: true, seedSettings: true, axes: [0, -1, 0, 0, -1, 1, 0, 0] });
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Races/ }).click();
-    await expect(page.locator('.track-card')).toHaveCount(11);
+    await expect(page.locator('.track-card')).toHaveCount(14);
     await expect(page.getByTestId('record-total-apron-sprint')).toHaveText('No record');
     await page.getByTestId('start-race-apron-sprint').click();
     await waitGameReady(page);
@@ -662,6 +666,85 @@ test.describe('ROTORFIELD core flows', () => {
     await page.waitForSelector('.settings-modal');
     await page.getByRole('tab', { name: 'Flight' }).click();
     await expect(page.getByTestId('aircraft-select')).toHaveValue('tbs-mojito');
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('twelve maps, fourteen tracks, indoor gating and plane races work end to end', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await expect(page.locator('.map-card')).toHaveCount(12);
+    await expect(page.getByTestId('start-free-tiny-house')).toBeEnabled();
+    await page.getByTestId('aircraft-select').selectOption('betafpv-air65-ii');
+    await page.getByTestId('start-free-tiny-house').click();
+    await waitGameReady(page);
+    await expect(page.getByTestId('hud-prompt')).toBeVisible();
+    await expect(page.getByTestId('hud-airspeed')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-exit"]');
+    await page.getByTestId('pause-exit').click();
+    await page.waitForSelector('.menu-screen');
+
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('aircraft-select').selectOption('tbs-chupito');
+    await expect(page.getByTestId('indoor-wing-hint')).toBeVisible();
+    await expect(page.getByTestId('start-free-tiny-house')).toBeDisabled();
+    await expect(page.getByTestId('start-free-tiny-house')).toHaveAttribute(
+      'title',
+      'Indoor maps are for multirotors'
+    );
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: /Races/ }).click();
+    await expect(page.locator('.track-card')).toHaveCount(3);
+    await expect(page.getByTestId('wing-races-note')).toContainText('Large-gate courses only');
+    await expect(page.getByTestId('track-card-valley-run')).toBeVisible();
+    await expect(page.getByTestId('track-card-mesa-run')).toBeVisible();
+    await expect(page.getByTestId('track-card-village-loop')).toBeVisible();
+    await page.getByTestId('start-race-valley-run').click();
+    await waitGameReady(page);
+    await expect(page.getByTestId('hud-lap')).toHaveText('1/3');
+    await expect(page.getByTestId('hud-next-gate')).toContainText('GATE 1');
+    await expect(page.getByTestId('hud-airspeed')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-exit"]');
+    await page.getByTestId('pause-exit').click();
+    await page.waitForSelector('.menu-screen');
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('aircraft-select').selectOption('geprc-vapor-d5');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: /Races/ }).click();
+    await expect(page.locator('.track-card')).toHaveCount(14);
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('overview screenshots for the five new maps stay under the draw-call budget', async ({
+    page
+  }) => {
+    test.setTimeout(180000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await installFakeRadio(page, {
+      seedProfile: true,
+      seedSettings: true,
+      settings: {
+        ...LOW_SETTINGS,
+        camera: { ...LOW_SETTINGS.camera, mode: 'overview' },
+        video: { ...LOW_SETTINGS.video, quality: 'medium', renderScale: 100, shadows: true, antialias: true, dprCap: 1 }
+      }
+    });
+    const diag = attachDiagnostics(page);
+    const maps = ['alpine-valley', 'desert-mesa', 'suburb-village', 'tiny-house', 'tiny-flat'];
+    for (const mapId of maps) {
+      await page.goto('/', { waitUntil: 'networkidle' });
+      await page.getByRole('button', { name: /Free Flight/ }).click();
+      await page.getByTestId(`start-free-${mapId}`).click();
+      await waitGameReady(page);
+      await page.keyboard.press('F3');
+      await expect(page.getByTestId('hud-debug')).toContainText('draw calls');
+      const debug = (await page.getByTestId('hud-debug').textContent()) ?? '';
+      const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
+      expect(calls, `${mapId} draw calls`).toBeLessThan(250);
+      await page.screenshot({ path: `test-results/overview-${mapId}.png` });
+    }
     await assertCleanDiagnostics(diag);
   });
 

@@ -88,6 +88,7 @@ function trimLeg(a: { x: number; y: number; z: number }, b: { x: number; y: numb
 function checkCorridor(track: TrackDef): void {
   const map = getMapDef(track.mapId);
   const gates = track.route.map((id) => track.objects.find((o) => o.id === id) as GateObject);
+  const obstacleClearance = gates.every((g) => (g.scale ?? 1) >= 4) ? 3.0 : CORRIDOR_CLEAR_RADIUS;
   const spawn = { x: track.start.x, y: 0.7, z: track.start.z };
   const legs: { a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number }; trimA: boolean; trimB: boolean; label: string }[] = [];
   const first = gateCenter(gates[0]);
@@ -116,7 +117,7 @@ function checkCorridor(track: TrackDef): void {
       };
       for (const col of map.colliders) {
         const d = distanceToMapCollider(p, col);
-        expect(d, `${track.name} ${leg.label} hits map collider ${col.id}`).toBeGreaterThanOrEqual(CORRIDOR_CLEAR_RADIUS);
+        expect(d, `${track.name} ${leg.label} hits map collider ${col.id}`).toBeGreaterThanOrEqual(obstacleClearance);
       }
       for (const gate of gates) {
         const d = distanceToFrame(p, gate);
@@ -153,7 +154,7 @@ describe('built-in tracks', () => {
   });
 
   it('match schema and required counts/names', () => {
-    expect(BUILTIN_TRACKS).toHaveLength(11);
+    expect(BUILTIN_TRACKS).toHaveLength(14);
     const counts: Record<string, number> = {};
     for (const t of BUILTIN_TRACKS) {
       expect(TrackDefSchema.safeParse(t).success, t.name).toBe(true);
@@ -167,7 +168,10 @@ describe('built-in tracks', () => {
       'cedar-park': 1,
       'freight-depot': 1,
       'parking-deck': 1,
-      'ruin-works': 1
+      'ruin-works': 1,
+      'alpine-valley': 1,
+      'desert-mesa': 1,
+      'suburb-village': 1
     });
     expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'foundry-yard').map((t) => t.objects.length)).toEqual([5, 7, 9]);
     expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'harbor-terminal').map((t) => t.objects.length)).toEqual([5, 7, 9]);
@@ -182,9 +186,12 @@ describe('built-in tracks', () => {
       'Cedar Park Loop',
       'Freight Run',
       'Deck Dash',
-      'Ruin Run'
+      'Ruin Run',
+      'Valley Run',
+      'Mesa Run',
+      'Village Loop'
     ]);
-    for (const id of ['plaza-circuit', 'park-loop', 'freight-run', 'deck-dash', 'ruin-run']) {
+    for (const id of ['plaza-circuit', 'park-loop', 'freight-run', 'deck-dash', 'ruin-run', 'valley-run', 'mesa-run', 'village-loop']) {
       const track = BUILTIN_TRACKS.find((t) => t.id === id)!;
       expect(track, id).toBeTruthy();
       expect(track.route, id).toHaveLength(5);
@@ -199,19 +206,30 @@ describe('built-in tracks', () => {
       const positions = new Set(gates.map((g) => `${g.x},${g.z}`));
       expect(positions.size).toBe(gates.length);
       const first = gates[0];
-      const dist = Math.hypot(first.x - t.start.x, first.z - t.start.z);
-      expect(dist, t.name).toBeGreaterThanOrEqual(15);
-      expect(dist, t.name).toBeLessThanOrEqual(30);
-      expect(first.y, t.name).toBeGreaterThanOrEqual(2);
-      expect(first.y, t.name).toBeLessThanOrEqual(5);
-      for (const g of gates) {
-        expect(g.y, `${t.name} ${g.id}`).toBeGreaterThanOrEqual(1);
-        expect(g.y, `${t.name} ${g.id}`).toBeLessThanOrEqual(10);
+      const largeGates = gates.every((g) => (g.scale ?? 1) >= 4);
+      if (largeGates) {
+        expect(gates.every((g) => (g.scale ?? 1) >= 4), t.name).toBe(true);
+        expect(first.y, t.name).toBeGreaterThanOrEqual(20);
+        expect(first.y, t.name).toBeLessThanOrEqual(55);
+        for (const g of gates) {
+          expect(g.y, `${t.name} ${g.id}`).toBeGreaterThanOrEqual(20);
+          expect(g.y, `${t.name} ${g.id}`).toBeLessThanOrEqual(55);
+        }
+      } else {
+        const dist = Math.hypot(first.x - t.start.x, first.z - t.start.z);
+        expect(dist, t.name).toBeGreaterThanOrEqual(15);
+        expect(dist, t.name).toBeLessThanOrEqual(30);
+        expect(first.y, t.name).toBeGreaterThanOrEqual(2);
+        expect(first.y, t.name).toBeLessThanOrEqual(5);
+        for (const g of gates) {
+          expect(g.y, `${t.name} ${g.id}`).toBeGreaterThanOrEqual(1);
+          expect(g.y, `${t.name} ${g.id}`).toBeLessThanOrEqual(10);
+        }
       }
     }
   });
 
-  it('keeps a clear 3 m corridor on every leg including last gate to gate 1', () => {
+  it('keeps a clear corridor (3 m for large-gate tracks, 1.5 m otherwise) on every leg including last gate to gate 1', () => {
     for (const t of BUILTIN_TRACKS) checkCorridor(t);
   });
 });

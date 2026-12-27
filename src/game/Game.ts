@@ -263,8 +263,9 @@ export class Game {
         this.setupLessonPanel();
       }
       this.audio.setVolumes(this.settings.audio);
-      this.cameraRig.configureEnvironment(this.run.spawn, map.bounds);
+      this.cameraRig.configureEnvironment(this.run.spawn, map.bounds, map.render);
       this.cameraRig.mode = this.settings.camera.mode;
+      this.mapVisual.setCameraMode(this.settings.camera.mode);
 
       this.flightMode = this.settings.flight.defaultMode;
       this.armEdge.reset(false);
@@ -315,6 +316,7 @@ export class Game {
     }
     if (prev.camera.mode !== settings.camera.mode) {
       this.camSnapPending = true;
+      this.mapVisual?.setCameraMode(settings.camera.mode);
     }
     this.refreshHudAndPrompt(false);
   }
@@ -1225,15 +1227,20 @@ export class Game {
     if (!frozen) {
       this.drone.spin(dtVisual, this.run.flight.state.motors);
     }
+    this.mapVisual.setCameraMode(this.settings.camera.mode);
     this.cameraRig.update(
       dtVisual,
       this.renderPos,
       this.renderQuat,
       this.settings.camera,
       this.camSnapPending,
-      { forwardM: this.droneSpec.fpvCamForwardM, upM: this.droneSpec.fpvCamUpM }
+      { forwardM: this.droneSpec.fpvCamForwardM, upM: this.droneSpec.fpvCamUpM },
+      this.droneSpec.kind === 'wing' ? this.droneSpec.wingspanM * 3 : 0
     );
     this.camSnapPending = false;
+    if (!frozen) {
+      this.mapVisual.tick(this.run.simTime);
+    }
     if (this.trackVisuals && !frozen) {
       this.trackVisuals.tick(this.run.simTime);
     }

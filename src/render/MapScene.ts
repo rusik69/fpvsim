@@ -45,7 +45,12 @@ const GROUND_SEEDS: Record<MapId, number> = {
   'cedar-park': 0x2b21,
   'freight-depot': 0x3c31,
   'parking-deck': 0x4d41,
-  'ruin-works': 0x5e51
+  'ruin-works': 0x5e51,
+  'alpine-valley': 0x6f71,
+  'desert-mesa': 0x7e81,
+  'suburb-village': 0x8d91,
+  'tiny-house': 0x9ca1,
+  'tiny-flat': 0xabb1
 };
 
 const GROUND_BASE: Record<GroundStyle, { base: [number, number, number]; noise: number }> = {
@@ -55,7 +60,12 @@ const GROUND_BASE: Record<GroundStyle, { base: [number, number, number]; noise: 
   park: { base: [78, 98, 62], noise: 30 },
   warehouse: { base: [122, 124, 120], noise: 12 },
   parking: { base: [48, 50, 54], noise: 14 },
-  ruins: { base: [100, 94, 78], noise: 28 }
+  ruins: { base: [100, 94, 78], noise: 28 },
+  suburb: { base: [86, 118, 70], noise: 26 },
+  desert: { base: [188, 144, 98], noise: 22 },
+  farm: { base: [102, 126, 72], noise: 24 },
+  wood: { base: [132, 94, 58], noise: 14 },
+  carpet: { base: [122, 112, 100], noise: 16 }
 };
 
 function makeGroundCanvas(style: GroundStyle, seed: number): HTMLCanvasElement {
@@ -268,6 +278,121 @@ function makeGroundCanvas(style: GroundStyle, seed: number): HTMLCanvasElement {
     }
   }
 
+  if (style === 'suburb') {
+    for (let p = 0; p < 56; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 10 + rnd() * 34;
+      ctx.fillStyle = rnd() > 0.5 ? 'rgba(60,92,46,0.20)' : 'rgba(122,148,84,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let p = 0; p < 12; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 12 + rnd() * 26;
+      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
+      grad.addColorStop(0, 'rgba(120,102,68,0.32)');
+      grad.addColorStop(1, 'rgba(120,102,68,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (style === 'desert') {
+    for (let y = 0; y < size; y += 18) {
+      const w = 60 + rnd() * 200;
+      ctx.fillStyle = y % 36 === 0 ? 'rgba(126,82,48,0.30)' : 'rgba(214,170,118,0.24)';
+      ctx.fillRect(rnd() * (size - w), y, w, 4 + rnd() * 4);
+    }
+    ctx.strokeStyle = 'rgba(138,88,52,0.28)';
+    ctx.lineWidth = 2;
+    for (let p = 0; p < 18; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 30, y - 12 - rnd() * 10, x + 70, y + rnd() * 12);
+      ctx.stroke();
+    }
+    for (let p = 0; p < 34; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 3 + rnd() * 12;
+      ctx.fillStyle = rnd() > 0.5 ? 'rgba(152,104,66,0.4)' : 'rgba(218,178,126,0.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (style === 'farm') {
+    for (let gx = 0; gx < 4; gx++) {
+      for (let gy = 0; gy < 3; gy++) {
+        const x = (gx * size) / 4;
+        const y = (gy * size) / 3;
+        const tone = (gx + gy) % 3;
+        ctx.fillStyle =
+          tone === 0
+            ? 'rgba(116,142,70,0.52)'
+            : tone === 1
+              ? 'rgba(176,154,78,0.50)'
+              : 'rgba(64,96,50,0.48)';
+        ctx.fillRect(x + 2, y + 2, size / 4 - 4, size / 3 - 4);
+        ctx.strokeStyle = 'rgba(42,64,34,0.42)';
+        ctx.lineWidth = 3;
+        for (let row = y + 10; row < y + size / 3 - 6; row += 11) {
+          ctx.beginPath();
+          ctx.moveTo(x + 6, row);
+          ctx.lineTo(x + size / 4 - 6, row);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  if (style === 'wood') {
+    for (let y = 0; y < size; y += 42) {
+      ctx.fillStyle = 'rgba(62,38,20,0.45)';
+      ctx.fillRect(0, y, size, 3);
+      ctx.fillStyle = 'rgba(226,190,142,0.12)';
+      ctx.fillRect(0, y + 4, size, 2);
+      const offset = (y / 42) % 2 === 0 ? 0 : 64;
+      for (let x = offset; x < size; x += 128) {
+        ctx.fillStyle = 'rgba(62,38,20,0.38)';
+        ctx.fillRect(x, y, 2, 42);
+      }
+    }
+    ctx.strokeStyle = 'rgba(86,56,30,0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 44; i++) {
+      const y = rnd() * size;
+      const x = rnd() * size;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + 30, y + rnd() * 4, x + 60, y - rnd() * 4, x + 90, y);
+      ctx.stroke();
+    }
+  }
+
+  if (style === 'carpet') {
+    for (let y = 0; y < size; y += 4) {
+      for (let x = 0; x < size; x += 4) {
+        const n = rnd();
+        ctx.fillStyle = n > 0.5 ? 'rgba(255,248,235,0.035)' : 'rgba(20,16,12,0.05)';
+        ctx.fillRect(x, y, 3, 3);
+      }
+    }
+    ctx.fillStyle = 'rgba(92,78,62,0.18)';
+    ctx.fillRect(0, 0, size / 2, size / 2);
+    ctx.strokeStyle = 'rgba(60,48,36,0.35)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, size - 40, size - 40);
+  }
+
   return canvas;
 }
 
@@ -450,6 +575,98 @@ function makeRuinWallCanvas(seed: number): HTMLCanvasElement {
   return c;
 }
 
+function makeSidingCanvas(base: string, seed: number): HTMLCanvasElement {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d')!;
+  const [r, g, b] = hexToRgb(base);
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.fillRect(0, 0, 256, 256);
+  const rnd = mulberry32(seed);
+  for (let y = 0; y < 256; y += 16) {
+    ctx.fillStyle = 'rgba(40,32,24,0.28)';
+    ctx.fillRect(0, y, 256, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(0, y + 2, 256, 2);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 120;
+    const h = 20 + rnd() * 110;
+    const grad = ctx.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, 'rgba(70,54,38,0.22)');
+    grad.addColorStop(1, 'rgba(70,54,38,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, 2 + rnd() * 3, h);
+  }
+  return c;
+}
+
+function makeShingleCanvas(seed: number): HTMLCanvasElement {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d')!;
+  const rnd = mulberry32(seed);
+  ctx.fillStyle = '#5f4334';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 16; row++) {
+    const y = row * 16;
+    const offset = row % 2 === 0 ? 0 : 16;
+    for (let x = -offset; x < 256; x += 32) {
+      const shade = 70 + Math.floor(rnd() * 42);
+      ctx.fillStyle = `rgb(${shade + 32},${shade + 4},${shade - 10})`;
+      ctx.fillRect(x + 1, y + 1, 30, 14);
+      ctx.strokeStyle = 'rgba(28,18,12,0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 1, y + 1, 30, 14);
+    }
+  }
+  return c;
+}
+
+function makeRockCanvas(seed: number): HTMLCanvasElement {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d')!;
+  const rnd = mulberry32(seed);
+  const img = ctx.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const i = (y * 256 + x) * 4;
+      const blotch =
+        Math.sin(x / 21 + Math.sin(y / 17) * 2.2) * 9 +
+        Math.sin(y / 13 + Math.cos(x / 27) * 1.8) * 7;
+      const n = (rnd() - 0.5) * 20 + blotch;
+      img.data[i] = Math.max(0, Math.min(255, 156 + n));
+      img.data[i + 1] = Math.max(0, Math.min(255, 102 + n * 0.78));
+      img.data[i + 2] = Math.max(0, Math.min(255, 72 + n * 0.58));
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  // Angular fractures and shadowed crevices.
+  for (let p = 0; p < 16; p++) {
+    let x = rnd() * 256;
+    let y = rnd() * 256;
+    ctx.strokeStyle = p % 3 === 0 ? 'rgba(226,186,146,0.28)' : 'rgba(72,42,28,0.38)';
+    ctx.lineWidth = 1 + rnd() * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const segments = 3 + Math.floor(rnd() * 3);
+    for (let s = 0; s < segments; s++) {
+      x += (rnd() - 0.5) * 46;
+      y += (rnd() - 0.5) * 46;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // Mineral speckles.
+  for (let p = 0; p < 120; p++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(236,204,168,0.35)' : 'rgba(86,52,34,0.32)';
+    ctx.fillRect(x, y, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  return c;
+}
+
 function makeLabelTexture(text: string): HTMLCanvasElement {
   const c = makeCanvas(128, 128);
   const ctx = c.getContext('2d')!;
@@ -518,7 +735,13 @@ function materialForTag(tag: string, color: string | undefined, textureCache: Ma
             ? makeCityWallCanvas(seed)
             : kind === 'ruin'
               ? makeRuinWallCanvas(seed)
-              : makeCorrugatedCanvas(base, seed);
+              : kind === 'siding'
+                ? makeSidingCanvas(base, seed)
+                : kind === 'shingle'
+                  ? makeShingleCanvas(seed)
+                  : kind === 'rock'
+                    ? makeRockCanvas(seed)
+                    : makeCorrugatedCanvas(base, seed);
       tex = canvasTexture(canvas, 1, 1);
       textureCache.set(key, tex);
       disposables.push(tex);
@@ -576,6 +799,39 @@ function materialForTag(tag: string, color: string | undefined, textureCache: Ma
       break;
     case 'ruin-wall':
       spec = { color: '#ffffff', map: getTexture('ruin', '#6d6555', 0x7a31), roughness: 0.92, metalness: 0.04 };
+      break;
+    case 'village-house':
+      spec = { color: '#ffffff', map: getTexture('siding', '#d9c9a8', 0x31a1), roughness: 0.88, metalness: 0.04 };
+      break;
+    case 'roof-pitched':
+      spec = { color: '#ffffff', map: getTexture('shingle', '#5f4334', 0x41b2), roughness: 0.92, metalness: 0.04 };
+      break;
+    case 'house-wall':
+      spec = { color: '#e7dfd0', roughness: 0.93, metalness: 0.02 };
+      break;
+    case 'furniture':
+      spec = { color: color ?? '#775b43', roughness: 0.8, metalness: 0.08 };
+      break;
+    case 'ceiling':
+      spec = { color: '#f0eadc', roughness: 0.95, metalness: 0.02 };
+      break;
+    case 'rock':
+      spec = { color: '#ffffff', map: getTexture('rock', '#9a6a4c', 0x51c3), roughness: 0.95, metalness: 0.02 };
+      break;
+    case 'pyramid':
+      spec = { color: '#f0d2aa', map: getTexture('rock', '#9a6a4c', 0x51c3), roughness: 0.95, metalness: 0.02 };
+      break;
+    case 'wind-turbine':
+      spec = { color: '#e2e7e9', roughness: 0.5, metalness: 0.35 };
+      break;
+    case 'bridge':
+      spec = { color: '#8c8378', roughness: 0.85, metalness: 0.1 };
+      break;
+    case 'car':
+      spec = { color: color ?? '#b84a3c', roughness: 0.42, metalness: 0.45 };
+      break;
+    case 'hedge':
+      spec = { color: '#3f6b3c', roughness: 0.95, metalness: 0.02 };
       break;
     default:
       spec = { color: color ?? '#7d878b', roughness: 0.75, metalness: 0.2 };
@@ -669,6 +925,17 @@ function mergeBoxGroup(
   return group;
 }
 
+function gableRoofGeometry(width: number, depth: number, rise: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-width / 2, 0);
+  shape.lineTo(width / 2, 0);
+  shape.lineTo(0, rise);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+
 export class MapVisual {
   readonly mapId: MapId;
   readonly map: MapDef;
@@ -681,6 +948,9 @@ export class MapVisual {
   private scene: THREE.Scene;
   private shadowSize: number;
   private shadowsEnabled: boolean;
+  private skyRadius = 560;
+  private ceilingGroup: THREE.Group | null = null;
+  private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
 
   constructor(scene: THREE.Scene, mapId: MapId, opts: { shadows: boolean; shadowMapSize: number }) {
     this.scene = scene;
@@ -701,14 +971,19 @@ export class MapVisual {
     this.sun.position.set(render.sunPos[0], render.sunPos[1], render.sunPos[2]);
     this.sun.castShadow = opts.shadows;
     this.sun.shadow.mapSize.set(opts.shadowMapSize, opts.shadowMapSize);
-    this.sun.shadow.camera.left = -110;
-    this.sun.shadow.camera.right = 110;
-    this.sun.shadow.camera.top = 110;
-    this.sun.shadow.camera.bottom = -110;
+    const extent =
+      this.map.bounds.x <= 140
+        ? 110
+        : Math.min(420, Math.max(this.map.bounds.x, this.map.bounds.z) * 0.55);
+    this.sun.shadow.camera.left = -extent;
+    this.sun.shadow.camera.right = extent;
+    this.sun.shadow.camera.top = extent;
+    this.sun.shadow.camera.bottom = -extent;
     this.sun.shadow.camera.near = 10;
-    this.sun.shadow.camera.far = 260;
+    this.sun.shadow.camera.far = extent * 3;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.035;
+    this.skyRadius = Math.max(560, render.fogFar * 1.8);
     this.group.add(this.sun);
     this.group.add(this.sun.target);
     this.sun.target.position.set(0, 0, 0);
@@ -727,7 +1002,8 @@ export class MapVisual {
 
   private buildSky(): void {
     const render = this.map.render;
-    const geo = this.track(new THREE.SphereGeometry(560, 24, 16));
+    const radius = this.skyRadius;
+    const geo = this.track(new THREE.SphereGeometry(radius, 32, 20));
     const pos = geo.getAttribute('position');
     const colors = new Float32Array(pos.count * 3);
     const zenith = new THREE.Color(render.skyTop);
@@ -736,7 +1012,7 @@ export class MapVisual {
     const lower = new THREE.Color(render.skyLower);
     const tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
-      const h = pos.getY(i) / 560;
+      const h = pos.getY(i) / radius;
       if (h <= 0) {
         tmp.copy(horizon).lerp(lower, Math.min(1, -h * 4));
       } else {
@@ -785,8 +1061,9 @@ export class MapVisual {
       depth = bounds.z + 25 - harborEdge;
       centerZ = (harborEdge + bounds.z + 25) / 2;
     } else {
-      width = (bounds.x + 25) * 2;
-      depth = (bounds.z + 25) * 2;
+      const margin = render.indoor ? 1.5 : Math.max(25, Math.max(bounds.x, bounds.z) * 0.15);
+      width = (bounds.x + margin) * 2;
+      depth = (bounds.z + margin) * 2;
       centerZ = 0;
     }
     const geo = this.track(new THREE.PlaneGeometry(width, depth));
@@ -795,7 +1072,17 @@ export class MapVisual {
     mesh.position.set(0, -0.02, centerZ);
     mesh.receiveShadow = true;
     this.group.add(mesh);
-    tex.repeat.set(width / 18, depth / 18);
+    const tileMeters =
+      render.groundStyle === 'farm'
+        ? 260
+        : render.groundStyle === 'desert'
+          ? 190
+          : render.groundStyle === 'suburb'
+            ? 80
+            : render.groundStyle === 'wood' || render.groundStyle === 'carpet'
+              ? 3.2
+              : 18;
+    tex.repeat.set(width / tileMeters, depth / tileMeters);
   }
 
   private buildApron(): void {
@@ -943,6 +1230,7 @@ export class MapVisual {
   }
 
   private buildFence(): void {
+    if (this.map.render.fence === false) return;
     const bounds = this.map.bounds;
     const render = this.map.render;
     const harbor = render.water?.kind === 'harbor';
@@ -974,89 +1262,234 @@ export class MapVisual {
   }
 
   private buildColliderVisuals(): void {
-    const visual = mergeBoxGroup(this.map.colliders, this.disposables, this.textureCache, this.shadowsEnabled);
+    const nonCeiling = this.map.colliders.filter((c) => c.tag !== 'ceiling');
+    const visual = mergeBoxGroup(nonCeiling, this.disposables, this.textureCache, this.shadowsEnabled);
     this.group.add(visual);
+    const ceilings = this.map.colliders.filter((c) => c.tag === 'ceiling');
+    if (ceilings.length > 0) {
+      this.ceilingGroup = mergeBoxGroup(ceilings, this.disposables, this.textureCache, this.shadowsEnabled);
+      this.group.add(this.ceilingGroup);
+    }
+  }
+
+  setCameraMode(mode: string): void {
+    if (!this.ceilingGroup) return;
+    this.ceilingGroup.visible = !(this.map.render.indoor && mode === 'overview');
+  }
+
+  tick(timeSec: number): void {
+    for (const rotor of this.windRotors) {
+      rotor.group.rotation.z = rotor.phase + timeSec * rotor.speed;
+    }
   }
 
   private buildDecor(): void {
-    // Extra non-colliding visual steelwork for industrial readability.
-    const extraGeoms: THREE.BufferGeometry[] = [];
-    const roofCols = this.map.colliders.filter((c) => c.kind === 'box' && c.tag === 'roof');
-    for (const roof of roofCols) {
-      if (roof.kind !== 'box') continue;
-      // Under-roof trusses.
+    const extraBuckets = new Map<
+      string,
+      { tag: string; color?: string; geoms: THREE.BufferGeometry[] }
+    >();
+    const crownGeoms: THREE.BufferGeometry[] = [];
+    const lampGeoms: THREE.BufferGeometry[] = [];
+    const bucketFor = (tag: string, color?: string) => {
+      const key = `${tag}|${color ?? ''}`;
+      let entry = extraBuckets.get(key);
+      if (!entry) {
+        entry = { tag, color, geoms: [] };
+        extraBuckets.set(key, entry);
+      }
+      return entry;
+    };
+    const addBoxTo = (
+      tag: string,
+      color: string | undefined,
+      x: number,
+      yBottom: number,
+      z: number,
+      w: number,
+      h: number,
+      d: number,
+      rotY = 0
+    ) => {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (rotY !== 0) g.rotateY(rotY);
+      g.translate(x, yBottom + h / 2, z);
+      bucketFor(tag, color).geoms.push(g);
+    };
+    const addCylTo = (
+      tag: string,
+      color: string | undefined,
+      x: number,
+      yBottom: number,
+      z: number,
+      radius: number,
+      height: number,
+      segs = 8
+    ) => {
+      const g = new THREE.CylinderGeometry(radius, radius * 1.04, height, segs, 1);
+      g.translate(x, yBottom + height / 2, z);
+      bucketFor(tag, color).geoms.push(g);
+    };
+    const addConeTo = (
+      tag: string,
+      color: string | undefined,
+      x: number,
+      z: number,
+      radius: number,
+      height: number,
+      segs = 7
+    ) => {
+      const g = new THREE.ConeGeometry(radius, height, segs);
+      g.translate(x, height / 2, z);
+      bucketFor(tag, color).geoms.push(g);
+    };
+    const addCrownAt = (x: number, y: number, z: number, radius: number, squash = 1) => {
+      const g = new THREE.IcosahedronGeometry(radius, 1);
+      g.scale(1, squash, 1);
+      g.translate(x, y, z);
+      crownGeoms.push(g);
+    };
+
+    // Under-roof trusses and pipe-rack extras.
+    for (const roof of this.map.colliders) {
+      if (roof.kind !== 'box' || roof.tag !== 'roof') continue;
       for (let i = -2; i <= 2; i++) {
-        const g = new THREE.BoxGeometry(0.3, 0.32, roof.depth - 1.5);
-        g.translate(roof.x + (i * roof.width) / 5.2, roof.y - 0.25, roof.z);
-        extraGeoms.push(g);
+        addBoxTo(
+          'pipe-rack',
+          undefined,
+          roof.x + (i * roof.width) / 5.2,
+          roof.y - 0.55,
+          roof.z,
+          0.3,
+          0.32,
+          roof.depth - 1.5
+        );
       }
       for (const zf of [-1, 1]) {
-        const g = new THREE.BoxGeometry(roof.width - 1, 0.25, 0.25);
-        g.translate(roof.x, roof.y - 0.15, roof.z + zf * (roof.depth / 2 - 1.2));
-        extraGeoms.push(g);
+        addBoxTo(
+          'pipe-rack',
+          undefined,
+          roof.x,
+          roof.y - 0.35,
+          roof.z + zf * (roof.depth / 2 - 1.2),
+          roof.width - 1,
+          0.25,
+          0.25
+        );
       }
     }
-    // Pipe-rack extra pipes.
-    const pipeCols = this.map.colliders.filter((c) => c.kind === 'box' && c.tag === 'pipe-rack');
-    for (const rack of pipeCols) {
-      if (rack.kind !== 'box') continue;
+    for (const rack of this.map.colliders) {
+      if (rack.kind !== 'box' || rack.tag !== 'pipe-rack') continue;
       for (let i = -1; i <= 1; i++) {
         const g = new THREE.CylinderGeometry(0.32, 0.32, rack.width - 4, 10, 1);
         g.rotateZ(Math.PI / 2);
         g.translate(rack.x, rack.y + rack.height + 0.35, rack.z + i * 1.4);
-        extraGeoms.push(g);
+        bucketFor('pipe-rack').geoms.push(g);
       }
     }
-    if (extraGeoms.length) {
-      const merged = mergeGeometries(extraGeoms, false);
-      for (const g of extraGeoms) g.dispose();
-      if (merged) {
-        const mat = this.track(
-          new THREE.MeshStandardMaterial({ color: '#6e4a35', roughness: 0.62, metalness: 0.5 })
-        );
-        const mesh = new THREE.Mesh(this.track(merged), mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
+
+    // Tree colliders: multi-lobed crowns over their trunk colliders.
+    for (const tree of this.map.colliders) {
+      if (tree.kind !== 'cylinder' || tree.tag !== 'tree') continue;
+      const crownR = Math.max(1.35, tree.height * 0.36);
+      addCrownAt(tree.x, tree.y + tree.height, tree.z, crownR, 0.92);
+      addCrownAt(tree.x - crownR * 0.55, tree.y + tree.height * 0.8, tree.z + crownR * 0.25, crownR * 0.66, 0.9);
+      addCrownAt(tree.x + crownR * 0.5, tree.y + tree.height * 0.86, tree.z - crownR * 0.3, crownR * 0.6, 0.9);
+      addCrownAt(tree.x + crownR * 0.1, tree.y + tree.height * 1.2, tree.z + crownR * 0.1, crownR * 0.52, 0.95);
+    }
+
+    // Village houses: gabled roofs, windows and doors.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'village-house') continue;
+      const rise = Math.min(4.2, Math.max(1.1, Math.min(col.width, col.depth) * 0.26));
+      const roof = gableRoofGeometry(col.width + 1.2, col.depth + 1.2, rise);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(col.x, col.y + col.height, col.z),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (-col.yaw * Math.PI) / 180),
+        new THREE.Vector3(1, 1, 1)
+      );
+      roof.applyMatrix4(m);
+      bucketFor('roof-pitched').geoms.push(roof);
+
+      if (col.height >= 4) {
+        const rows = col.height >= 8 ? 2 : 1;
+        const colsX = Math.max(2, Math.floor(col.width / 4.2));
+        const colsZ = Math.max(1, Math.floor(col.depth / 5));
+        for (let row = 0; row < rows; row++) {
+          const winBottom = col.y + 1.25 + row * (col.height / rows) * 0.52;
+          for (let cx = 0; cx < colsX; cx++) {
+            const lx = -col.width / 2 + ((cx + 0.5) * col.width) / colsX;
+            for (const face of [-1, 1]) {
+              addBoxTo('glass', undefined, col.x + lx, winBottom, col.z + face * (col.depth / 2 + 0.03), 1.15, 1.35, 0.12);
+            }
+          }
+          for (let cz = 0; cz < colsZ; cz++) {
+            const lz = -col.depth / 2 + ((cz + 0.5) * col.depth) / colsZ;
+            for (const face of [-1, 1]) {
+              addBoxTo('glass', undefined, col.x + face * (col.width / 2 + 0.03), winBottom, col.z + lz, 0.12, 1.35, 1.15);
+            }
+          }
+        }
+        addBoxTo('furniture', '#4a3526', col.x + col.width * 0.2, col.y, col.z + col.depth / 2 + 0.04, 1.35, 2.25, 0.16);
+      }
+      if (col.height <= 10 && col.width >= 8) {
+        addBoxTo('village-house', undefined, col.x + col.width * 0.28, col.y + col.height + rise * 0.5, col.z, 1.1, Math.max(1.1, rise * 0.7), 1.1);
       }
     }
-    const treeCols = this.map.colliders.filter((c) => c.kind === 'cylinder' && c.tag === 'tree');
-    if (treeCols.length > 0) {
-      const crownGeoms: THREE.BufferGeometry[] = [];
-      for (const tree of treeCols) {
-        if (tree.kind !== 'cylinder') continue;
-        const g = new THREE.SphereGeometry(1.8, 10, 7);
-        g.translate(tree.x, tree.y + tree.height, tree.z);
-        crownGeoms.push(g);
-      }
-      const mergedCrowns = mergeGeometries(crownGeoms, false);
-      for (const g of crownGeoms) g.dispose();
-      if (mergedCrowns) {
-        const mat = this.track(
-          new THREE.MeshStandardMaterial({ color: '#4f7a45', roughness: 0.92, metalness: 0.02 })
-        );
-        const mesh = new THREE.Mesh(this.track(mergedCrowns), mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
-      }
+
+    // Cars: cabin glazing and roof cap.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'car') continue;
+      addBoxTo('glass', undefined, col.x, col.y + col.height - 0.12, col.z, col.width * 0.56, 0.42, col.depth * 0.82);
+      addBoxTo('car', col.color, col.x, col.y + col.height + 0.3, col.z, col.width * 0.62, 0.12, col.depth * 0.88);
     }
+
+    // Wind turbines: nacelle and spinning three-blade rotor.
+    const turbineMat = this.track(
+      new THREE.MeshStandardMaterial({ color: '#e8edef', roughness: 0.45, metalness: 0.35 })
+    );
+    const hubGeo = this.track(new THREE.CylinderGeometry(1.15, 1.15, 1.9, 12));
+    hubGeo.rotateX(Math.PI / 2);
+    const bladeGeo = this.track(new THREE.BoxGeometry(0.85, 12, 0.4));
+    bladeGeo.translate(0, 6.2, 0);
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'cylinder' || col.tag !== 'wind-turbine') continue;
+      addBoxTo('wind-turbine', undefined, col.x, col.y + col.height - 0.4, col.z, 3.2, 1.7, 2.4);
+      const rotor = new THREE.Group();
+      rotor.position.set(col.x, col.y + col.height + 0.5, col.z + 1.45);
+      rotor.add(new THREE.Mesh(hubGeo, turbineMat));
+      for (let k = 0; k < 3; k++) {
+        const blade = new THREE.Mesh(bladeGeo, turbineMat);
+        blade.rotation.z = (k * Math.PI * 2) / 3;
+        rotor.add(blade);
+      }
+      this.group.add(rotor);
+      this.windRotors.push({ group: rotor, phase: col.x * 0.13 + col.z * 0.07, speed: 1.15 });
+    }
+
     // Lamp heads, floodlight fixtures and ceiling light strips (emissive, no collider).
-    const lampGeoms: THREE.BufferGeometry[] = [];
     for (const col of this.map.colliders) {
       if (col.tag !== 'floodlight' && col.tag !== 'lamppost') continue;
       if (col.kind === 'cylinder') {
-        const g = new THREE.BoxGeometry(col.tag === 'floodlight' ? 0.95 : 0.55, 0.22, col.tag === 'floodlight' ? 0.45 : 0.34);
+        const g = new THREE.BoxGeometry(
+          col.tag === 'floodlight' ? 0.95 : 0.55,
+          0.22,
+          col.tag === 'floodlight' ? 0.45 : 0.34
+        );
         g.rotateY(col.tag === 'floodlight' ? 0.5 : 0);
         g.translate(col.x, col.height - 0.12, col.z);
         lampGeoms.push(g);
+        // Lamp arm toward the nearby road for lampposts.
+        if (col.tag === 'lamppost' && col.height >= 4) {
+          addBoxTo('lamppost', undefined, col.x, col.height - 0.5, col.z, 0.62, 0.12, 0.12);
+        }
       }
     }
-    const ceilingCols = this.map.colliders.filter(
-      (c) => c.kind === 'box' && (c.tag === 'roof' || c.tag === 'parking-slab')
-    );
-    for (const roof of ceilingCols) {
-      if (roof.kind !== 'box') continue;
+    for (const roof of this.map.colliders) {
+      if (roof.kind !== 'box' || (roof.tag !== 'roof' && roof.tag !== 'parking-slab' && roof.tag !== 'ceiling')) continue;
+      if (roof.tag === 'ceiling') {
+        addBoxTo('ceiling', undefined, roof.x, roof.y - 0.16, roof.z, Math.min(1.8, roof.width * 0.35), 0.08, 0.32);
+        continue;
+      }
       const cols = Math.max(2, Math.min(5, Math.round(roof.width / 14)));
       const rows = roof.depth >= 24 ? 2 : 1;
       const stripLength = Math.min(4.5, roof.width / (cols * 1.8));
@@ -1068,6 +1501,375 @@ export class MapVisual {
           g.translate(px, roof.y - 0.58, pz);
           lampGeoms.push(g);
         }
+      }
+    }
+
+    // Backdrop environment and inner edge dressing (visual only, outside/beyond race lines).
+    const bounds = this.map.bounds;
+    const bx = bounds.x;
+    const bz = bounds.z;
+    const decor = this.map.render.decor;
+    const rnd = mulberry32((0x9e3779b1 ^ (bx * 73856093) ^ (bz * 19349663)) >>> 0);
+    const scatter = (
+      count: number,
+      minOff: number,
+      maxOff: number,
+      cb: (x: number, z: number, i: number) => void
+    ) => {
+      for (let i = 0; i < count; i++) {
+        const side = i % 4;
+        const off = minOff + rnd() * (maxOff - minOff);
+        if (side === 0 || side === 1) {
+          const x = (side === 0 ? -1 : 1) * (bx + off);
+          const z = -(bz + maxOff) + rnd() * (bz * 1.45 + maxOff);
+          cb(x, z, i);
+        } else if (side === 2) {
+          cb((rnd() * 2 - 1) * (bx + maxOff), -bz - off, i);
+        } else {
+          // Keep the south side well behind the overview camera.
+          cb((rnd() * 2 - 1) * (bx + maxOff), bz * 2.1 + off, i);
+        }
+      }
+    };
+    const addOuterTree = (x: number, z: number, h: number) => {
+      addCylTo('tree', undefined, x, 0, z, 0.28 + h * 0.03, h * 0.48, 6);
+      addCrownAt(x, h * 0.74, z, h * 0.35, 1.02);
+      addCrownAt(x - h * 0.18, h * 0.58, z + h * 0.1, h * 0.25, 0.95);
+      addCrownAt(x + h * 0.2, h * 0.62, z - h * 0.12, h * 0.23, 0.95);
+    };
+
+    if (!this.map.render.indoor) {
+      if (decor === 'city' || decor === 'parking') {
+        scatter(34, 26, 150, (x, z, i) => {
+          const w = 15 + rnd() * 15;
+          const d = 15 + rnd() * 14;
+          const h = 18 + rnd() * 48;
+          addBoxTo('city-building', undefined, x, 0, z, w, h, d);
+          if (i % 3 === 0) addBoxTo('column', undefined, x, h, z, 1.2, 5 + rnd() * 8, 1.2);
+        });
+        scatter(10, 18, 70, (x, z) => addOuterTree(x, z, 5 + rnd() * 4));
+        for (let i = 0; i < 10; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 18 - rnd() * 14);
+          const z = (rnd() * 2 - 1) * (bz - 18);
+          addBoxTo('hedge', undefined, x, 0, z, 2.2, 0.9, 2.2);
+          addBoxTo('column', undefined, x, 0.9, z, 0.7, 1.6, 0.7);
+        }
+      } else if (decor === 'warehouse' || decor === 'industrial') {
+        const containerColors = ['#b4532a', '#356f7c', '#c39a2c', '#3e6d88', '#5f7f62'];
+        scatter(18, 24, 140, (x, z, i) => {
+          if (i % 3 === 0) {
+            addBoxTo('warehouse', undefined, x, 0, z, 26 + rnd() * 22, 8 + rnd() * 8, 20 + rnd() * 16);
+          } else if (i % 3 === 1) {
+            for (let k = 0; k < 3; k++) {
+              addBoxTo(
+                'container',
+                containerColors[(i + k) % containerColors.length],
+                x + (k - 1) * 13,
+                0,
+                z,
+                12,
+                2.6,
+                2.8
+              );
+            }
+          } else {
+            addCylTo('stack', undefined, x, 0, z, 1.3 + rnd(), 20 + rnd() * 16, 10);
+          }
+        });
+        scatter(14, 18, 70, (x, z) => addOuterTree(x, z, 5 + rnd() * 4));
+        for (let i = 0; i < 10; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 14 - rnd() * 18);
+          const z = (rnd() * 2 - 1) * (bz - 14);
+          addBoxTo('container', containerColors[i % containerColors.length], x, 0, z, 4 + rnd() * 4, 1.6 + rnd() * 1.6, 2 + rnd() * 2);
+        }
+      } else if (decor === 'harbor') {
+        for (let i = 0; i < 18; i++) {
+          const x = -bx - 60 + (i / 17) * (bx + 60) * 2;
+          const z = -bz - 45 - rnd() * 90;
+          if (i % 3 === 0) addBoxTo('warehouse', undefined, x, 0, z, 24 + rnd() * 18, 10 + rnd() * 10, 18);
+          else if (i % 3 === 1) addBoxTo('city-building', undefined, x, 0, z, 18 + rnd() * 14, 20 + rnd() * 38, 16);
+          else addCylTo('stack', undefined, x, 0, z, 1.5, 25 + rnd() * 18, 10);
+        }
+        scatter(16, 24, 100, (x, z, i) => {
+          if (i % 2 === 0) {
+            for (let k = 0; k < 3; k++) {
+              addBoxTo('container', k % 2 === 0 ? '#356f7c' : '#b4532a', x + (k - 1) * 13, 0, z, 12, 2.6, 2.8);
+            }
+          } else {
+            addBoxTo('warehouse', undefined, x, 0, z, 30, 9, 22);
+          }
+        });
+      } else if (decor === 'park') {
+        scatter(58, 14, 120, (x, z) => addOuterTree(x, z, 6 + rnd() * 6));
+        scatter(9, 110, 260, (x, z) => addConeTo('backdrop-hill', '#55744a', x, z, 45 + rnd() * 40, 16 + rnd() * 18));
+        for (let i = 0; i < 10; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 14 - rnd() * 12);
+          const z = (rnd() * 2 - 1) * (bz - 14);
+          addBoxTo('furniture', '#6b5a3f', x, 0, z, 2.2, 0.45, 0.7);
+          addBoxTo('column', undefined, x - 0.8, 0, z, 0.18, 0.45, 0.5);
+          addBoxTo('column', undefined, x + 0.8, 0, z, 0.18, 0.45, 0.5);
+        }
+      } else if (decor === 'ruins') {
+        scatter(18, 20, 120, (x, z, i) => {
+          if (i % 2 === 0) addBoxTo('ruin-wall', undefined, x, 0, z, 18 + rnd() * 14, 5 + rnd() * 8, 1.8);
+          else addBoxTo('rock', undefined, x, 0, z, 6 + rnd() * 8, 2 + rnd() * 3, 5 + rnd() * 7);
+        });
+        scatter(14, 16, 80, (x, z) => addOuterTree(x, z, 4 + rnd() * 3));
+        scatter(8, 120, 260, (x, z) => addConeTo('backdrop-hill', '#6a705d', x, z, 50 + rnd() * 30, 14 + rnd() * 14));
+        for (let i = 0; i < 10; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 12 - rnd() * 16);
+          const z = (rnd() * 2 - 1) * (bz - 12);
+          addBoxTo('rock', undefined, x, 0, z, 2 + rnd() * 3, 1 + rnd() * 1.8, 2 + rnd() * 3);
+        }
+      } else if (decor === 'airfield') {
+        scatter(28, 16, 110, (x, z) => addOuterTree(x, z, 5 + rnd() * 6));
+        scatter(10, 26, 150, (x, z, i) => {
+          if (i % 4 === 0) addBoxTo('warehouse', undefined, x, 0, z, 24 + rnd() * 12, 7 + rnd() * 4, 16 + rnd() * 8);
+          else if (i % 4 === 1) addCylTo('stack', undefined, x, 0, z, 2 + rnd(), 12 + rnd() * 8, 10);
+          else addBoxTo('village-house', undefined, x, 0, z, 12 + rnd() * 8, 5 + rnd() * 3, 9 + rnd() * 5);
+        });
+        scatter(8, 130, 260, (x, z) => addConeTo('backdrop-hill', '#5e7c55', x, z, 70 + rnd() * 60, 26 + rnd() * 24));
+        scatter(5, 135, 230, (x, z) => addConeTo('backdrop-hill', '#8a8d86', x, z, 50 + rnd() * 40, 38 + rnd() * 26));
+        for (let i = 0; i < 12; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 30 - rnd() * 50);
+          const z = (rnd() * 2 - 1) * (bz - 30);
+          addCylTo('backdrop-hay', '#c9ad5e', x, 0, z, 1.2, 1.4, 10);
+        }
+      } else if (decor === 'desert') {
+        scatter(18, 28, 170, (x, z, i) => {
+          const h = 24 + rnd() * 42;
+          if (i % 2 === 0) addBoxTo('rock', undefined, x, 0, z, 26 + rnd() * 26, h, 20 + rnd() * 22);
+          else addCylTo('rock', undefined, x, 0, z, 12 + rnd() * 14, h, 8);
+        });
+        scatter(16, 18, 110, (x, z) => {
+          const h = 8 + rnd() * 16;
+          addCylTo('backdrop-cactus', '#5d7a4a', x, 0, z, 0.9, h, 8);
+          addCylTo('backdrop-cactus', '#5d7a4a', x + 1.4, h * 0.35, z, 0.55, h * 0.42, 6);
+          addCylTo('backdrop-cactus', '#5d7a4a', x - 1.3, h * 0.45, z, 0.5, h * 0.36, 6);
+        });
+        scatter(8, 140, 280, (x, z) => addConeTo('backdrop-hill', '#a06b4a', x, z, 70 + rnd() * 50, 24 + rnd() * 22));
+        for (let i = 0; i < 10; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 22 - rnd() * 30);
+          const z = (rnd() * 2 - 1) * (bz - 22);
+          addConeTo('rock', undefined, x, z, 2 + rnd() * 3, 1.4 + rnd() * 2.4, 6);
+        }
+      } else if (decor === 'village') {
+        scatter(16, 26, 130, (x, z, i) => {
+          if (i % 4 === 3) addBoxTo('warehouse', undefined, x, 0, z, 22 + rnd() * 10, 7 + rnd() * 3, 16);
+          else addBoxTo('village-house', undefined, x, 0, z, 12 + rnd() * 4, 5 + rnd() * 2.5, 9 + rnd() * 3);
+        });
+        scatter(34, 14, 100, (x, z) => addOuterTree(x, z, 5 + rnd() * 6));
+        scatter(8, 140, 260, (x, z) => addConeTo('backdrop-hill', '#5a7a50', x, z, 55 + rnd() * 40, 16 + rnd() * 16));
+        for (let i = 0; i < 8; i++) {
+          const x = (i % 2 === 0 ? -1 : 1) * (bx - 18 - rnd() * 22);
+          const z = (rnd() * 2 - 1) * (bz - 18);
+          addBoxTo('village-house', undefined, x, 0, z, 5 + rnd() * 3, 2.6, 4 + rnd() * 2);
+        }
+      } else {
+        scatter(22, 18, 120, (x, z) => addOuterTree(x, z, 5 + rnd() * 5));
+      }
+    }
+
+    // Inner edge dressing for every outdoor theme (keeps central race lines open).
+    const innerBand = (
+      count: number,
+      cb: (x: number, z: number, i: number) => void
+    ) => {
+      for (let i = 0; i < count; i++) {
+        const side = i % 4;
+        const along = (rnd() * 2 - 1) * 0.82;
+        if (side === 0) cb(-bx + 8 + rnd() * 24, along * bz, i);
+        else if (side === 1) cb(bx - 8 - rnd() * 24, along * bz, i);
+        else if (side === 2) cb(along * bx, -bz + 8 + rnd() * 24, i);
+        else cb(along * bx, bz - 8 - rnd() * 24, i);
+      }
+    };
+    const carColors = ['#b84a3c', '#3f6fa3', '#d1b24a', '#5c6a70', '#d7d9d6', '#3f7a58'];
+    if (!this.map.render.indoor) {
+      if (decor === 'industrial' || decor === 'warehouse' || decor === 'harbor') {
+        const palette = ['#b4532a', '#356f7c', '#c39a2c', '#3e6d88', '#5f7f62'];
+        innerBand(34, (x, z, i) => {
+          if (i % 4 === 0) {
+            addBoxTo('container', palette[i % palette.length], x, 0, z, 6.1, 2.5, 2.5, i * 0.7);
+          } else if (i % 4 === 1) {
+            addBoxTo('furniture', '#8a6b43', x, 0, z, 1.9, 1.5, 1.7, i * 0.4);
+            addBoxTo('furniture', '#a88a5c', x + 0.7, 1.5, z - 0.5, 1.2, 1.1, 1.2, i * 0.9);
+          } else if (i % 4 === 2) {
+            for (let k = 0; k < 4; k++) {
+              addCylTo('furniture', '#3f6b7c', x + (k % 2) * 0.9, 0, z + Math.floor(k / 2) * 0.9, 0.4, 1.1, 10);
+            }
+          } else {
+            addBoxTo('furniture', '#6c6252', x, 0, z, 2.2, 1.1, 1.1, i * 0.5);
+          }
+        });
+      } else if (decor === 'city' || decor === 'parking') {
+        innerBand(26, (x, z, i) => {
+          if (i % 3 === 0) {
+            addBoxTo('car', carColors[i % carColors.length], x, 0, z, 4.2, 1.25, 1.85, i * 0.6);
+            addBoxTo('glass', undefined, x, 1.25, z, 2.3, 0.45, 1.55, i * 0.6);
+          } else if (i % 3 === 1) {
+            addBoxTo('hedge', undefined, x, 0, z, 2.8, 0.65, 1.3);
+            addBoxTo('column', undefined, x, 0, z, 2.4, 0.05, 1.1);
+            addCrownAt(x, 1.5, z, 1.2, 0.9);
+          } else {
+            addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.7, i * 0.3);
+            addBoxTo('column', undefined, x - 0.8, 0, z, 0.16, 0.45, 0.5);
+            addBoxTo('column', undefined, x + 0.8, 0, z, 0.16, 0.45, 0.5);
+          }
+        });
+      } else if (decor === 'park') {
+        innerBand(40, (x, z) => addOuterTree(x, z, 5 + rnd() * 3.5));
+        innerBand(10, (x, z, i) => {
+          addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.7, i * 0.4);
+        });
+      } else if (decor === 'ruins') {
+        innerBand(24, (x, z, i) => {
+          if (i % 3 === 0) {
+            addBoxTo('ruin-wall', undefined, x, 0, z, 6 + rnd() * 8, 2 + rnd() * 4, 1.6, i * 0.3);
+          } else if (i % 3 === 1) {
+            addBoxTo('rock', undefined, x, 0, z, 2 + rnd() * 3, 1 + rnd() * 2, 2 + rnd() * 3, i * 0.5);
+          } else {
+            addCylTo('column', undefined, x, 0, z, 0.5, 2 + rnd() * 3, 8);
+          }
+        });
+      } else if (decor === 'airfield') {
+        innerBand(18, (x, z, i) => {
+          if (i % 2 === 0) addCylTo('backdrop-hay', '#c9ad5e', x, 0, z, 1.25, 1.45, 10);
+          else addBoxTo('furniture', '#7b6b52', x, 0, z, 2.4, 1.1, 1.2, i * 0.4);
+        });
+      } else if (decor === 'desert') {
+        innerBand(20, (x, z, i) => {
+          if (i % 2 === 0) {
+            const h = 5 + rnd() * 4;
+            addCylTo('backdrop-cactus', '#5d7a4a', x, 0, z, 0.65, h, 8);
+            addCylTo('backdrop-cactus', '#5d7a4a', x + 0.95, h * 0.4, z, 0.4, h * 0.35, 6);
+          } else {
+            addConeTo('rock', undefined, x, z, 1.6 + rnd() * 2, 1.2 + rnd() * 1.6, 6);
+          }
+        });
+      } else if (decor === 'village') {
+        innerBand(24, (x, z, i) => {
+          if (i % 3 === 0) {
+            addBoxTo('village-house', undefined, x, 0, z, 5 + rnd() * 3, 2.6, 4 + rnd() * 2);
+          } else if (i % 3 === 1) {
+            addBoxTo('hedge', undefined, x, 0, z, 3 + rnd() * 3, 0.9, 0.9, i * 0.4);
+          } else {
+            const h = 5 + rnd() * 3;
+            addCylTo('tree', undefined, x, 0, z, 0.32, h * 0.5, 6);
+            addCrownAt(x, h * 0.78, z, h * 0.34, 0.95);
+            addCrownAt(x - h * 0.18, h * 0.6, z + h * 0.08, h * 0.24, 0.9);
+          }
+        });
+      } else {
+        innerBand(24, (x, z) => addOuterTree(x, z, 5 + rnd() * 4));
+      }
+    }
+
+    // Airstrip markings, runway lights and perimeter fencing on the big plane maps.
+    if (this.mapId === 'alpine-valley' || this.mapId === 'desert-mesa') {
+      const zMin = this.mapId === 'alpine-valley' ? -166 : -286;
+      const zMax = this.mapId === 'alpine-valley' ? 86 : 8;
+      for (let z = zMin + 4; z <= zMax - 4; z += 12) {
+        addBoxTo('road-marking', '#e8e4d6', 0, 0.025, z, 0.55, 0.015, 5.5);
+      }
+      for (let x = -11; x <= 11; x += 1.62) {
+        addBoxTo('road-marking', '#e8e4d6', x, 0.025, zMin + 5, 0.8, 0.015, 6);
+        addBoxTo('road-marking', '#e8e4d6', x, 0.025, zMax - 5, 0.8, 0.015, 6);
+      }
+      for (let z = zMin; z <= zMax; z += 18) {
+        for (const x of [-15.5, 15.5]) {
+          const g = new THREE.BoxGeometry(0.3, 0.24, 0.3);
+          g.translate(x, 0.32, z);
+          lampGeoms.push(g);
+        }
+      }
+      for (const x of [-18.5, 18.5]) {
+        for (let z = zMin; z <= zMax; z += 10) {
+          addBoxTo('furniture', '#8a7354', x, 0, z, 0.14, 1.15, 0.14);
+          addBoxTo('furniture', '#8a7354', x, 0.52, z + 5, 0.1, 0.1, 9.9);
+          addBoxTo('furniture', '#8a7354', x, 0.86, z + 5, 0.1, 0.1, 9.9);
+        }
+      }
+    }
+
+    // Rooftop units and parapet trim for existing city towers.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'city-building') continue;
+      addBoxTo('column', undefined, col.x, col.y + col.height, col.z, col.width * 0.36, 1.2, col.depth * 0.32);
+      addBoxTo('column', undefined, col.x - col.width * 0.25, col.y + col.height, col.z + col.depth * 0.22, 2.2, 2.0, 2.0);
+      addBoxTo('column', undefined, col.x + col.width * 0.28, col.y + col.height, col.z - col.depth * 0.2, 1.6, 1.4, 1.6);
+    }
+
+    // Indoor dressing: rugs, baseboards, cabinet fronts, cushions and lamps.
+    if (this.map.render.indoor) {
+      for (const col of this.map.colliders) {
+        if (col.kind !== 'box' || col.tag !== 'house-wall') continue;
+        addBoxTo('furniture', '#d9d1c1', col.x, 0.012, col.z, col.width + 0.03, 0.12, col.depth + 0.03);
+      }
+      for (const col of this.map.colliders) {
+        if (col.kind !== 'box' || col.tag !== 'furniture') continue;
+        if (col.height >= 0.85) {
+          const panelColor = col.height > 1.3 ? '#d8dde0' : '#5b4432';
+          const count = col.width > 2.4 ? 3 : 2;
+          for (let k = 0; k < count; k++) {
+            const px = col.x - col.width / 2 + ((k + 0.5) * col.width) / count;
+            addBoxTo('furniture', panelColor, px, col.y + 0.12, col.z + col.depth / 2 + 0.02, col.width / count - 0.12, col.height - 0.25, 0.05);
+            addBoxTo('furniture', '#3c3f42', px, col.y + col.height * 0.55, col.z + col.depth / 2 + 0.06, 0.12, 0.12, 0.06);
+          }
+        } else if (col.width >= 1.2) {
+          const padColor = col.height < 0.55 ? '#cfc5b1' : '#7a6652';
+          addBoxTo('furniture', padColor, col.x, col.y + col.height, col.z, col.width * 0.82, 0.11, col.depth * 0.76);
+        }
+      }
+      const wallX = this.mapId === 'tiny-house' ? 0 : 1.5;
+      addBoxTo('furniture', '#3f4b5a', -4.5, 1.45, -6.4, 1.4, 0.9, 0.05);
+      addBoxTo('furniture', '#7a4038', 4.5, 1.35, -6.4, 1.1, 0.75, 0.05);
+      addBoxTo('furniture', '#41585f', wallX + 0.085, 1.4, 5.1, 0.05, 0.8, 1.2);
+      addBoxTo('furniture', '#8d7c62', 3.5, 0.012, -4.5, 3.0, 0.025, 2.2);
+      addBoxTo('furniture', '#6b4f42', -3.6, 0.012, 4.2, 2.8, 0.025, 2.0);
+      for (const light of this.map.render.pointLights ?? []) {
+        if (light.y < 2) continue;
+        const g = new THREE.CylinderGeometry(0.28, 0.36, 0.12, 14);
+        g.translate(light.x, light.y + 0.2, light.z);
+        lampGeoms.push(g);
+      }
+    }
+
+    // Merge all extra detail buckets.
+    const glassMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: '#9fc4d8',
+        roughness: 0.22,
+        metalness: 0.45,
+        emissive: '#315565',
+        emissiveIntensity: 0.35
+      })
+    );
+    for (const entry of extraBuckets.values()) {
+      if (entry.geoms.length === 0) continue;
+      const merged = mergeGeometries(entry.geoms, false);
+      for (const g of entry.geoms) g.dispose();
+      if (!merged) continue;
+      const mat =
+        entry.tag === 'glass'
+          ? glassMat
+          : materialForTag(entry.tag, entry.color, this.textureCache, this.disposables);
+      const mesh = new THREE.Mesh(this.track(merged), mat);
+      mesh.castShadow = entry.tag !== 'glass';
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    if (crownGeoms.length > 0) {
+      const mergedCrowns = mergeGeometries(crownGeoms, false);
+      for (const g of crownGeoms) g.dispose();
+      if (mergedCrowns) {
+        const mat = this.track(
+          new THREE.MeshStandardMaterial({ color: '#4f7a45', roughness: 0.92, metalness: 0.02 })
+        );
+        const mesh = new THREE.Mesh(this.track(mergedCrowns), mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
       }
     }
     if (lampGeoms.length) {

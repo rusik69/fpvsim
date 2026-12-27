@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CameraMode } from '../data/schemas';
+import type { MapRenderSpec } from '../content/maps';
 
 export type { CameraMode };
 
@@ -31,6 +32,8 @@ export class CameraRig {
   mode: CameraMode = 'fpv';
   private spawn = { x: 0, z: 0, yaw: 0 };
   private bounds = { x: 140, z: 110 };
+  private skyRadius = 560;
+  private overviewCamera: MapRenderSpec['overviewCamera'] | null = null;
   private chasePos = new THREE.Vector3();
   private hasChase = false;
   private tmpForward = new THREE.Vector3();
@@ -43,12 +46,28 @@ export class CameraRig {
   private screenGate = new THREE.Vector3();
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(90, aspect, 0.05, 800);
+    this.camera = new THREE.PerspectiveCamera(90, aspect, 0.03, 900);
   }
 
-  configureEnvironment(spawn: { x: number; z: number; yaw: number }, bounds: { x: number; z: number }): void {
+  configureEnvironment(
+    spawn: { x: number; z: number; yaw: number },
+    bounds: { x: number; z: number },
+    render?: Pick<MapRenderSpec, 'fogFar' | 'overviewCamera'>
+  ): void {
     this.spawn = { ...spawn };
     this.bounds = { ...bounds };
+    this.skyRadius = Math.max(560, (render?.fogFar ?? 560) * 1.8);
+    this.overviewCamera = render?.overviewCamera ?? null;
+    const far = Math.max(
+      900,
+      Math.hypot(bounds.x, bounds.z) * 2.6,
+      this.skyRadius * 1.15
+    );
+    if (this.camera.near !== 0.03 || this.camera.far !== far) {
+      this.camera.near = 0.03;
+      this.camera.far = far;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   setAspect(aspect: number): void {
@@ -66,7 +85,8 @@ export class CameraRig {
     poseQuat: THREE.Quaternion,
     settings: CameraSettingsLike,
     snapChase = false,
-    fpvMount?: FpvMount
+    fpvMount?: FpvMount,
+    chaseMinDistance = 0
   ): void {
     this.mode = settings.mode;
     if (snapChase) this.hasChase = false;
@@ -103,7 +123,7 @@ export class CameraRig {
         cam.fov = 65;
         cam.updateProjectionMatrix();
       }
-      const dist = Math.max(1, Math.min(8, settings.chaseDistance));
+      const dist = Math.max(1, Math.min(12, Math.max(settings.chaseDistance, chaseMinDistance)));
       // Horizontal heading forward, fall back to spawn forward if pointing vertically.
       this.tmpDir.set(this.tmpForward.x, 0, this.tmpForward.z);
       if (this.tmpDir.lengthSq() < 0.001) {
@@ -147,6 +167,14 @@ export class CameraRig {
     if (cam.fov !== 55) {
       cam.fov = 55;
       cam.updateProjectionMatrix();
+    }
+    if (this.overviewCamera) {
+      const [px, py, pz] = this.overviewCamera.position;
+      const [tx, ty, tz] = this.overviewCamera.target;
+      cam.position.set(px, py, pz);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(tx, ty, tz);
+      return;
     }
     cam.position.set(0, this.bounds.x * 1.42, this.bounds.z * 1.45);
     cam.up.set(0, 1, 0);

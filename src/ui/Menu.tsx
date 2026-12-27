@@ -69,7 +69,9 @@ const SMALL_WORDS = [
   'nine',
   'ten',
   'eleven',
-  'twelve'
+  'twelve',
+  'thirteen',
+  'fourteen'
 ];
 
 function countWord(n: number, capitalized = false): string {
@@ -198,6 +200,31 @@ const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] 
     kicker: 'ABANDONED WORKS',
     body: 'Roofless ruined halls, broken walls, rubble and tall chimney over open ground.',
     facts: ['Playable bounds X ±125 m · Z ±95 m', 'Open ruin courtyards and broken-wall portals', 'Spawn (0, 0), facing north']
+  },
+  'alpine-valley': {
+    kicker: 'VALLEY AIRFIELD',
+    body: 'Grass strip, farm sheds, wind turbines, railway bridge and lake in a wide valley.',
+    facts: ['Playable bounds X ±600 m · Z ±450 m', 'Long-range plane and drone flying', 'Spawn (0, 0), facing north']
+  },
+  'desert-mesa': {
+    kicker: 'DESERT CANYON',
+    body: 'Red-rock mesa tunnel, stepped pyramids, rock spires and desert airstrip.',
+    facts: ['Playable bounds X ±600 m · Z ±450 m', 'Long-range plane and drone flying', 'Spawn (0, 0), facing north']
+  },
+  'suburb-village': {
+    kicker: 'VILLAGE GREEN',
+    body: 'Clapboard houses, church, shop, hedged gardens, roads, pond and trees.',
+    facts: ['Playable bounds X ±300 m · Z ±240 m', 'Plane and drone village loop', 'Spawn (0, 0), facing north']
+  },
+  'tiny-house': {
+    kicker: 'INDOOR HOUSE',
+    body: 'Four-room house interior with doors, kitchen, living room, bedroom and bathroom.',
+    facts: ['Playable bounds X ±7.5 m · Z ±6.5 m', 'Tiny Whoop indoor flying', 'Free Flight only']
+  },
+  'tiny-flat': {
+    kicker: 'INDOOR FLAT',
+    body: 'One-bedroom apartment with kitchen, living room, bath and narrow doorways.',
+    facts: ['Playable bounds X ±6 m · Z ±5 m', 'Tiny Whoop indoor flying', 'Free Flight only']
   }
 };
 
@@ -208,6 +235,7 @@ export function FreeFlightScreen() {
   const updateSettings = useAppStore((s) => s.updateSettings);
   const settingsOpen = useAppStore((s) => s.settingsOpen);
   const aircraft = getAircraftSpec(settings.flight.aircraftId);
+  const wingSelected = aircraft.kind === 'wing';
   return (
     <div className="screen">
       <TopBar onBack={() => goScreen('menu')} />
@@ -232,18 +260,26 @@ export function FreeFlightScreen() {
             <p className="field-hint" data-testid="selected-aircraft-name">
               {`Selected: ${aircraft.name} · ${AIRCRAFT_CLASS_LABELS[aircraft.class]}`}
             </p>
+            {wingSelected ? (
+              <p className="field-hint" data-testid="indoor-wing-hint">
+                Indoor maps are for multirotors — pick a drone or tiny whoop to fly inside.
+              </p>
+            ) : null}
           </div>
         )}
         <div className="map-grid">
           {(Object.keys(MAP_DEFS) as MapId[]).map((id) => {
             const map = MAP_DEFS[id];
             const blurb = MAP_BLURBS[id];
+            const indoor = map.render.indoor === true;
+            const indoorBlocked = indoor && wingSelected;
             return (
-              <article key={id} className={`map-card map-${id}`}>
+              <article key={id} className={`map-card map-${id}${indoor ? ' map-indoor' : ''}`}>
                 <div className="map-card-art" aria-hidden="true">
                   <span className="map-card-sky" />
                   <span className="map-card-horizon" />
                   <span className="map-card-marker">{blurb.kicker}</span>
+                  {indoor ? <span className="map-card-badge">Tiny Whoop</span> : null}
                 </div>
                 <div className="map-card-body">
                   <h2>{map.name}</h2>
@@ -257,6 +293,8 @@ export function FreeFlightScreen() {
                     type="button"
                     className="btn btn-primary"
                     data-testid={`start-free-${id}`}
+                    disabled={indoorBlocked}
+                    title={indoorBlocked ? 'Indoor maps are for multirotors' : undefined}
                     onClick={() => startFlight({ kind: 'free', mapId: id })}
                   >
                     Start Free Flight

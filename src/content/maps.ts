@@ -21,7 +21,18 @@ export type MapTag =
   | 'city-building'
   | 'tree'
   | 'parking-slab'
-  | 'ruin-wall';
+  | 'ruin-wall'
+  | 'village-house'
+  | 'roof-pitched'
+  | 'house-wall'
+  | 'furniture'
+  | 'ceiling'
+  | 'rock'
+  | 'wind-turbine'
+  | 'bridge'
+  | 'car'
+  | 'hedge'
+  | 'pyramid';
 
 export interface BoxColliderDef {
   kind: 'box';
@@ -52,7 +63,19 @@ export interface CylinderColliderDef {
 export type MapColliderDef = BoxColliderDef | CylinderColliderDef;
 
 export interface MapRenderSpec {
-  groundStyle: 'industrial' | 'harbor' | 'city' | 'park' | 'warehouse' | 'parking' | 'ruins';
+  groundStyle:
+    | 'industrial'
+    | 'harbor'
+    | 'city'
+    | 'park'
+    | 'warehouse'
+    | 'parking'
+    | 'ruins'
+    | 'suburb'
+    | 'desert'
+    | 'farm'
+    | 'wood'
+    | 'carpet';
   skyTop: string;
   skyUpper: string;
   skyHorizon: string;
@@ -73,7 +96,21 @@ export interface MapRenderSpec {
     | { kind: 'harbor'; edgeZ: number };
   paths?: { x: number; z: number; width: number; depth: number; yaw: number; color: string }[];
   pointLights?: { x: number; y: number; z: number; color: string; intensity: number; distance: number }[];
-  decor: 'industrial' | 'harbor' | 'city' | 'park' | 'warehouse' | 'parking' | 'ruins';
+  decor:
+    | 'industrial'
+    | 'harbor'
+    | 'city'
+    | 'park'
+    | 'warehouse'
+    | 'parking'
+    | 'ruins'
+    | 'village'
+    | 'airfield'
+    | 'desert'
+    | 'indoor';
+  fence?: boolean;
+  indoor?: boolean;
+  overviewCamera?: { position: [number, number, number]; target: [number, number, number] };
 }
 
 export interface MapDef {
@@ -434,6 +471,288 @@ const ruinWorksColliders: MapColliderDef[] = [
   cyl('rw-lamp-e', 50, -90, 0.3, 10, 'lamppost')
 ];
 
+function steppedPyramid(
+  prefix: string,
+  x: number,
+  z: number,
+  sizes: number[],
+  stepH: number
+): BoxColliderDef[] {
+  return sizes.map((size, i) =>
+    box(`${prefix}-${i}`, x, z, size, size, stepH, 'pyramid', { y: i * stepH })
+  );
+}
+
+const ALPINE_TREES: [number, number][] = [
+  [-420, -300],
+  [-380, -240],
+  [-460, -160],
+  [-390, -80],
+  [-430, 40],
+  [-360, 180],
+  [-460, 300],
+  [-380, 360],
+  [420, -320],
+  [470, -220],
+  [390, -160],
+  [450, -40],
+  [410, 120],
+  [460, 260],
+  [380, 340],
+  [440, 400],
+  [-320, -120],
+  [-280, -40],
+  [-220, -200],
+  [-140, -100],
+  [-90, -50],
+  [-30, -180],
+  [40, -210],
+  [120, -120],
+  [180, -60],
+  [260, -160],
+  [340, -60],
+  [420, 40],
+  [300, 220],
+  [200, 320],
+  [60, 320],
+  [-60, 260],
+  [-180, 260],
+  [-320, 220],
+  [-380, 140],
+  [-340, 20],
+  [-300, -280],
+  [-200, -320],
+  [-100, -340],
+  [20, -350],
+  [140, -360],
+  [260, -380],
+  [360, -260],
+  [220, -240],
+  [-240, -160],
+  [-160, -160],
+  [-80, -140],
+  [-40, -230],
+  [-160, -60],
+  [-240, -100],
+  [-360, -220],
+  [-340, 100],
+  [-260, 100],
+  [-200, 200],
+  [-100, 180],
+  [60, 160],
+  [120, 60],
+  [80, -40],
+  [180, -200],
+  [280, -240],
+  [360, -180],
+  [400, -80],
+  [360, 120],
+  [220, 160],
+  [160, 260],
+  [-220, 300],
+  [300, -300],
+  [-40, -300]
+];
+
+const alpineValleyColliders: MapColliderDef[] = [
+  box('av-farmhouse', 60, -210, 26, 16, 8, 'village-house'),
+  box('av-barn', 110, -210, 30, 18, 10, 'warehouse'),
+  cyl('av-silo', 132, -210, 3.5, 14, 'stack'),
+  ...hangar({ id: 'av-hangar', x: -80, z: -230, width: 36, depth: 26, height: 9, tunnel: 'z', doorWidth: 18, doorHeight: 6 }),
+  box('av-control-tower', -120, -230, 8, 8, 16, 'village-house'),
+  box('av-bridge', -150, 80, 10, 70, 2, 'bridge', { y: 6 }),
+  cyl('av-bridge-support-a', -150, 50, 1.2, 6, 'column'),
+  cyl('av-bridge-support-b', -150, 110, 1.2, 6, 'column'),
+  cyl('av-turbine-a', -260, -260, 1.8, 48, 'wind-turbine'),
+  cyl('av-turbine-b', -260, 0, 1.8, 48, 'wind-turbine'),
+  cyl('av-turbine-c', -260, 220, 1.8, 48, 'wind-turbine'),
+  ...ALPINE_TREES.map(([x, z], i) => cyl(`av-tree-${i}`, x, z, 0.5, 6, 'tree'))
+];
+
+const DESERT_SPIRES: [string, number, number, number, number][] = [
+  ['dm-spire-a', 360, -220, 8, 38],
+  ['dm-spire-b', 380, 220, 10, 42],
+  ['dm-spire-c', -420, 320, 12, 44],
+  ['dm-spire-d', -360, -340, 9, 36],
+  ['dm-spire-e', 420, -120, 7, 30],
+  ['dm-spire-f', -150, -200, 7, 28],
+  ['dm-spire-g', 160, -160, 7, 30],
+  ['dm-spire-h', -120, 120, 5, 22],
+  ['dm-spire-i', 120, 140, 6, 25],
+  ['dm-spire-j', 340, 260, 9, 36],
+  ['dm-spire-k', -420, -180, 8, 32],
+  ['dm-spire-l', -320, -100, 7, 28],
+  ['dm-spire-m', 480, 100, 8, 30],
+  ['dm-spire-n', 30, 280, 5, 22]
+];
+
+const desertMesaColliders: MapColliderDef[] = [
+  box('dm-mesa-w', -72, -140, 64, 220, 75, 'rock'),
+  box('dm-mesa-e', 72, -140, 64, 220, 75, 'rock'),
+  box('dm-mesa-roof', 0, -140, 208, 220, 35, 'rock', { y: 70 }),
+  ...steppedPyramid('dm-pyramid-a', 220, 60, [60, 44, 28], 12),
+  ...steppedPyramid('dm-pyramid-b', -220, 180, [50, 36, 22], 10),
+  ...steppedPyramid('dm-pyramid-c', -260, -220, [40, 28, 16], 8),
+  ...DESERT_SPIRES.map(([id, x, z, r, h]) => cyl(id, x, z, r, h, 'rock')),
+  box('dm-boulder-a', -200, -40, 10, 10, 8, 'rock'),
+  box('dm-boulder-b', -230, -80, 8, 8, 6, 'rock'),
+  box('dm-boulder-c', 180, 180, 12, 12, 10, 'rock'),
+  box('dm-boulder-d', 260, -260, 14, 14, 12, 'rock'),
+  box('dm-boulder-e', -320, 300, 16, 16, 14, 'rock'),
+  box('dm-boulder-f', 420, 0, 12, 12, 10, 'rock'),
+  box('dm-boulder-g', -150, 260, 10, 10, 8, 'rock'),
+  box('dm-boulder-h', 360, 320, 12, 12, 10, 'rock')
+];
+
+const VILLAGE_SIDE_HOUSES: [number, number][] = [
+  [-260, -180], [-215, -180], [-260, -100], [-215, -100],
+  [-260, 100], [-215, 100], [-260, 180], [-215, 180],
+  [215, -180], [260, -180], [215, -100], [260, -100],
+  [215, 100], [260, 100], [215, 180], [260, 180],
+  [-170, -95], [170, -95], [-105, -110], [105, -110],
+  [-170, 95], [170, 95], [-105, 110], [105, 110],
+  [-45, -130], [45, -130], [-45, 130], [45, 130]
+];
+
+const VILLAGE_ROW_HOUSES: [number, number][] = [
+  [-140, -215], [-70, -215], [70, -215], [140, -215],
+  [-140, 215], [-70, 215], [70, 215], [140, 215]
+];
+
+const VILLAGE_TREES: [number, number][] = [
+  [-90, -90], [90, -90], [-90, 90], [90, 90],
+  [-190, 0], [190, 0], [-150, -170], [150, -170],
+  [-150, 170], [150, 170], [0, -190], [0, 190],
+  [-60, -50], [60, -50], [-60, 50], [60, 50],
+  [-240, -140], [-240, -60], [-240, 60], [-240, 140],
+  [-180, -140], [-180, -60], [-180, 60], [-180, 140],
+  [240, -140], [240, -60], [240, 60], [240, 140],
+  [180, -140], [180, -60], [180, 60], [180, 140],
+  [-100, -180], [-35, -180], [35, -180], [100, -180],
+  [-100, 180], [-35, 180], [35, 180], [100, 180],
+  [-110, -70], [-110, 70], [110, -70], [110, 70],
+  [-200, -60], [-200, 60], [200, -60], [200, 60],
+  [-160, -30], [-160, 30], [160, -30], [160, 30],
+  [-90, -160], [90, -160], [-90, 160], [90, 160],
+  [-30, -110], [30, -110], [-30, 110], [30, 110],
+  [-250, -40], [-250, 40], [250, -40], [250, 40],
+  [-140, -12], [140, -12], [-140, 12], [140, 12],
+  [-70, -140], [70, -140], [-70, 140], [70, 140]
+];
+
+const VILLAGE_CAR_COLORS = ['#b84a3c', '#3f6fa3', '#d1b24a', '#d7d9d6', '#3f7a58', '#7c8790'];
+
+const villageColliders: MapColliderDef[] = [
+  ...VILLAGE_SIDE_HOUSES.map(([x, z], i) => box(`sv-house-${i}`, x, z, 14, 11, 6, 'village-house')),
+  ...VILLAGE_ROW_HOUSES.map(([x, z], i) => box(`sv-row-house-${i}`, x, z, 14, 11, 6, 'village-house')),
+  box('sv-church', 40, -30, 18, 24, 10, 'village-house'),
+  box('sv-church-tower', 40, -44, 6, 6, 18, 'village-house'),
+  box('sv-shop', 60, 30, 14, 12, 6, 'village-house'),
+  // Road-edge hedges, kept clear of the central cross-road and driveways.
+  ...[-8, 8].flatMap((x, side) =>
+    [-150, -95, 95, 150].map((z, j) =>
+      box(`sv-hedge-${side}-${j}`, x, z, 0.9, 42, 0.8, 'hedge')
+    )
+  ),
+  ...[-5.8, 5.8].flatMap((z, side) =>
+    [-180, -110, 110, 180].map((x, j) =>
+      box(`sv-hedge-cross-${side}-${j}`, x, z, 46, 0.9, 0.8, 'hedge')
+    )
+  ),
+  // Parked cars in driveways beside the outer and row houses.
+  ...([
+    [-200, -168],
+    [-200, 108],
+    [200, -168],
+    [200, 108],
+    [-125, -200],
+    [125, 200],
+    [-200, -205],
+    [-200, 205],
+    [200, -205],
+    [200, 205],
+    [-130, -195],
+    [130, -195],
+    [-130, 195],
+    [130, 195],
+    [-190, -95],
+    [190, -95],
+    [-85, -130],
+    [85, -130],
+    [-85, 130],
+    [85, 130]
+  ] as [number, number][]).map(([x, z], i) =>
+    box(`sv-car-${i}`, x, z, 4, 2, 1.5, 'car', { color: VILLAGE_CAR_COLORS[i % VILLAGE_CAR_COLORS.length] })
+  ),
+  ...VILLAGE_TREES.map(([x, z], i) => cyl(`sv-tree-${i}`, x, z, 0.45, 5, 'tree')),
+  ...([-8.4, 8.4] as const).flatMap((x, side) =>
+    [-170, -115, -55, 55, 115, 170].map((z, j) =>
+      cyl(`sv-lamp-${side}-${j}`, x, z, 0.2, 6, 'lamppost')
+    )
+  ).slice(0, 10)
+];
+
+const tinyHouseFurniture: [string, number, number, number, number, number][] = [
+  ['sofa', -4.5, -4.5, 2.6, 0.9, 0.75],
+  ['coffee-table', -3.5, -1.5, 1.2, 0.8, 0.45],
+  ['tv-unit', -6.9, -2.5, 0.35, 1.6, 0.6],
+  ['kitchen-counter', 4.5, -5.9, 4.2, 0.65, 0.9],
+  ['fridge', 6.85, -5.9, 0.7, 0.7, 1.85],
+  ['island', 3.5, -2.5, 1.6, 0.8, 0.9],
+  ['bed', -4.5, 4.6, 2.2, 1.7, 0.5],
+  ['wardrobe', -6.85, 4.8, 0.65, 1.8, 2.1],
+  ['desk', -1.5, 5.8, 1.4, 0.6, 0.75],
+  ['tub', 5.8, 5.4, 1.6, 0.8, 0.55],
+  ['sink', 2, 5.9, 0.9, 0.5, 0.85],
+  ['shelf', 6.85, 2.2, 0.3, 1.6, 1.4]
+];
+
+const tinyHouseColliders: MapColliderDef[] = [
+  box('th-wall-n', 0, -6.5, 15, 0.15, 2.7, 'house-wall'),
+  box('th-wall-s', 0, 6.5, 15, 0.15, 2.7, 'house-wall'),
+  box('th-wall-w', -7.5, 0, 0.15, 13, 2.7, 'house-wall'),
+  box('th-wall-e', 7.5, 0, 0.15, 13, 2.7, 'house-wall'),
+  box('th-ceiling', 0, 0, 15, 13, 0.12, 'ceiling', { y: 2.7 }),
+  box('th-wall-x-a', 0, -4.5, 0.15, 4, 2.7, 'house-wall'),
+  box('th-wall-x-b', 0, 1, 0.15, 5, 2.7, 'house-wall'),
+  box('th-wall-x-c', 0, 5.5, 0.15, 2, 2.7, 'house-wall'),
+  box('th-wall-z-a', -5.5, 1.5, 4, 0.15, 2.7, 'house-wall'),
+  box('th-wall-z-b', 0.25, 1.5, 5.5, 0.15, 2.7, 'house-wall'),
+  box('th-wall-z-c', 5.75, 1.5, 3.5, 0.15, 2.7, 'house-wall'),
+  ...tinyHouseFurniture.map(([name, x, z, w, d, h]) =>
+    box(`th-furn-${name}`, x, z, w, d, h, 'furniture')
+  )
+];
+
+const tinyFlatFurniture: [string, number, number, number, number, number][] = [
+  ['sofa', -3.5, -4.2, 2.4, 0.85, 0.7],
+  ['tv-unit', -5.85, -2.5, 0.3, 1.4, 0.55],
+  ['coffee-table', -1.5, -2.5, 1.1, 0.6, 0.4],
+  ['counter', -3.5, 4.7, 3.8, 0.6, 0.9],
+  ['fridge', -5.85, 4.7, 0.65, 0.65, 1.8],
+  ['island', -1, 3, 1.4, 0.7, 0.9],
+  ['bed', 4, 3.2, 1.6, 2, 0.5],
+  ['wardrobe', 5.75, 4.5, 0.6, 1.4, 2],
+  ['tub', 4.7, -4.2, 1.5, 0.8, 0.5],
+  ['sink', 2.2, -4.6, 0.8, 0.5, 0.85]
+];
+
+const tinyFlatColliders: MapColliderDef[] = [
+  box('tf-wall-n', 0, -5, 12, 0.12, 2.6, 'house-wall'),
+  box('tf-wall-s', 0, 5, 12, 0.12, 2.6, 'house-wall'),
+  box('tf-wall-w', -6, 0, 0.12, 10, 2.6, 'house-wall'),
+  box('tf-wall-e', 6, 0, 0.12, 10, 2.6, 'house-wall'),
+  box('tf-ceiling', 0, 0, 12, 10, 0.1, 'ceiling', { y: 2.6 }),
+  box('tf-wall-x-a', 1.5, -3, 0.12, 4, 2.6, 'house-wall'),
+  box('tf-wall-x-b', 1.5, 1.5, 0.12, 3, 2.6, 'house-wall'),
+  box('tf-wall-x-c', 1.5, 4.5, 0.12, 1, 2.6, 'house-wall'),
+  box('tf-wall-z-a', -4, 0, 4, 0.12, 2.6, 'house-wall'),
+  box('tf-wall-z-b', 0.25, 0, 2.5, 0.12, 2.6, 'house-wall'),
+  ...tinyFlatFurniture.map(([name, x, z, w, d, h]) =>
+    box(`tf-furn-${name}`, x, z, w, d, h, 'furniture')
+  )
+];
+
 export const MAP_DEFS: Record<MapId, MapDef> = {
   'foundry-yard': {
     id: 'foundry-yard',
@@ -636,6 +955,180 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       sunPos: [50, 75, -30],
       fenceColor: '#736a59',
       decor: 'ruins'
+    }
+  },
+  'alpine-valley': {
+    id: 'alpine-valley',
+    name: 'Alpine Valley',
+    bounds: MAP_BOUNDS['alpine-valley'],
+    spawn: { x: 0, z: 0, yaw: 0 },
+    colliders: alpineValleyColliders,
+    render: {
+      groundStyle: 'farm',
+      skyTop: '#4a7fb1',
+      skyUpper: '#8fb6d6',
+      skyHorizon: '#f4d8a8',
+      skyLower: '#7d9360',
+      background: '#7fa3bd',
+      fogColor: '#c8d6cf',
+      fogNear: 180,
+      fogFar: 1500,
+      hemiSky: '#e4eef3',
+      hemiGround: '#53663f',
+      ambient: 1.45,
+      sunColor: '#ffe2ad',
+      sunIntensity: 1.8,
+      sunPos: [180, 260, 120],
+      fenceColor: '#66735a',
+      water: { kind: 'pond', x: -260, z: 150, width: 200, depth: 120 },
+      paths: [
+        { x: 0, z: -40, width: 26, depth: 260, yaw: 0, color: '#3d4245' },
+        { x: 30, z: -40, width: 8, depth: 200, yaw: 0, color: '#51575a' },
+        { x: -150, z: 80, width: 6, depth: 420, yaw: 0, color: '#b9a27a' }
+      ],
+      overviewCamera: { position: [0, 280, 380], target: [0, 0, -30] },
+      decor: 'airfield'
+    }
+  },
+  'desert-mesa': {
+    id: 'desert-mesa',
+    name: 'Red Mesa',
+    bounds: MAP_BOUNDS['desert-mesa'],
+    spawn: { x: 0, z: 0, yaw: 0 },
+    colliders: desertMesaColliders,
+    render: {
+      groundStyle: 'desert',
+      skyTop: '#2f648c',
+      skyUpper: '#7fa7c7',
+      skyHorizon: '#f3c59a',
+      skyLower: '#b07a52',
+      background: '#c48a5c',
+      fogColor: '#d9b38c',
+      fogNear: 160,
+      fogFar: 1300,
+      hemiSky: '#f1e3cf',
+      hemiGround: '#6b4f38',
+      ambient: 1.4,
+      sunColor: '#ffd9a0',
+      sunIntensity: 1.9,
+      sunPos: [-180, 240, 100],
+      fenceColor: '#8c6c52',
+      paths: [
+        { x: 0, z: -140, width: 30, depth: 300, yaw: 0, color: '#4b4038' },
+        { x: 220, z: 40, width: 8, depth: 360, yaw: 0, color: '#8c7458' }
+      ],
+      overviewCamera: { position: [0, 280, 380], target: [0, 10, -40] },
+      decor: 'desert'
+    }
+  },
+  'suburb-village': {
+    id: 'suburb-village',
+    name: 'Maple Village',
+    bounds: MAP_BOUNDS['suburb-village'],
+    spawn: { x: 0, z: 0, yaw: 0 },
+    colliders: villageColliders,
+    render: {
+      groundStyle: 'suburb',
+      skyTop: '#5587b5',
+      skyUpper: '#9bbdd8',
+      skyHorizon: '#f0d5a6',
+      skyLower: '#7b8f67',
+      background: '#86a8c0',
+      fogColor: '#cbd5cd',
+      fogNear: 140,
+      fogFar: 800,
+      hemiSky: '#e7efe7',
+      hemiGround: '#586346',
+      ambient: 1.45,
+      sunColor: '#ffe1b0',
+      sunIntensity: 1.7,
+      sunPos: [120, 180, 80],
+      fenceColor: '#5f6a56',
+      water: { kind: 'pond', x: -160, z: -140, width: 70, depth: 45 },
+      paths: [
+        { x: 0, z: 0, width: 12, depth: 420, yaw: 0, color: '#3f4448' },
+        { x: 0, z: 0, width: 420, depth: 10, yaw: 0, color: '#3f4448' },
+        { x: 9, z: 0, width: 2, depth: 420, yaw: 0, color: '#a9aaa2' },
+        { x: 0, z: 7, width: 420, depth: 2, yaw: 0, color: '#a9aaa2' }
+      ],
+      pointLights: [
+        { x: -90, y: 5, z: -70, color: '#ffd6a0', intensity: 55, distance: 70 },
+        { x: 90, y: 5, z: -70, color: '#ffd6a0', intensity: 55, distance: 70 },
+        { x: -90, y: 5, z: 70, color: '#ffd6a0', intensity: 55, distance: 70 },
+        { x: 90, y: 5, z: 70, color: '#ffd6a0', intensity: 55, distance: 70 }
+      ],
+      overviewCamera: { position: [0, 190, 250], target: [0, 0, 0] },
+      decor: 'village'
+    }
+  },
+  'tiny-house': {
+    id: 'tiny-house',
+    name: 'Tiny House',
+    bounds: MAP_BOUNDS['tiny-house'],
+    spawn: { x: -3, z: -2.6, yaw: 0 },
+    colliders: tinyHouseColliders,
+    render: {
+      groundStyle: 'wood',
+      indoor: true,
+      fence: false,
+      skyTop: '#9aa7ad',
+      skyUpper: '#c4cdd0',
+      skyHorizon: '#e8e4da',
+      skyLower: '#a79c8c',
+      background: '#b9c2c4',
+      fogColor: '#d5d8d2',
+      fogNear: 6,
+      fogFar: 35,
+      hemiSky: '#fff3dd',
+      hemiGround: '#6f6250',
+      ambient: 1.5,
+      sunColor: '#ffe9c7',
+      sunIntensity: 1.2,
+      sunPos: [8, 12, 6],
+      fenceColor: '#000000',
+      pointLights: [
+        { x: -3.75, y: 2.45, z: -2.5, color: '#ffe8c4', intensity: 8, distance: 10 },
+        { x: 3.75, y: 2.45, z: -2.5, color: '#ffe8c4', intensity: 8, distance: 10 },
+        { x: -3.5, y: 2.45, z: 4, color: '#ffe8c4', intensity: 8, distance: 10 },
+        { x: 3.5, y: 2.45, z: 4, color: '#ffe8c4', intensity: 8, distance: 10 }
+      ],
+      overviewCamera: { position: [0, 14, 11], target: [0, 0.5, 0] },
+      decor: 'indoor'
+    }
+  },
+  'tiny-flat': {
+    id: 'tiny-flat',
+    name: 'Tiny Flat',
+    bounds: MAP_BOUNDS['tiny-flat'],
+    spawn: { x: -2, z: -2, yaw: 0 },
+    colliders: tinyFlatColliders,
+    render: {
+      groundStyle: 'carpet',
+      indoor: true,
+      fence: false,
+      skyTop: '#a4aeb4',
+      skyUpper: '#c9d1d3',
+      skyHorizon: '#e9e3d8',
+      skyLower: '#9f958a',
+      background: '#bcc4c6',
+      fogColor: '#d8dad5',
+      fogNear: 5,
+      fogFar: 28,
+      hemiSky: '#fff1dc',
+      hemiGround: '#6b6153',
+      ambient: 1.5,
+      sunColor: '#ffe6c4',
+      sunIntensity: 1.1,
+      sunPos: [7, 10, 5],
+      fenceColor: '#000000',
+      pointLights: [
+        { x: -3, y: 2.35, z: -2.5, color: '#ffe8c4', intensity: 7, distance: 8 },
+        { x: 3.8, y: 2.35, z: -2.5, color: '#ffe8c4', intensity: 7, distance: 8 },
+        { x: -3, y: 2.35, z: 2.5, color: '#ffe8c4', intensity: 7, distance: 8 },
+        { x: 3.8, y: 2.35, z: 2.5, color: '#ffe8c4', intensity: 7, distance: 8 }
+      ],
+      overviewCamera: { position: [0, 11, 9], target: [0, 0.4, 0] },
+      decor: 'indoor'
     }
   }
 };

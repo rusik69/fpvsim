@@ -103,6 +103,16 @@ describe('analytic gate crossing', () => {
     expect(evaluateGateCrossing(0, 3.1, -18, 0, 3.1, -22, gate1, GROUND_CENTER_Y, out)).toBe(true);
     expect(out.passed).toBe(true);
   });
+
+  it('scales the aperture and centre height for large gates', () => {
+    const big: GateObject = { id: 'big', type: 'gate', x: 0, y: 10, z: -20, yaw: 0, scale: 4 };
+    const centerY = 10 + 1.1 * 4;
+    expect(testGateCrossing({ px: 0, py: centerY, pz: -18, cx: 0, cy: centerY, cz: -22 }, big).passed).toBe(true);
+    expect(testGateCrossing({ px: 4.4, py: centerY, pz: -18, cx: 4.4, cy: centerY, cz: -22 }, big).passed).toBe(true);
+    expect(testGateCrossing({ px: 4.7, py: centerY, pz: -18, cx: 4.7, cy: centerY, cz: -22 }, big).passed).toBe(false);
+    expect(testGateCrossing({ px: 0, py: centerY, pz: -18, cx: 0, cy: centerY, cz: -22 }, gate1).passed).toBe(false);
+    expect(testGateCrossing({ px: 0, py: 3.1, pz: -18, cx: 0, cy: 3.1, cz: -22 }, big).passed).toBe(false);
+  });
 });
 
 describe('race lifecycle and ordered gates', () => {

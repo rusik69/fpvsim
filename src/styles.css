@@ -615,6 +615,102 @@ p {
   opacity: 0.82;
 }
 
+.map-alpine-valley .map-card-art {
+  background: linear-gradient(180deg, #4a7fb1 0%, #8fb6d6 38%, #f4d8a8 39%, #7d9360 100%);
+}
+
+.map-alpine-valley .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 0;
+  height: 62%;
+  background:
+    linear-gradient(135deg, transparent 0 46%, #5c7460 46% 100%) 8% 20% / 34% 90% no-repeat,
+    linear-gradient(225deg, transparent 0 46%, #6d8567 46% 100%) 36% 32% / 30% 78% no-repeat,
+    linear-gradient(135deg, transparent 0 46%, #7a8f73 46% 100%) 68% 14% / 30% 96% no-repeat,
+    linear-gradient(180deg, transparent 0 68%, #5f8a4c 68% 100%);
+  opacity: 0.9;
+}
+
+.map-desert-mesa .map-card-art {
+  background: linear-gradient(180deg, #2f648c 0%, #7fa7c7 40%, #f3c59a 41%, #c48a5c 100%);
+}
+
+.map-desert-mesa .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 0;
+  height: 60%;
+  background:
+    linear-gradient(135deg, transparent 0 48%, #8f5d42 48% 100%) 12% 28% / 36% 72% no-repeat,
+    linear-gradient(225deg, transparent 0 48%, #a66f4c 48% 100%) 48% 20% / 38% 80% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7e5139 48% 100%) 76% 40% / 24% 60% no-repeat,
+    linear-gradient(180deg, transparent 0 76%, #a9744e 76% 100%);
+  opacity: 0.92;
+}
+
+.map-suburb-village .map-card-art {
+  background: linear-gradient(180deg, #5587b5 0%, #9bbdd8 40%, #f0d5a6 41%, #7b8f67 100%);
+}
+
+.map-suburb-village .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 0;
+  height: 58%;
+  background:
+    linear-gradient(180deg, transparent 0 24%, #c7a98d 24% 62%, #8e4d3a 62% 72%, transparent 72%) 6% 20% / 20% 78% no-repeat,
+    linear-gradient(180deg, transparent 0 34%, #d9c9a8 34% 64%, #6c4034 64% 74%, transparent 74%) 32% 12% / 22% 86% no-repeat,
+    linear-gradient(180deg, transparent 0 30%, #b9c0c2 30% 62%, #554a44 62% 72%, transparent 72%) 62% 22% / 18% 76% no-repeat,
+    linear-gradient(180deg, transparent 0 40%, #d3b592 40% 64%, #79503f 64% 74%, transparent 74%) 80% 18% / 18% 80% no-repeat,
+    linear-gradient(180deg, transparent 0 74%, #4f7a45 74% 100%);
+  opacity: 0.9;
+}
+
+.map-tiny-house .map-card-art {
+  background: linear-gradient(180deg, #c4cdd0 0%, #e8e4da 34%, #b08a62 35%, #7d5d40 100%);
+}
+
+.map-tiny-house .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 0;
+  height: 64%;
+  background:
+    linear-gradient(180deg, transparent 0 34%, #9a6f4a 34% 48%, transparent 48%) 6% 0 / 28% 100% no-repeat,
+    linear-gradient(180deg, transparent 0 18%, #d7c6a8 18% 54%, #7c5436 54% 66%, transparent 66%) 44% 0 / 26% 100% no-repeat,
+    linear-gradient(180deg, transparent 0 44%, #76808a 44% 60%, transparent 60%) 78% 0 / 20% 100% no-repeat,
+    linear-gradient(180deg, transparent 0 72%, #5e432c 72% 100%);
+  opacity: 0.88;
+}
+
+.map-tiny-flat .map-card-art {
+  background: linear-gradient(180deg, #c9d1d3 0%, #e9e3d8 36%, #a69480 37%, #736556 100%);
+}
+
+.map-tiny-flat .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  bottom: 0;
+  height: 62%;
+  background:
+    linear-gradient(180deg, transparent 0 28%, #7c827f 28% 54%, transparent 54%) 4% 0 / 24% 100% no-repeat,
+    linear-gradient(180deg, transparent 0 16%, #b98f68 16% 48%, #d9c4a2 48% 58%, transparent 58%) 36% 0 / 28% 100% no-repeat,
+    linear-gradient(180deg, transparent 0 36%, #8a6b4e 36% 58%, transparent 58%) 72% 0 / 22% 100% no-repeat,
+    linear-gradient(180deg, transparent 0 74%, #6b5847 74% 100%);
+  opacity: 0.9;
+}
+
 .aircraft-picker {
   margin-top: 22px;
   padding: 16px 18px;
@@ -650,6 +746,21 @@ p {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
+}
+
+.map-card-badge {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--cyan-soft);
+  border: 1px solid rgba(56, 211, 232, 0.55);
+  color: var(--cyan);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .map-card-body {

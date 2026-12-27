@@ -39,7 +39,7 @@ describe('built-in race gate pass-through', () => {
   });
 
   it('sweeps every centerline leg without hitting gates or map geometry', () => {
-    expect(BUILTIN_TRACKS).toHaveLength(11);
+    expect(BUILTIN_TRACKS).toHaveLength(14);
     for (const track of BUILTIN_TRACKS) {
       const world = new RunCollisionWorld(track.mapId);
       try {

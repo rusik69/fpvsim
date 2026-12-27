@@ -103,6 +103,71 @@ describe('Rapier static collision queries', () => {
     ruin.dispose();
   });
 
+  it('supports the alpine valley, desert mesa and village landmark colliders', () => {
+    const alpine = new RunCollisionWorld('alpine-valley');
+    expect(alpine.sweepSphere(40, 4, -210, 80, 4, -210, DRONE_RADIUS)).toBe(true);
+    expect(alpine.sweepSphere(-263, 5, -260, -257, 5, -260, DRONE_RADIUS)).toBe(true);
+    expect(alpine.sweepSphere(-150, 7, 70, -150, 7, 90, DRONE_RADIUS)).toBe(true);
+    expect(alpine.sweepSphere(-150, 3, 60, -150, 3, 80, DRONE_RADIUS)).toBe(false);
+    expect(alpine.sweepSphere(0, 2, 0, 0, 2, -40, DRONE_RADIUS)).toBe(false);
+    alpine.dispose();
+
+    const mesa = new RunCollisionWorld('desert-mesa');
+    expect(mesa.sweepSphere(0, 35, 0, 0, 35, -250, DRONE_RADIUS)).toBe(false);
+    expect(mesa.sweepSphere(0, 35, -140, 0, 80, -140, DRONE_RADIUS)).toBe(true);
+    expect(mesa.sweepSphere(0, 50, -140, -60, 50, -140, DRONE_RADIUS)).toBe(true);
+    expect(mesa.sweepSphere(220, 4, 10, 220, 4, 100, DRONE_RADIUS)).toBe(true);
+    expect(mesa.sweepSphere(220, 40, 10, 220, 40, 100, DRONE_RADIUS)).toBe(false);
+    expect(mesa.sweepSphere(345, 5, -220, 375, 5, -220, DRONE_RADIUS)).toBe(true);
+    mesa.dispose();
+
+    const village = new RunCollisionWorld('suburb-village');
+    expect(village.sweepSphere(195, 3, -180, 235, 3, -180, DRONE_RADIUS)).toBe(true);
+    expect(village.sweepSphere(40, 3, -50, 40, 3, -10, DRONE_RADIUS)).toBe(true);
+    expect(village.sweepSphere(-92, 1, -90, -88, 1, -90, DRONE_RADIUS)).toBe(true);
+    expect(village.sweepSphere(0, 2, 0, 0, 2, -30, DRONE_RADIUS)).toBe(false);
+    village.dispose();
+  });
+
+  it('blocks walls, ceilings and furniture but passes tiny-house doors and the spawn', () => {
+    const house = new RunCollisionWorld('tiny-house');
+    expect(house.sweepSphere(-7.7, 1.2, 0, -7.2, 1.2, 0, DRONE_RADIUS)).toBe(true);
+    expect(house.sweepSphere(-0.5, 1.2, 1, 0.5, 1.2, 1, DRONE_RADIUS)).toBe(true);
+    expect(house.sweepSphere(-0.5, 1.2, -2, 0.5, 1.2, -2, DRONE_RADIUS)).toBe(false);
+    expect(house.sweepSphere(-3, 1.2, 1, -3, 1.2, 2, DRONE_RADIUS)).toBe(false);
+    expect(house.sweepSphere(2, 1.5, -4, 2, 3.5, -4, DRONE_RADIUS)).toBe(true);
+    expect(house.sweepSphere(2, 1.2, -4, 2, 2.4, -4, DRONE_RADIUS)).toBe(false);
+    expect(house.sweepSphere(-5, 0.3, -1.5, -2, 0.3, -1.5, DRONE_RADIUS)).toBe(true);
+    expect(house.sweepSphere(-3, 0.6, -2.6, -3, 0.6, -2.6, DRONE_RADIUS)).toBe(false);
+    expect(house.sweepSphere(-3, 0.6, -2.6, -3, 0.6, -2.6, 0.072)).toBe(false);
+    house.dispose();
+  });
+
+  it('blocks tiny-flat walls, ceiling and furniture but passes doorway and spawn', () => {
+    const flat = new RunCollisionWorld('tiny-flat');
+    expect(flat.sweepSphere(-6.2, 1.2, 0, -5.8, 1.2, 0, DRONE_RADIUS)).toBe(true);
+    expect(flat.sweepSphere(1, 1.2, -3, 2, 1.2, -3, DRONE_RADIUS)).toBe(true);
+    expect(flat.sweepSphere(1, 1.2, -0.5, 2, 1.2, -0.5, DRONE_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(-1.5, 1.2, -0.5, -1.5, 1.2, 0.5, DRONE_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(3, 1.5, -2, 3, 3.2, -2, DRONE_RADIUS)).toBe(true);
+    expect(flat.sweepSphere(-3, 0.25, -2.5, 0, 0.25, -2.5, DRONE_RADIUS)).toBe(true);
+    expect(flat.sweepSphere(-2, 0.6, -2, -2, 0.6, -2, DRONE_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(-2, 0.6, -2, -2, 0.6, -2, 0.072)).toBe(false);
+    flat.dispose();
+  });
+
+  it('uses the same scaled gate frame boxes for collision', () => {
+    const col = new RunCollisionWorld('desert-mesa');
+    const gate: GateObject = { id: 'big', type: 'gate', x: 0, y: 2, z: -40, yaw: 0, scale: 4 };
+    col.addGateFrame(gate);
+    col.commit();
+    const centerY = 2 + 1.1 * 4;
+    expect(col.sweepSphere(0, centerY, -35, 0, centerY, -45, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(1.25 * 4, centerY, -37, 1.25 * 4, centerY, -43, DRONE_RADIUS)).toBe(true);
+    expect(col.sweepSphere(0, centerY + 1.05 * 4, -37, 0, centerY + 1.05 * 4, -43, DRONE_RADIUS)).toBe(true);
+    col.dispose();
+  });
+
   it('initializes Rapier only once', async () => {
     await Promise.all([initRapier(), initRapier()]);
     const a = new RunCollisionWorld('foundry-yard');

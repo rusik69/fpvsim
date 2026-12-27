@@ -7,7 +7,12 @@ export const MAP_BOUNDS: Record<MapId, { x: number; z: number }> = {
   'cedar-park': { x: 120, z: 95 },
   'freight-depot': { x: 125, z: 100 },
   'parking-deck': { x: 95, z: 85 },
-  'ruin-works': { x: 125, z: 95 }
+  'ruin-works': { x: 125, z: 95 },
+  'alpine-valley': { x: 600, z: 450 },
+  'desert-mesa': { x: 600, z: 450 },
+  'suburb-village': { x: 300, z: 240 },
+  'tiny-house': { x: 7.5, z: 6.5 },
+  'tiny-flat': { x: 6, z: 5 }
 };
 
 export const MAP_NAMES: Record<MapId, string> = {
@@ -17,7 +22,12 @@ export const MAP_NAMES: Record<MapId, string> = {
   'cedar-park': 'Cedar Park',
   'freight-depot': 'Freight Depot',
   'parking-deck': 'Parking Deck',
-  'ruin-works': 'Ruin Works'
+  'ruin-works': 'Ruin Works',
+  'alpine-valley': 'Alpine Valley',
+  'desert-mesa': 'Red Mesa',
+  'suburb-village': 'Maple Village',
+  'tiny-house': 'Tiny House',
+  'tiny-flat': 'Tiny Flat'
 };
 
 export const LIMITS = {
