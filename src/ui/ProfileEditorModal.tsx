@@ -3,8 +3,11 @@ import { Modal } from './Modal';
 import { useAppStore } from './store';
 import {
   CALIBRATION_ORDER,
+  CENTER_AVERAGE_SECONDS,
   bindingSummary,
+  isAxisValueNearCenter,
   readButtonStates,
+  setAxisCenter,
   setAxisInverted,
   validateProfileDistinctControls,
   type CalibrationAxisName,
@@ -100,6 +103,10 @@ export function ProfileEditorModal() {
   });
   const [captureTarget, setCaptureTarget] = useState<CaptureTarget | null>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const [centerAxis, setCenterAxis] = useState<CalibrationAxisName | null>(null);
+  const [centerElapsed, setCenterElapsed] = useState(0);
+  const [centerError, setCenterError] = useState<string | null>(null);
+  const [centerNotice, setCenterNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const draftRef = useRef<RadioProfile | null>(draft);
   draftRef.current = draft;
@@ -171,6 +178,77 @@ export function ProfileEditorModal() {
     return () => cancelAnimationFrame(raf);
   }, [captureTarget, deviceId]);
 
+  useEffect(() => {
+    if (!centerAxis || !deviceId) return;
+    let raf = 0;
+    let last = performance.now();
+    let sum = 0;
+    let elapsed = 0;
+    let stopped = false;
+    let disconnected = false;
+
+    const failCenter = (message: string) => {
+      stopped = true;
+      setCenterError(message);
+      setCenterAxis(null);
+      setCenterElapsed(0);
+    };
+
+    const tick = (now: number) => {
+      if (stopped) return;
+      raf = requestAnimationFrame(tick);
+      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+      last = now;
+      const pad = findPad(deviceId);
+      if (!pad) {
+        if (!disconnected) {
+          disconnected = true;
+          failCenter('Controller disconnected. Reconnect it to centre this axis.');
+        }
+        return;
+      }
+      disconnected = false;
+      const working = draftRef.current;
+      if (!working) {
+        stopped = true;
+        setCenterAxis(null);
+        return;
+      }
+      const cal = working.axes[centerAxis];
+      const raw = pad.axes[cal.axis];
+      const value = typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
+      if (!isAxisValueNearCenter(value, cal.rawMin, cal.rawMax)) {
+        failCenter(`Place ${AXIS_LABELS[centerAxis]} near its current midpoint before re-centring.`);
+        return;
+      }
+      sum += value * dt;
+      elapsed += dt;
+      setCenterElapsed(elapsed);
+      if (elapsed >= CENTER_AVERAGE_SECONDS - 1e-9) {
+        const rawCentre = sum / elapsed;
+        if (!(rawCentre > cal.rawMin && rawCentre < cal.rawMax)) {
+          failCenter('Captured centre must lie between the axis endpoints.');
+          return;
+        }
+        stopped = true;
+        const next = setAxisCenter(working, centerAxis, rawCentre);
+        draftRef.current = next;
+        setDraft(next);
+        setCenterAxis(null);
+        setCenterElapsed(0);
+        setCenterError(null);
+        setCaptureError(null);
+        setSaveError(null);
+        setCenterNotice(`${AXIS_LABELS[centerAxis]} centre updated to ${rawCentre.toFixed(3)}.`);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [centerAxis, deviceId]);
+
   if (!draft) {
     return (
       <Modal
@@ -194,6 +272,7 @@ export function ProfileEditorModal() {
 
   const validationError = validateProfileDistinctControls(draft);
   const activeCapture = captureTarget;
+  const busy = activeCapture !== null || centerAxis !== null;
 
   const toggleAxisInverted = (axis: CalibrationAxisName, inverted: boolean) => {
     setSaveError(null);
@@ -217,8 +296,30 @@ export function ProfileEditorModal() {
     setDraft((prev) => (prev ? { ...prev, mode: { kind: 'none' } } : prev));
   };
 
+  const beginCenterAxis = (axis: CalibrationAxisName) => {
+    if (!findPad(deviceId ?? '')) {
+      setCenterError('Controller not connected. Reconnect it to centre this axis.');
+      setCenterNotice(null);
+      return;
+    }
+    setCaptureTarget(null);
+    setCaptureError(null);
+    setSaveError(null);
+    setCenterError(null);
+    setCenterNotice(null);
+    setCenterElapsed(0);
+    setCenterAxis(axis);
+  };
+
+  const cancelCenterAxis = () => {
+    setCenterAxis(null);
+    setCenterElapsed(0);
+    setCenterError(null);
+    setCenterNotice(null);
+  };
+
   const handleSave = () => {
-    if (!draft) return;
+    if (!draft || centerAxis) return;
     const next: RadioProfile = { ...draft, updatedAt: nextUpdatedAt(draft.updatedAt) };
     const distinctError = validateProfileDistinctControls(next);
     if (distinctError) {
@@ -265,6 +366,7 @@ export function ProfileEditorModal() {
                   type="checkbox"
                   aria-label={`Reverse ${AXIS_LABELS[name]}`}
                   checked={cal.inverted}
+                  disabled={centerAxis !== null}
                   onChange={(e) => toggleAxisInverted(name, e.target.checked)}
                 />
                 <span className="profile-axis-name">Reverse {AXIS_LABELS[name]}</span>
@@ -272,6 +374,64 @@ export function ProfileEditorModal() {
                   Axis A{cal.axis} · {cal.inverted ? 'Reversed' : 'Normal'}
                 </span>
               </label>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="profile-editor-section">
+        <h3>Axis centres</h3>
+        <p className="field-hint">
+          Move the stick to its neutral midpoint (throttle has no spring — centre it manually), then
+          click Centre axis. The current position is averaged over {CENTER_AVERAGE_SECONDS.toFixed(1)
+          } s and replaces only that axis centre; captured endpoints and Reverse stay unchanged. Save
+          Profile to apply.
+        </p>
+        {centerAxis ? (
+          <div className="profile-capture" data-testid="profile-center-capture" role="status">
+            <p>
+              <strong>Hold {AXIS_LABELS[centerAxis]} at its midpoint.</strong> Averaging centre:{' '}
+              {centerElapsed.toFixed(2)} / {CENTER_AVERAGE_SECONDS.toFixed(2)} s
+            </p>
+            <button type="button" className="btn" onClick={cancelCenterAxis}>
+              Cancel centre
+            </button>
+          </div>
+        ) : null}
+        {centerError ? (
+          <p className="form-error" role="alert" data-testid="profile-center-error">
+            {centerError}
+          </p>
+        ) : null}
+        {centerNotice ? (
+          <p className="field-hint" role="status" data-testid="profile-center-notice">
+            {centerNotice}
+          </p>
+        ) : null}
+        <div className="profile-center-list">
+          {CALIBRATION_ORDER.map((name) => {
+            const cal = draft.axes[name];
+            const isCentring = centerAxis === name;
+            return (
+              <div className="profile-center-row" key={name}>
+                <div className="profile-center-info">
+                  <span className="profile-axis-name">{AXIS_LABELS[name]}</span>
+                  <span className="muted">Axis A{cal.axis}</span>
+                </div>
+                <span className="profile-center-value" data-testid={`axis-center-${name}`}>
+                  Centre {cal.rawCentre.toFixed(3)}
+                </span>
+                <button
+                  type="button"
+                  className="btn"
+                  data-testid={`center-axis-${name}`}
+                  aria-label={`Centre ${AXIS_LABELS[name]} axis`}
+                  disabled={busy}
+                  onClick={() => beginCenterAxis(name)}
+                >
+                  {isCentring ? 'Centring…' : 'Centre axis'}
+                </button>
+              </div>
             );
           })}
         </div>
@@ -295,7 +455,7 @@ export function ProfileEditorModal() {
               type="button"
               className="btn"
               onClick={() => beginCapture('arm')}
-              disabled={activeCapture !== null}
+              disabled={busy}
             >
               {draft.arm.kind === 'button' ? 'Reassign ARM button' : 'Assign ARM button'}
             </button>
@@ -312,7 +472,7 @@ export function ProfileEditorModal() {
               type="button"
               className="btn"
               onClick={() => beginCapture('mode')}
-              disabled={activeCapture !== null}
+              disabled={busy}
             >
               {draft.mode.kind === 'button' ? 'Reassign mode button' : 'Assign mode button'}
             </button>
@@ -321,7 +481,7 @@ export function ProfileEditorModal() {
                 type="button"
                 className="btn"
                 onClick={clearModeBinding}
-                disabled={activeCapture !== null}
+                disabled={busy}
               >
                 Use M key
               </button>
@@ -369,7 +529,7 @@ export function ProfileEditorModal() {
           type="button"
           className="btn btn-primary"
           onClick={handleSave}
-          disabled={validationError !== null || activeCapture !== null}
+          disabled={validationError !== null || busy}
         >
           Save Profile
         </button>

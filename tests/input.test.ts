@@ -7,6 +7,7 @@ import {
   applyProfileToSticks,
   armActive,
   bindingSummary,
+  isAxisValueNearCenter,
   isButtonPressed,
   isRadioMasterT8LDevice,
   modeAxisActive,
@@ -15,6 +16,7 @@ import {
   normalizeAxisSigned,
   normalizeAxisThrottle,
   removeDeadband,
+  setAxisCenter,
   setAxisInverted,
   validateProfileDistinctControls,
   type GamepadLike
@@ -259,6 +261,25 @@ describe('ARM edge and mode bindings', () => {
     expect(after.roll).toBeCloseTo(-before.roll);
     expect(after.yaw).toBeCloseTo(before.yaw);
     expect(RadioProfileSchema.safeParse(edited).success).toBe(true);
+  });
+
+  it('updates a saved profile axis centre without changing endpoints, polarity or other axes', () => {
+    const base = profileFixture();
+    const edited = setAxisCenter(base, 'throttle', 0.08);
+    expect(base.axes.throttle.rawCentre).toBe(0);
+    expect(edited.axes.throttle).toEqual({ ...base.axes.throttle, rawCentre: 0.08 });
+    expect(edited.axes.yaw).toEqual(base.axes.yaw);
+    expect(edited.axes.throttle.rawMin).toBe(-1);
+    expect(edited.axes.throttle.rawMax).toBe(1);
+    expect(edited.axes.throttle.inverted).toBe(false);
+    expect(edited.arm).toEqual(base.arm);
+    expect(edited.mode).toEqual(base.mode);
+    expect(normalizeAxisThrottle(0.08, edited.axes.throttle)).toBeCloseTo(0.5);
+    expect(RadioProfileSchema.safeParse(edited).success).toBe(true);
+    expect(isAxisValueNearCenter(0.08, -1, 1)).toBe(true);
+    expect(isAxisValueNearCenter(-0.25, -1, 1)).toBe(true);
+    expect(isAxisValueNearCenter(0.26, -1, 1)).toBe(false);
+    expect(isAxisValueNearCenter(1, -1, 1)).toBe(false);
   });
 
   it('rejects profiles that reuse controls or have short travel', () => {

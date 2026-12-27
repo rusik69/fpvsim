@@ -27,7 +27,7 @@ npm run test:e2e
 - Mode-button capture accepts a rising press or a 0.25 s hold and exposes pressed button indices. It also reports exposed button count. Mode choices can be changed from `mode-button` / mode-axis steps with `Use 3-position switch` / `Back to flight-mode choices`; do not force a full recalibration for that.
 - If the browser exposes 0 Gamepad buttons, the momentary cycle-button choice is disabled. Use a three-position switch axis or remap controls in the radio.
 - Parsed profiles persist at `rotorfield:v1:profiles`; active controller at `rotorfield:v1:settings` (`controls.activeDeviceId`). Saving a profile updates `updatedAt` so `RadioTracker` and `Game` notice edits.
-- `Edit Profile` (`src/ui/ProfileEditorModal.tsx`) supports per-axis reverse (`inverted`) and ARM/mode button reassignment without re-sweeping sticks. Axis switch bindings are kept unless replaced; recalibration binds a different switch.
+- `Edit Profile` (`src/ui/ProfileEditorModal.tsx`) supports per-axis reverse (`inverted`), per-axis centre averaging (`rawCentre`, 1.2 s explicit `Centre axis`), and ARM/mode button reassignment without re-sweeping sticks. Axis switch bindings are kept unless replaced; recalibration binds a different switch. Centre edits must stay strictly inside the captured `rawMin`/`rawMax`; cancel/disconnect leaves the saved profile untouched until Save.
 - Button capture is press-to-bind, rejects shared ARM/mode buttons, and ignores initial held state except the deliberate 0.25 s hold capture in calibration.
 
 ## RadioMaster T8L hardware notes (important)

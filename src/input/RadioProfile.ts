@@ -58,6 +58,13 @@ export function isRadioMasterT8LDevice(deviceId: string | null | undefined): boo
   return /03eb/i.test(deviceId) && /6200/i.test(deviceId);
 }
 
+/** Whether a raw axis reading is close enough to its captured midpoint for centre capture. */
+export function isAxisValueNearCenter(value: number, rawMin: number, rawMax: number): boolean {
+  const midpoint = (rawMin + rawMax) / 2;
+  const halfSpan = (rawMax - rawMin) / 2;
+  return Math.abs(value - midpoint) <= CENTER_NEAR_FRACTION * halfSpan;
+}
+
 function readAxes(pad: GamepadLike): number[] {
   const count = Math.max(0, pad.axes.length);
   const out = new Array<number>(count);
@@ -206,6 +213,20 @@ export function setAxisInverted(
     axes: {
       ...profile.axes,
       [axisName]: { ...profile.axes[axisName], inverted }
+    }
+  };
+}
+
+export function setAxisCenter(
+  profile: RadioProfile,
+  axisName: CalibrationAxisName,
+  rawCentre: number
+): RadioProfile {
+  return {
+    ...profile,
+    axes: {
+      ...profile.axes,
+      [axisName]: { ...profile.axes[axisName], rawCentre }
     }
   };
 }
@@ -444,9 +465,7 @@ export class CalibrationWizard {
   }
 
   private isCenterNear(value: number, cap: WizardAxisCapture): boolean {
-    const midpoint = (cap.rawMin + cap.rawMax) / 2;
-    const halfSpan = (cap.rawMax - cap.rawMin) / 2;
-    return Math.abs(value - midpoint) <= CENTER_NEAR_FRACTION * halfSpan;
+    return isAxisValueNearCenter(value, cap.rawMin, cap.rawMax);
   }
 
   /** Largest observed raw travel across axes; used by the calibration UI. */

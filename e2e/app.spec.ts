@@ -141,7 +141,7 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
-  test('edit profile reverses axes and reassigns ARM and mode buttons', async ({ page }) => {
+  test('edit profile centers and reverses axes and reassigns ARM and mode buttons', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await installFakeRadio(page, { seedProfile: true, seedSettings: true });
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -162,6 +162,20 @@ test.describe('ROTORFIELD core flows', () => {
 
     await page.getByRole('button', { name: 'Edit Profile' }).click();
     await page.waitForSelector('.profile-editor-modal');
+    // An off-centre stick is rejected; a near-centre sample updates only the centre.
+    await setPad(page, { axes: { 1: 0.9 } });
+    await page.getByTestId('center-axis-throttle').click();
+    await expect(page.getByTestId('profile-center-error')).toContainText('near its current midpoint');
+    await expect(page.getByTestId('axis-center-throttle')).toHaveText('Centre 0.000');
+    await setPad(page, { axes: { 1: 0.08 } });
+    await page.getByTestId('center-axis-throttle').click();
+    await expect(page.getByTestId('profile-center-capture')).toBeVisible();
+    await expect(page.getByTestId('axis-center-throttle')).toHaveText('Centre 0.080', {
+      timeout: 6000
+    });
+    await expect(page.getByTestId('profile-center-notice')).toContainText(
+      'Throttle centre updated to 0.080'
+    );
     await page.getByLabel('Reverse Throttle').check();
     await page.getByLabel('Reverse Yaw').check();
     await expect(page.getByTestId('axis-direction-throttle')).toHaveText('Axis A1 · Reversed');
@@ -202,6 +216,7 @@ test.describe('ROTORFIELD core flows', () => {
       JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]')
     );
     expect(stored[0].axes.throttle.inverted).toBe(true);
+    expect(stored[0].axes.throttle.rawCentre).toBeCloseTo(0.08, 4);
     expect(stored[0].axes.yaw.inverted).toBe(true);
     expect(stored[0].arm).toEqual({ kind: 'button', button: 2 });
     expect(stored[0].mode).toEqual({ kind: 'button', button: 3 });
