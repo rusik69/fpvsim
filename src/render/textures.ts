@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import { fbm2, hash2, mix, ridgedFbm2, surfacePixels, toByte, type SurfaceSample } from './textureMath';
+import {
+  fbm2,
+  hash2,
+  mix,
+  ridgedFbm2,
+  surfacePixels,
+  toByte,
+  valueNoise2,
+  type SurfaceSample
+} from './textureMath';
 
 export type SurfaceKind =
   | 'concrete'
@@ -7,7 +16,13 @@ export type SurfaceKind =
   | 'plaster'
   | 'asphalt'
   | 'runway'
-  | 'gravel';
+  | 'gravel'
+  | 'corrugated'
+  | 'painted-metal'
+  | 'rust'
+  | 'container'
+  | 'ship-hull'
+  | 'car-paint';
 
 export interface SurfaceTextureSet {
   map: THREE.DataTexture;
@@ -21,7 +36,13 @@ export const SURFACE_KINDS: readonly SurfaceKind[] = [
   'plaster',
   'asphalt',
   'runway',
-  'gravel'
+  'gravel',
+  'corrugated',
+  'painted-metal',
+  'rust',
+  'container',
+  'ship-hull',
+  'car-paint'
 ];
 
 function gray(value: number): [number, number, number] {
@@ -139,6 +160,97 @@ function surfaceSample(kind: SurfaceKind, u: number, v: number, x: number, y: nu
         b: toByte(tone * 0.96),
         roughness: 0.84 + cell * 0.12,
         height: 0.35 + cell * 0.4 + (n - 0.5) * 0.12
+      };
+    }
+    case 'corrugated': {
+      const rib = Math.sin(px * Math.PI * 32);
+      const n = fbm2(u * 5, v * 5, seed, 3);
+      const seam = ((v * 4) % 1 + 1) % 1 < 0.035;
+      const scratch = ridgedFbm2(u * 2 + 0.4, v * 26, seed + 23, 2);
+      const scratchLine = scratch > 0.88 ? (scratch - 0.88) * 5 : 0;
+      const tone = 132 + rib * 13 + (n - 0.5) * 9 - (seam ? 38 : 0) - scratchLine * 24;
+      return {
+        r: toByte(tone * 0.98),
+        g: toByte(tone),
+        b: toByte(tone * 1.04),
+        roughness: 0.42 - rib * 0.04 + n * 0.1 + scratchLine * 0.2,
+        height: 0.5 + rib * 0.26 + (n - 0.5) * 0.05 - (seam ? 0.06 : 0) - scratchLine * 0.08
+      };
+    }
+    case 'painted-metal': {
+      const n = fbm2(u * 4, v * 4, seed + 2, 3);
+      const chipField = valueNoise2(u * 15, v * 15, seed + 19);
+      const chip = chipField > 0.79 ? 1 : 0;
+      const scratch = ridgedFbm2(u * 34, v * 3 + 0.2, seed + 7, 2);
+      const scratchLine = scratch > 0.9 ? (scratch - 0.9) * 4 : 0;
+      const paint = 154 + (n - 0.5) * 14 - scratchLine * 26;
+      const tone = chip > 0 ? 96 + (n - 0.5) * 12 : paint;
+      return {
+        r: toByte(tone * 0.97),
+        g: toByte(tone),
+        b: toByte(tone * 1.03),
+        roughness: chip > 0 ? 0.72 : 0.3 + n * 0.12 + scratchLine * 0.35,
+        height: 0.54 + (n - 0.5) * 0.06 - chip * 0.12 - scratchLine * 0.1
+      };
+    }
+    case 'rust': {
+      const n = fbm2(u * 6, v * 6, seed, 4);
+      const streak = fbm2(u * 22, v * 2.5, seed + 13, 3);
+      const pit = ridgedFbm2(u * 18 + 2, v * 18, seed + 29, 2);
+      const pitLine = pit > 0.74 ? (pit - 0.74) * 2 : 0;
+      return {
+        r: toByte(122 + n * 58 + streak * 18),
+        g: toByte(62 + n * 34 + streak * 12),
+        b: toByte(36 + n * 22 + streak * 8),
+        roughness: 0.8 + n * 0.15,
+        height: 0.46 + (n - 0.5) * 0.18 + pitLine * 0.16
+      };
+    }
+    case 'container': {
+      const rib = Math.sin(px * Math.PI * 2 * 14);
+      const n = fbm2(u * 5, v * 5, seed + 4, 3);
+      const seam = ((v * 4) % 1 + 1) % 1 < 0.035 || ((u * 2) % 1 + 1) % 1 < 0.02;
+      const lower = v > 0.76 ? (v - 0.76) / 0.24 : 0;
+      const rustPatch = valueNoise2(u * 18, v * 9, seed + 31) > 0.68 ? lower : 0;
+      const scratch = ridgedFbm2(u * 24, v * 4, seed + 11, 2);
+      const scratchLine = scratch > 0.89 ? (scratch - 0.89) * 4 : 0;
+      const tone = 136 + rib * 10 + (n - 0.5) * 10 - (seam ? 30 : 0) - scratchLine * 20 - rustPatch * 48;
+      const rustMix = rustPatch;
+      return {
+        r: toByte(tone * (1 - rustMix * 0.1) + rustMix * 18),
+        g: toByte(tone * (1 - rustMix * 0.22) - rustMix * 6),
+        b: toByte(tone * (1 - rustMix * 0.36) - rustMix * 15),
+        roughness: 0.46 + n * 0.14 + rustPatch * 0.3 + scratchLine * 0.2,
+        height: 0.5 + rib * 0.22 + (n - 0.5) * 0.05 - (seam ? 0.07 : 0) - scratchLine * 0.06
+      };
+    }
+    case 'ship-hull': {
+      const plateU = ((u * 5) % 1 + 1) % 1;
+      const plateV = ((v * 6) % 1 + 1) % 1;
+      const seam = plateU < 0.025 || plateV < 0.03;
+      const rivet = plateU > 0.04 && plateU < 0.055 && Math.abs(plateV - 0.5) < 0.06;
+      const n = fbm2(u * 6, v * 6, seed + 8, 4);
+      const streak = fbm2(u * 26, v * 2, seed + 17, 2);
+      const rustStreak = Math.max(0, streak - 0.58) * 0.7;
+      const tone = 82 + (n - 0.5) * 18 + ((plateU * 5 | 0) % 2) * 4 - (seam ? 28 : 0) + (rivet ? 20 : 0) - rustStreak * 20;
+      return {
+        r: toByte(tone + rustStreak * 28),
+        g: toByte(tone + rustStreak * 8),
+        b: toByte(tone * 1.04 - rustStreak * 6),
+        roughness: 0.5 + n * 0.16 + rustStreak * 0.28,
+        height: 0.5 + (n - 0.5) * 0.1 - (seam ? 0.1 : 0) + (rivet ? 0.12 : 0)
+      };
+    }
+    case 'car-paint': {
+      const n = fbm2(u * 3, v * 3, seed + 6, 2);
+      const flake = hash2(x * 3 + 1, y * 3 - 5, seed + 43);
+      const tone = 172 + (n - 0.5) * 8 + (flake - 0.5) * 7;
+      return {
+        r: toByte(tone * 0.985),
+        g: toByte(tone),
+        b: toByte(tone * 1.02),
+        roughness: 0.2 + n * 0.1 + flake * 0.05,
+        height: 0.5 + (n - 0.5) * 0.04 + (flake - 0.5) * 0.03
       };
     }
   }

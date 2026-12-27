@@ -207,3 +207,74 @@ describe('surface texture sets', () => {
     }
   });
 });
+
+const metalKinds: SurfaceKind[] = [
+  'corrugated',
+  'painted-metal',
+  'rust',
+  'container',
+  'ship-hull',
+  'car-paint'
+];
+
+describe('metal and container texture sets', () => {
+  it('builds deterministic sets for every metal kind', () => {
+    for (const kind of metalKinds) {
+      expect(SURFACE_KINDS).toContain(kind);
+      const a = buildSurfaceTextureSet(kind, 64, 5);
+      const b = buildSurfaceTextureSet(kind, 64, 5);
+      expect(a.map.image.data).toEqual(b.map.image.data);
+      expect(a.normalMap.image.data).toEqual(b.normalMap.image.data);
+      expect(a.roughnessMap.image.data).toEqual(b.roughnessMap.image.data);
+      expect(a.map.colorSpace).toBe(THREE.SRGBColorSpace);
+      for (const tex of [a.map, a.normalMap, a.roughnessMap]) {
+        expect(tex.image.width).toBe(64);
+        expect(tex.wrapS).toBe(THREE.RepeatWrapping);
+        tex.dispose();
+      }
+      b.map.dispose();
+      b.normalMap.dispose();
+      b.roughnessMap.dispose();
+    }
+  });
+
+  it('gives corrugated sheets at least eight horizontal rib peaks per 256px', () => {
+    const set = buildSurfaceTextureSet('corrugated', 256, 1);
+    const normals = set.normalMap.image.data as Uint8Array;
+    const row = 128;
+    const values: number[] = [];
+    for (let x = 0; x < 256; x++) values.push(normals[(row * 256 + x) * 4]);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    let peaks = 0;
+    for (let x = 1; x < 255; x++) {
+      if (values[x] > values[x - 1] && values[x] >= values[x + 1] && values[x] > mean) peaks++;
+    }
+    expect(peaks).toBeGreaterThanOrEqual(8);
+    set.map.dispose();
+    set.normalMap.dispose();
+    set.roughnessMap.dispose();
+  });
+
+  it('makes rust rougher than painted metal', () => {
+    const paint = buildSurfaceTextureSet('painted-metal', 128, 2);
+    const rust = buildSurfaceTextureSet('rust', 128, 2);
+    const avg = (data: Uint8Array): number => {
+      let sum = 0;
+      let n = 0;
+      for (let i = 1; i < data.length; i += 4) {
+        sum += data[i];
+        n++;
+      }
+      return sum / n;
+    };
+    expect(avg(rust.roughnessMap.image.data as Uint8Array)).toBeGreaterThan(
+      avg(paint.roughnessMap.image.data as Uint8Array) + 0.2 * 255
+    );
+    paint.map.dispose();
+    paint.normalMap.dispose();
+    paint.roughnessMap.dispose();
+    rust.map.dispose();
+    rust.normalMap.dispose();
+    rust.roughnessMap.dispose();
+  });
+});
