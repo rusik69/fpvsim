@@ -291,6 +291,9 @@ function materialForTag(tag: string, color: string | undefined, textureCache: Ma
     case 'warehouse':
       spec = { color: '#ffffff', map: getTexture('wall', '#78807d', 0x1122), roughness: 0.86, metalness: 0.12 };
       break;
+    case 'hangar-frame':
+      spec = { color: '#e3a12d', roughness: 0.55, metalness: 0.35 };
+      break;
     case 'container':
       spec = { color: '#ffffff', map: getTexture('cont', color ?? '#3f6f7b', 0x2211), roughness: 0.6, metalness: 0.3 };
       break;
@@ -729,7 +732,7 @@ export class MapVisual {
         this.group.add(mesh);
       }
     }
-    // Lamp heads / floodlight fixtures (emissive, no collider).
+    // Lamp heads, floodlight fixtures and under-roof light strips (emissive, no collider).
     const lampGeoms: THREE.BufferGeometry[] = [];
     for (const col of this.map.colliders) {
       if (col.tag !== 'floodlight' && col.tag !== 'lamppost') continue;
@@ -738,6 +741,21 @@ export class MapVisual {
         g.rotateY(col.tag === 'floodlight' ? 0.5 : 0);
         g.translate(col.x, col.height - 0.12, col.z);
         lampGeoms.push(g);
+      }
+    }
+    for (const roof of roofCols) {
+      if (roof.kind !== 'box') continue;
+      const cols = Math.max(2, Math.min(5, Math.round(roof.width / 14)));
+      const rows = roof.depth >= 24 ? 2 : 1;
+      const stripLength = Math.min(4.5, roof.width / (cols * 1.8));
+      for (let ix = 0; ix < cols; ix++) {
+        const px = roof.x - roof.width / 2 + ((ix + 0.5) * roof.width) / cols;
+        for (let iz = 0; iz < rows; iz++) {
+          const pz = rows === 1 ? roof.z : roof.z - roof.depth / 4 + iz * (roof.depth / 2);
+          const g = new THREE.BoxGeometry(stripLength, 0.07, 0.32);
+          g.translate(px, roof.y - 0.58, pz);
+          lampGeoms.push(g);
+        }
       }
     }
     if (lampGeoms.length) {

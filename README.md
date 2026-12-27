@@ -4,7 +4,7 @@ ROTORFIELD is an original, client-only FPV simulator: a physical 5-inch quad fli
 
 This build implements the core simulator. The Canvas track editor and custom tracks are intentionally out of scope.
 
-- **Maps:** Foundry Yard (daylight overcast industrial works, X ±140 m / Z ±110 m, 40×40 m training apron south of the pad), Harbor Terminal (dusk container quay, X ±130 m / Z ±100 m, open quay edge and water). Pad at `(0, 0)` facing north (`-Z`).
+- **Maps:** Foundry Yard (daylight overcast industrial works, X ±140 m / Z ±110 m, 40×40 m training apron south of the pad, west/south fly-through warehouse hangars), Harbor Terminal (dusk container quay, X ±130 m / Z ±100 m, open quay edge and water, south fly-through warehouse bays). Pad at `(0, 0)` facing north (`-Z`).
 - **Races:** Apron Sprint (5 gates), Container Run (7), Foundry Loop (9), Quay Dash (5), Stack Slalom (7), Harbor Long Haul (9). All are 3 laps.
 - **Flight School:** Throttle & Hover, Precision Rings, Heading Control, Coordinated Turns, Acro Roll & Flip, First Lap. All are unlocked from the start.
 - **Stack:** Vite + React + TypeScript (strict), Three.js, `@dimforge/rapier3d-compat` (static collision sweeps only), Zustand (UI/settings only), Zod (persisted/imported data). No server API, accounts, analytics, CDN, web fonts, external models/textures/audio, or runtime network requests.

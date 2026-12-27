@@ -133,12 +133,12 @@ export function MenuScreen() {
 const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] }> = {
   'foundry-yard': {
     kicker: 'DAYLIGHT OVERCAST',
-    body: 'Concrete training apron, container lanes, an open steel shed frame, pipe racks, low warehouses and floodlights.',
+    body: 'Concrete training apron, container lanes, an open steel shed frame, fly-through warehouse hangars, pipe racks and floodlights.',
     facts: ['Playable bounds X ±140 m · Z ±110 m', '40×40 m training apron south of the pad', 'Spawn (0, 0), facing north']
   },
   'harbor-terminal': {
     kicker: 'DUSK QUAY',
-    body: 'An open quay edge over water, stacked containers, a gantry frame, warehouse bays, bollards and warm lamps.',
+    body: 'An open quay edge over water, stacked containers, a gantry frame, fly-through warehouse bays, bollards and warm lamps.',
     facts: ['Playable bounds X ±130 m · Z ±100 m', 'Open quay edge north of the pad', 'Spawn (0, 0), facing north']
   }
 };

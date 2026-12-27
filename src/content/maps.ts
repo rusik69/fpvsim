@@ -3,6 +3,7 @@ import { MAP_BOUNDS } from '../data/constants';
 
 export type MapTag =
   | 'warehouse'
+  | 'hangar-frame'
   | 'container'
   | 'roof'
   | 'column'
@@ -100,6 +101,79 @@ function cyl(
   return { kind: 'cylinder', id, x, z, radius, height, y: 0, tag, color };
 }
 
+interface HangarSpec {
+  id: string;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  /** Tunnel axis: 'x' opens east/west faces, 'z' opens north/south faces. */
+  tunnel: 'x' | 'z';
+  doorWidth: number;
+  doorHeight: number;
+}
+
+/** Hollow, open-ended warehouse shell: walls + roof + doorway frames, with empty interior. */
+function hangar(spec: HangarSpec): BoxColliderDef[] {
+  const { id, x, z, width, depth, height, tunnel, doorWidth, doorHeight } = spec;
+  const wall = 0.8;
+  const roofT = 0.45;
+  const frameT = 0.35;
+  const frameDepth = wall + 0.3;
+  const halfW = width / 2;
+  const halfD = depth / 2;
+  const out: BoxColliderDef[] = [];
+
+  if (tunnel === 'z') {
+    // East/west side walls run the full depth; north/south faces contain doorways.
+    out.push(box(`${id}-wall-e`, x + halfW - wall / 2, z, wall, depth, height, 'warehouse'));
+    out.push(box(`${id}-wall-w`, x - halfW + wall / 2, z, wall, depth, height, 'warehouse'));
+    const innerW = width - 2 * wall;
+    const pierW = (innerW - doorWidth) / 2;
+    for (const side of [-1, 1]) {
+      const face = side < 0 ? 'n' : 's';
+      const zf = z + side * (halfD - wall / 2);
+      out.push(
+        box(`${id}-wall-${face}-l`, x - doorWidth / 2 - pierW / 2, zf, pierW, wall, height, 'warehouse'),
+        box(`${id}-wall-${face}-r`, x + doorWidth / 2 + pierW / 2, zf, pierW, wall, height, 'warehouse'),
+        box(`${id}-wall-${face}-top`, x, zf, doorWidth, wall, height - doorHeight, 'warehouse', {
+          y: doorHeight
+        }),
+        box(`${id}-frame-${face}-l`, x - doorWidth / 2 - frameT / 2, zf, frameT, frameDepth, doorHeight + frameT, 'hangar-frame'),
+        box(`${id}-frame-${face}-r`, x + doorWidth / 2 + frameT / 2, zf, frameT, frameDepth, doorHeight + frameT, 'hangar-frame'),
+        box(`${id}-frame-${face}-top`, x, zf, doorWidth + 2 * frameT, frameDepth, frameT, 'hangar-frame', {
+          y: doorHeight
+        })
+      );
+    }
+  } else {
+    // North/south side walls run the full width; east/west faces contain doorways.
+    out.push(box(`${id}-wall-n`, x, z - halfD + wall / 2, width, wall, height, 'warehouse'));
+    out.push(box(`${id}-wall-s`, x, z + halfD - wall / 2, width, wall, height, 'warehouse'));
+    const innerD = depth - 2 * wall;
+    const pierD = (innerD - doorWidth) / 2;
+    for (const side of [-1, 1]) {
+      const face = side < 0 ? 'w' : 'e';
+      const xf = x + side * (halfW - wall / 2);
+      out.push(
+        box(`${id}-wall-${face}-l`, xf, z - doorWidth / 2 - pierD / 2, wall, pierD, height, 'warehouse'),
+        box(`${id}-wall-${face}-r`, xf, z + doorWidth / 2 + pierD / 2, wall, pierD, height, 'warehouse'),
+        box(`${id}-wall-${face}-top`, xf, z, wall, doorWidth, height - doorHeight, 'warehouse', {
+          y: doorHeight
+        }),
+        box(`${id}-frame-${face}-l`, xf, z - doorWidth / 2 - frameT / 2, frameDepth, frameT, doorHeight + frameT, 'hangar-frame'),
+        box(`${id}-frame-${face}-r`, xf, z + doorWidth / 2 + frameT / 2, frameDepth, frameT, doorHeight + frameT, 'hangar-frame'),
+        box(`${id}-frame-${face}-top`, xf, z, frameDepth, doorWidth + 2 * frameT, frameT, 'hangar-frame', {
+          y: doorHeight
+        })
+      );
+    }
+  }
+  out.push(box(`${id}-roof`, x, z, width, depth, roofT, 'roof', { y: height }));
+  return out;
+}
+
 function containerRows(
   prefix: string,
   xs: number[],
@@ -119,10 +193,10 @@ function containerRows(
 }
 
 const foundryColliders: MapColliderDef[] = [
-  // West warehouse canyon
-  box('fy-wh-nw', -80, -72, 36, 30, 10, 'warehouse'),
-  box('fy-wh-w', -80, -16, 36, 44, 9, 'warehouse'),
-  box('fy-wh-sw', -80, 52, 36, 34, 9, 'warehouse'),
+  // West warehouse canyon: open east/west hangars
+  ...hangar({ id: 'fy-wh-nw', x: -80, z: -72, width: 36, depth: 30, height: 10, tunnel: 'x', doorWidth: 14, doorHeight: 6.5 }),
+  ...hangar({ id: 'fy-wh-w', x: -80, z: -16, width: 36, depth: 44, height: 9, tunnel: 'x', doorWidth: 14, doorHeight: 6 }),
+  ...hangar({ id: 'fy-wh-sw', x: -80, z: 52, width: 36, depth: 34, height: 9, tunnel: 'x', doorWidth: 14, doorHeight: 6 }),
 
   // North open steel shed (roof + columns)
   box('fy-shed-roof', 0, -62, 70, 26, 0.75, 'roof', { y: 8.1 }),
@@ -149,10 +223,10 @@ const foundryColliders: MapColliderDef[] = [
   box('fy-east-stack-b', 67.2, 20, 12, 2.8, 2.4, 'container', { y: 2.6, yaw: 90, color: '#bf5a2f' }),
   box('fy-east-stack-c', 64, 46, 12, 2.8, 2.4, 'container', { y: 2.6, yaw: 90, color: '#d2a52c' }),
 
-  // South warehouses, facing the apron
-  box('fy-wh-s', 10, 76, 44, 22, 7, 'warehouse'),
-  box('fy-wh-sw2', -52, 73, 42, 24, 8, 'warehouse'),
-  box('fy-wh-se', 76, 72, 42, 26, 9, 'warehouse'),
+  // South fly-through warehouse bays facing the apron (open north/south)
+  ...hangar({ id: 'fy-wh-s', x: 10, z: 76, width: 44, depth: 22, height: 7, tunnel: 'z', doorWidth: 16, doorHeight: 5.5 }),
+  ...hangar({ id: 'fy-wh-sw2', x: -52, z: 73, width: 42, depth: 24, height: 8, tunnel: 'z', doorWidth: 16, doorHeight: 6 }),
+  ...hangar({ id: 'fy-wh-se', x: 76, z: 72, width: 42, depth: 26, height: 9, tunnel: 'z', doorWidth: 16, doorHeight: 6.5 }),
 
   // Tall stacks outside the flight cross
   cyl('fy-stack-a', -112, -82, 1.3, 27, 'stack'),
@@ -174,11 +248,11 @@ const foundryColliders: MapColliderDef[] = [
 ];
 
 const harborColliders: MapColliderDef[] = [
-  // South warehouse bays
-  box('ht-wh-sw', -92, 72, 52, 24, 8, 'warehouse'),
-  box('ht-wh-s', -30, 74, 44, 22, 7.5, 'warehouse'),
-  box('ht-wh-se', 28, 74, 48, 24, 8.5, 'warehouse'),
-  box('ht-wh-far', 88, 72, 44, 24, 8, 'warehouse'),
+  // South fly-through warehouse bays (open north/south)
+  ...hangar({ id: 'ht-wh-sw', x: -92, z: 72, width: 52, depth: 24, height: 8, tunnel: 'z', doorWidth: 18, doorHeight: 6 }),
+  ...hangar({ id: 'ht-wh-s', x: -30, z: 74, width: 44, depth: 22, height: 7.5, tunnel: 'z', doorWidth: 16, doorHeight: 5.5 }),
+  ...hangar({ id: 'ht-wh-se', x: 28, z: 74, width: 48, depth: 24, height: 8.5, tunnel: 'z', doorWidth: 18, doorHeight: 6 }),
+  ...hangar({ id: 'ht-wh-far', x: 88, z: 72, width: 44, depth: 24, height: 8, tunnel: 'z', doorWidth: 16, doorHeight: 5.5 }),
 
   // East container canyon: inner and outer walls, mixed stacking
   ...containerRows(

@@ -59,6 +59,11 @@ User hardware is a **RadioMaster T8L** appearing in Chromium as `RadioMaster Joy
 - Release assets must keep `/assets/` immutable caching, SPA fallback, WASM MIME, and the strict CSP headers in `deploy/host/headers.conf`.
 - Rollback procedure is documented in `README.md` (switch `/srv/rotorfield/current` symlink atomically, nginx reload; never regenerate the CA).
 
+## Map geometry notes
+- Map structures are generated in `src/content/maps.ts`. Warehouse buildings are hollow hangars built by `hangar()`: 0.8 m walls, a solid roof slab, open east/west or north/south tunnels, large doorway apertures, and colliding `hangar-frame` portals. Keep interiors empty so pilots can fly through.
+- Hangar roofs use the `roof` tag so `MapScene.buildDecor()` adds trusses and interior light strips. Do not turn wall segments back into single solid `warehouse` boxes.
+- `tests/collision.test.ts` covers doorway pass-through, wall/lintel/roof collision and both maps; `tests/tracks.test.ts` enforces the 3 m race corridor against map colliders.
+
 ## UI/precision notes
 - Modals are stacked with priorities: Settings `20`, Edit Profile `25`, Calibration `30`. `Modal.tsx` stops immediate Escape/Tab propagation so nested dialogs close one at a time; keep this when adding dialogs.
 - Profile Editor footer is sticky at 720p so Save/Cancel stay visible; check both 1280×720 and 1440×900 for modal layout changes.

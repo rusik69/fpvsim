@@ -8,12 +8,32 @@ beforeAll(async () => {
 });
 
 describe('Rapier static collision queries', () => {
-  it('sweeps a sphere against map colliders and misses open air', () => {
+  it('sweeps a sphere against map walls and flies through hangar doorways', () => {
     const col = new RunCollisionWorld('foundry-yard');
-    // Western warehouse occupies around x=-106, z=-76, width 42, depth 30.
-    // Sweep toward its front face across one high-speed step.
-    expect(col.sweepSphere(-70, 3, -76, -90, 3, -76, DRONE_RADIUS)).toBe(true);
+    // fy-wh-nw: 36 x 30 west hangar, open east/west portals (z=-79..-65, y=0..6.5).
+    // A sweep at z=-76 passes through both open ends.
+    expect(col.sweepSphere(-55, 3, -76, -105, 3, -76, DRONE_RADIUS)).toBe(false);
+    // Off the doorway in z hits the east wall, and flying above the door hits the lintel.
+    expect(col.sweepSphere(-55, 3, -62, -70, 3, -62, DRONE_RADIUS)).toBe(true);
+    expect(col.sweepSphere(-55, 8, -72, -70, 8, -72, DRONE_RADIUS)).toBe(true);
+    // Empty interior, but the roof is solid from inside.
+    expect(col.sweepSphere(-80, 3, -72, -80.2, 3, -72.2, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(-80, 3, -72, -80, 12, -72, DRONE_RADIUS)).toBe(true);
+    // fy-wh-s: south bay open north/south through x=2..18.
+    expect(col.sweepSphere(10, 3, 55, 10, 3, 95, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(-20, 3, 76, 35, 3, 76, DRONE_RADIUS)).toBe(true);
     expect(col.sweepSphere(0, 1, 0, 10, 1, -10, DRONE_RADIUS)).toBe(false);
+    col.dispose();
+  });
+
+  it('has north/south fly-through warehouse bays on the harbor map', () => {
+    const col = new RunCollisionWorld('harbor-terminal');
+    // ht-wh-s at x=-30: open north/south, solid east/west.
+    expect(col.sweepSphere(-30, 3, 55, -30, 3, 92, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(-58, 3, 74, 0, 3, 74, DRONE_RADIUS)).toBe(true);
+    // ht-wh-se at x=28: 18 m portal, solid roof.
+    expect(col.sweepSphere(28, 3, 55, 28, 3, 92, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(28, 3, 74, 28, 12, 74, DRONE_RADIUS)).toBe(true);
     col.dispose();
   });
 
