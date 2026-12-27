@@ -12,28 +12,53 @@ interface GateSpec {
   x: number;
   z: number;
   y: number;
-  yaw?: number;
+}
+
+function gateBisectorYaw(
+  prev: { x: number; z: number },
+  current: { x: number; z: number },
+  next: { x: number; z: number }
+): number {
+  const inLen = Math.hypot(current.x - prev.x, current.z - prev.z) || 1;
+  const outLen = Math.hypot(next.x - current.x, next.z - current.z) || 1;
+  const inX = (current.x - prev.x) / inLen;
+  const inZ = (current.z - prev.z) / inLen;
+  const outX = (next.x - current.x) / outLen;
+  const outZ = (next.z - current.z) / outLen;
+  let fx = inX + outX;
+  let fz = inZ + outZ;
+  const len = Math.hypot(fx, fz);
+  if (len < 1e-4) {
+    fx = inX;
+    fz = inZ;
+  } else {
+    fx /= len;
+    fz /= len;
+  }
+  return ((Math.atan2(fx, -fz) * 180) / Math.PI + 360) % 360;
 }
 
 function makeBuiltIn(
   id: string,
   name: string,
   mapId: MapId,
-  gates: GateSpec[]
+  gates: GateSpec[],
+  gateScale = 1
 ): TrackDef {
   const spawn = MAP_DEFS[mapId].spawn;
-  let prev = { x: spawn.x, z: spawn.z };
   const objects: GateObject[] = gates.map((spec, i) => {
-    const yaw = spec.yaw ?? bearingDegrees(prev.x, prev.z, spec.x, spec.z);
+    const prev = i === 0 ? spawn : gates[i - 1];
+    const next = i === gates.length - 1 ? gates[0] : gates[i + 1];
+    const yaw = gateBisectorYaw(prev, spec, next);
     const gate: GateObject = {
       id: `g${i + 1}`,
       type: 'gate',
       x: spec.x,
       y: spec.y,
       z: spec.z,
-      yaw: Math.round(yaw * 100) / 100
+      yaw: Math.round(yaw * 100) / 100,
+      scale: gateScale
     };
-    prev = { x: spec.x, z: spec.z };
     return gate;
   });
   return {
@@ -63,18 +88,18 @@ export const BUILTIN_TRACKS: TrackDef[] = [
     { x: 46, z: 2, y: 4.5 },
     { x: 36, z: 42, y: 5.2 },
     { x: -2, z: 44, y: 4.2 },
-    { x: -40, z: 26, y: 3.8 },
+    { x: -20, z: 36, y: 3.8 },
     { x: -4, z: -8, y: 3.2 }
   ]),
   makeBuiltIn('foundry-loop', 'Foundry Loop', 'foundry-yard', [
-    { x: -8, z: -26, y: 2.8, yaw: 330 },
+    { x: -8, z: -26, y: 2.8 },
     { x: -42, z: -36, y: 3.4 },
     { x: -46, z: 0, y: 4.6 },
     { x: -34, z: 40, y: 5.4 },
     { x: 6, z: 30, y: 4.0 },
     { x: 14, z: 42, y: 3.2 },
     { x: 44, z: 30, y: 3.8 },
-    { x: 42, z: -20, y: 4.4 },
+    { x: 40, z: -10, y: 4.4 },
     { x: 16, z: -8, y: 3.0 }
   ]),
   makeBuiltIn('quay-dash', 'Quay Dash', 'harbor-terminal', [
@@ -85,23 +110,23 @@ export const BUILTIN_TRACKS: TrackDef[] = [
     { x: -18, z: -2, y: 3.0 }
   ]),
   makeBuiltIn('stack-slalom', 'Stack Slalom', 'harbor-terminal', [
-    { x: 6, z: -26, y: 2.8, yaw: 15 },
+    { x: 6, z: -26, y: 2.8 },
     { x: 40, z: -34, y: 3.6 },
     { x: 44, z: 0, y: 4.4 },
     { x: 30, z: 38, y: 5.0 },
     { x: -8, z: 44, y: 4.0 },
-    { x: -42, z: 22, y: 3.4 },
+    { x: -24, z: 36, y: 3.4 },
     { x: -6, z: -8, y: 2.9 }
   ]),
   makeBuiltIn('harbor-long-haul', 'Harbor Long Haul', 'harbor-terminal', [
-    { x: -8, z: -26, y: 2.9, yaw: 330 },
+    { x: -8, z: -26, y: 2.9 },
     { x: -42, z: -34, y: 3.5 },
     { x: -44, z: 0, y: 4.8 },
     { x: -32, z: 38, y: 5.6 },
     { x: 4, z: 30, y: 4.1 },
     { x: 14, z: 42, y: 3.3 },
     { x: 42, z: 28, y: 3.9 },
-    { x: 40, z: -18, y: 4.6 },
+    { x: 38, z: -8, y: 4.6 },
     { x: 14, z: -6, y: 3.1 }
   ]),
   makeBuiltIn('plaza-circuit', 'Plaza Circuit', 'metro-plaza', [
@@ -109,35 +134,35 @@ export const BUILTIN_TRACKS: TrackDef[] = [
     { x: 38, z: -30, y: 3.8 },
     { x: 46, z: 2, y: 4.4 },
     { x: 32, z: 34, y: 3.6 },
-    { x: -24, z: 30, y: 3.1 }
+    { x: -20, z: 12, y: 3.1 }
   ]),
   makeBuiltIn('park-loop', 'Cedar Park Loop', 'cedar-park', [
     { x: 0, z: -24, y: 2.8 },
     { x: 36, z: -26, y: 3.4 },
     { x: 42, z: 10, y: 4.0 },
     { x: 14, z: 36, y: 3.4 },
-    { x: -28, z: 22, y: 2.9 }
+    { x: -20, z: 18, y: 2.9 }
   ]),
   makeBuiltIn('freight-run', 'Freight Run', 'freight-depot', [
     { x: 0, z: -25, y: 3.0 },
     { x: 0, z: -82, y: 3.6 },
     { x: 55, z: -76, y: 4.0 },
     { x: 54, z: 10, y: 4.4 },
-    { x: -16, z: 30, y: 3.4 }
+    { x: 12, z: 18, y: 3.4 }
   ]),
   makeBuiltIn('deck-dash', 'Deck Dash', 'parking-deck', [
     { x: 0, z: -24, y: 3.0 },
     { x: 0, z: -48, y: 3.6 },
     { x: 55, z: -48, y: 4.2 },
     { x: 50, z: 10, y: 4.0 },
-    { x: -14, z: 36, y: 3.4 }
+    { x: 12, z: 18, y: 3.4 }
   ]),
   makeBuiltIn('ruin-run', 'Ruin Run', 'ruin-works', [
     { x: 0, z: -24, y: 2.9 },
     { x: 34, z: -30, y: 3.5 },
     { x: 44, z: -4, y: 4.1 },
     { x: 28, z: 36, y: 3.8 },
-    { x: -26, z: 24, y: 3.2 }
+    { x: -16, z: 16, y: 3.2 }
   ])
 ];
 

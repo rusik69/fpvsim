@@ -5,6 +5,7 @@ import { getDefaultDroneSpec, type DroneSpec } from '../content/drones';
 import { FlightModel, GROUND_CRASH_VH, GROUND_CRASH_VY, type SimInput } from '../sim/flight';
 import { BatteryModel, type BatteryWarning } from '../sim/battery';
 import { LessonRuntime } from './LessonRuntime';
+import { gateApertureCenterY, gateScale } from '../content/gates';
 
 export type RunKind = 'free' | 'race' | 'school' | 'test';
 export type RacePhase = 'ready' | 'countdown' | 'running' | 'finished';
@@ -120,7 +121,8 @@ export function evaluateGateCrossing(
   const rx = Math.cos(yaw);
   const rz = Math.sin(yaw);
   const gx = gate.x;
-  const gy = gate.y + GATE_CENTER_Y_OFFSET;
+  const scale = gateScale(gate);
+  const gy = gateApertureCenterY(gate);
   const gz = gate.z;
   const sPrev = (px - gx) * fx + (pz - gz) * fz;
   const sCur = (cx - gx) * fx + (cz - gz) * fz;
@@ -140,8 +142,8 @@ export function evaluateGateCrossing(
   out.distance = sCur;
   out.localX = localX;
   out.localY = localY;
-  const apertureHalfW = 1.2 - droneRadius;
-  const apertureHalfH = 1.0 - droneRadius;
+  const apertureHalfW = 1.2 * scale - droneRadius;
+  const apertureHalfH = 1.0 * scale - droneRadius;
   out.passed = Math.abs(localX) <= apertureHalfW && Math.abs(localY) <= apertureHalfH;
   return out.passed;
 }
@@ -616,7 +618,7 @@ export class Run {
     t.nextGateId = nextGate ? nextGate.id : null;
     if (nextGate) {
       const dx = nextGate.x - s.position.x;
-      const dy = nextGate.y + GATE_CENTER_Y_OFFSET - s.position.y;
+      const dy = gateApertureCenterY(nextGate) - s.position.y;
       const dz = nextGate.z - s.position.z;
       t.nextGateDistance = Math.hypot(dx, dy, dz);
     } else {

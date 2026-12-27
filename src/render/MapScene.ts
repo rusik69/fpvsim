@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { MapId, EditorObject, GateObject, TrackDef } from '../data/schemas';
 import type { RingDef } from '../content/lessons';
 import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec } from '../content/maps';
-import { GATE_APERTURE, GATE_OUTER } from '../data/constants';
+import { GATE_OUTER } from '../data/constants';
+import { gateFrameBoxes, gateScale } from '../content/gates';
 import type { DroneSpec } from '../content/drones';
 import type { DroneState } from '../sim/flight';
 
@@ -1137,21 +1138,13 @@ const GATE_STATE_COLORS = {
   passed: new THREE.Color('#34d399')
 };
 
-function buildGateFrameGeometry(): THREE.BufferGeometry {
-  const side = (GATE_OUTER.width - GATE_APERTURE.width) / 2;
-  const cap = (GATE_OUTER.height - GATE_APERTURE.height) / 2;
-  const depth = GATE_OUTER.depth;
-  const centerY = GATE_OUTER.height / 2;
+function buildGateFrameGeometry(scale = 1): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const add = (w: number, h: number, x: number, y: number) => {
-    const g = new THREE.BoxGeometry(w, h, depth);
-    g.translate(x, y, 0);
+  for (const box of gateFrameBoxes({ scale })) {
+    const g = new THREE.BoxGeometry(box.hx * 2, box.hy * 2, box.hz * 2);
+    g.translate(box.lx, box.ly, box.lz);
     parts.push(g);
-  };
-  add(side, GATE_OUTER.height, -(GATE_APERTURE.width / 2 + side / 2), centerY);
-  add(side, GATE_OUTER.height, GATE_APERTURE.width / 2 + side / 2, centerY);
-  add(GATE_APERTURE.width, cap, 0, GATE_APERTURE.height / 2 + cap / 2);
-  add(GATE_APERTURE.width, cap, 0, GATE_APERTURE.height / 2 - cap / 2);
+  }
   const merged = mergeGeometries(parts, false)!;
   for (const g of parts) g.dispose();
   return merged;
@@ -1175,7 +1168,7 @@ export class TrackVisuals {
   readonly group = new THREE.Group();
   private disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[] = [];
   private gateEntries: GateEntry[] = [];
-  private gateFrameGeometry: THREE.BufferGeometry | null = null;
+  private gateFrameGeometry = new Map<number, THREE.BufferGeometry>();
   private gateLabelTextures: THREE.CanvasTexture[] = [];
   private textureCache = new Map<string, THREE.Texture>();
   private currentNextId: string | null = null;
@@ -1248,9 +1241,12 @@ export class TrackVisuals {
   }
 
   private addGate(gate: GateObject, number: number | null, shadows: boolean): void {
-    if (!this.gateFrameGeometry) {
-      this.gateFrameGeometry = buildGateFrameGeometry();
-      this.disposables.push(this.gateFrameGeometry);
+    const scale = gateScale(gate);
+    let geometry = this.gateFrameGeometry.get(scale);
+    if (!geometry) {
+      geometry = buildGateFrameGeometry(scale);
+      this.gateFrameGeometry.set(scale, geometry);
+      this.disposables.push(geometry);
     }
     const mat = new THREE.MeshStandardMaterial({
       color: GATE_STATE_COLORS.pending.clone(),
@@ -1260,7 +1256,7 @@ export class TrackVisuals {
       metalness: 0.3
     });
     this.disposables.push(mat);
-    const mesh = new THREE.Mesh(this.gateFrameGeometry, mat);
+    const mesh = new THREE.Mesh(geometry, mat);
     mesh.position.set(gate.x, gate.y, gate.z);
     mesh.rotation.y = (-gate.yaw * Math.PI) / 180;
     mesh.castShadow = true;
@@ -1283,7 +1279,7 @@ export class TrackVisuals {
       });
       this.disposables.push(smat);
       sprite = new THREE.Sprite(smat);
-      sprite.position.set(gate.x, gate.y + GATE_OUTER.height + 0.55, gate.z);
+      sprite.position.set(gate.x, gate.y + GATE_OUTER.height * scale + 0.55, gate.z);
       sprite.scale.set(1.25, 0.9, 1);
       this.group.add(sprite);
     }
@@ -1337,6 +1333,7 @@ export class TrackVisuals {
     }
     this.disposables = [];
     this.gateEntries = [];
+    this.gateFrameGeometry.clear();
     this.gateLabelTextures = [];
     this.textureCache.clear();
   }

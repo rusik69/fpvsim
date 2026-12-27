@@ -29,7 +29,8 @@ export const GateObjectSchema = z.object({
   x: FINITE,
   y: FINITE.min(0).max(10),
   z: FINITE,
-  yaw: YawSchema
+  yaw: YawSchema,
+  scale: z.number().min(0.5).max(12).optional()
 });
 export const BoxObjectSchema = z.object({
   id: idBase,

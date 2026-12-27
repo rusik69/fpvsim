@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILTIN_TRACKS } from '../src/content/tracks';
 import { getMapDef, type MapColliderDef } from '../src/content/maps';
 import { TrackDefSchema, type GateObject, type TrackDef } from '../src/data/schemas';
-import { CORRIDOR_CLEAR_RADIUS, GATE_APERTURE, GATE_CORRIDOR_TRIM, GATE_OUTER } from '../src/data/constants';
+import { CORRIDOR_CLEAR_RADIUS, GATE_CORRIDOR_TRIM } from '../src/data/constants';
+import { gateApertureCenterY, gateFrameBoxes } from '../src/content/gates';
+import { RunCollisionWorld, initRapier } from '../src/render/physics';
 
 function gateCenter(g: GateObject): { x: number; y: number; z: number } {
-  return { x: g.x, y: g.y + GATE_OUTER.height / 2, z: g.z };
+  return { x: g.x, y: gateApertureCenterY(g), z: g.z };
 }
 
 function gateAxes(g: GateObject): { right: [number, number]; fwd: [number, number] } {
@@ -39,29 +41,14 @@ function distanceToBox3D(
 }
 
 function distanceToFrame(p: { x: number; y: number; z: number }, g: GateObject): number {
-  const c = gateCenter(g);
   const yaw = (g.yaw * Math.PI) / 180;
-  const w = GATE_APERTURE.width;
-  const h = GATE_APERTURE.height;
-  const ow = GATE_OUTER.width;
-  const oh = GATE_OUTER.height;
-  const side = (ow - w) / 2;
-  const cap = (oh - h) / 2;
-  const depthHalf = GATE_OUTER.depth / 2;
-  const boxes: [number, number, number, number, number][] = [
-    [-(w / 2 + side / 2), 0, side / 2, oh / 2, depthHalf],
-    [w / 2 + side / 2, 0, side / 2, oh / 2, depthHalf],
-    [0, h / 2 + cap / 2, w / 2, cap / 2, depthHalf],
-    [0, -(h / 2 + cap / 2), w / 2, cap / 2, depthHalf]
-  ];
+  const rv = gateAxes(g).right;
   let best = Infinity;
-  for (const [lx, ly, hx, hy, hz] of boxes) {
-    // local x offset along gate right vector, local y up
-    const rv = gateAxes(g).right;
-    const bx = c.x + rv[0] * lx;
-    const bz = c.z + rv[1] * lx;
-    const by = c.y + ly;
-    const d = distanceToBox3D(p.x, p.y, p.z, bx, by, bz, hx, hy, hz, yaw);
+  for (const box of gateFrameBoxes(g)) {
+    const bx = g.x + rv[0] * box.lx;
+    const bz = g.z + rv[1] * box.lx;
+    const by = g.y + box.ly;
+    const d = distanceToBox3D(p.x, p.y, p.z, bx, by, bz, box.hx, box.hy, box.hz, yaw);
     best = Math.min(best, d);
   }
   return best;
@@ -137,9 +124,34 @@ function checkCorridor(track: TrackDef): void {
       }
     }
   }
+  // Untrimmed centerlines must pass through every gate aperture in Rapier.
+  const world = new RunCollisionWorld(track.mapId);
+  try {
+    world.addObjects(track.objects);
+    world.commit();
+    for (const leg of legs) {
+      const hit = world.sweepSphere(
+        leg.a.x,
+        leg.a.y,
+        leg.a.z,
+        leg.b.x,
+        leg.b.y,
+        leg.b.z,
+        0.14
+      );
+      expect(hit, `${track.name} ${leg.label} centerline hits Rapier geometry`).toBe(false);
+    }
+  } finally {
+    world.clear();
+    world.dispose();
+  }
 }
 
 describe('built-in tracks', () => {
+  beforeAll(async () => {
+    await initRapier();
+  });
+
   it('match schema and required counts/names', () => {
     expect(BUILTIN_TRACKS).toHaveLength(11);
     const counts: Record<string, number> = {};

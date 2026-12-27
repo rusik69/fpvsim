@@ -11,6 +11,20 @@ export interface CameraSettingsLike {
 }
 
 export const CAMERA_MODES: CameraMode[] = ['fpv', 'chase', 'ground', 'overview'];
+
+export interface FpvMount {
+  forwardM: number;
+  upM: number;
+}
+
+/** FPV camera position relative to body centre, scaled by airframe size. */
+export function fpvMountForWheelbase(wheelbaseMm: number): FpvMount {
+  const scale = wheelbaseMm / 230;
+  return {
+    forwardM: Math.max(0.075, scale * 0.16 + 0.02),
+    upM: 0.055 + scale * 0.02
+  };
+}
 export function nextCameraMode(mode: CameraMode): CameraMode {
   const i = CAMERA_MODES.indexOf(mode);
   return CAMERA_MODES[(i + 1) % CAMERA_MODES.length];
@@ -59,7 +73,8 @@ export class CameraRig {
     posePos: THREE.Vector3,
     poseQuat: THREE.Quaternion,
     settings: CameraSettingsLike,
-    snapChase = false
+    snapChase = false,
+    fpvMount?: FpvMount
   ): void {
     this.mode = settings.mode;
     if (snapChase) this.hasChase = false;
@@ -78,8 +93,8 @@ export class CameraRig {
       const tiltRad = (Math.max(0, Math.min(70, settings.tilt)) * Math.PI) / 180;
       cam.position
         .copy(posePos)
-        .addScaledVector(this.tmpUp, 0.055)
-        .addScaledVector(this.tmpForward, 0.075);
+        .addScaledVector(this.tmpUp, fpvMount?.upM ?? 0.055)
+        .addScaledVector(this.tmpForward, fpvMount?.forwardM ?? 0.075);
       this.tmpDir
         .copy(this.tmpForward)
         .multiplyScalar(Math.cos(tiltRad))

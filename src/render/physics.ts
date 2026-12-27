@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { MapId, EditorObject, GateObject } from '../data/schemas';
 import { getMapDef } from '../content/maps';
+import { gateFrameBoxes } from '../content/gates';
 
 let initPromise: Promise<void> | null = null;
 let rapierReady = false;
@@ -109,24 +110,16 @@ export class RunCollisionWorld {
     const yaw = (gate.yaw * Math.PI) / 180;
     const rightX = Math.cos(yaw);
     const rightZ = Math.sin(yaw);
-    const centerY = gate.y + 1.1;
-    const sideOffset = 1.2 + 0.05;
-    const capOffset = 1.0 + 0.05;
-    // Left and right posts: 0.1 x 2.2 x 0.3 m.
-    for (const sign of [-1, 1]) {
+    for (const box of gateFrameBoxes(gate)) {
       this.addCuboid(
-        gate.x + rightX * sideOffset * sign,
-        centerY,
-        gate.z + rightZ * sideOffset * sign,
-        0.05,
-        1.1,
-        0.15,
+        gate.x + rightX * box.lx,
+        gate.y + box.ly,
+        gate.z + rightZ * box.lx,
+        box.hx,
+        box.hy,
+        box.hz,
         gate.yaw
       );
-    }
-    // Top and bottom caps: 2.4 x 0.1 x 0.3 m.
-    for (const sign of [-1, 1]) {
-      this.addCuboid(gate.x, centerY + capOffset * sign, gate.z, 1.2, 0.05, 0.15, gate.yaw);
     }
   }
 

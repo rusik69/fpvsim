@@ -13,6 +13,7 @@ import type {
 import { QUALITY_PRESETS } from '../data/schemas';
 import { LIMITS, MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
+import { gateApertureCenterY } from '../content/gates';
 import type { DroneSpec } from '../content/drones';
 import { FIXED_DT, MAX_STEPS_PER_FRAME, type SimInput } from '../sim/flight';
 import { Run, type RaceResult, type RunKind } from './Run';
@@ -33,7 +34,7 @@ import {
   type RadioTrackerUpdate
 } from '../input/RadioProfile';
 import { KeyboardController, isEditableTarget } from '../input/Keyboard';
-import { CameraRig, nextCameraMode } from '../render/CameraRig';
+import { CameraRig, fpvMountForWheelbase, nextCameraMode } from '../render/CameraRig';
 import { DroneVisual, MapVisual, RingVisuals, TrackVisuals, makePadMesh } from '../render/MapScene';
 import { RunCollisionWorld, initRapier } from '../render/physics';
 
@@ -1162,10 +1163,18 @@ export class Game {
       this.renderQuat.slerpQuaternions(this.prevQuat, this.currQuat, alpha);
     }
     this.drone.setPose(this.renderPos, this.renderQuat);
+    this.drone.group.visible = this.settings.camera.mode !== 'fpv';
     if (!frozen) {
       this.drone.spin(dtVisual, this.run.flight.state.motors);
     }
-    this.cameraRig.update(dtVisual, this.renderPos, this.renderQuat, this.settings.camera, this.camSnapPending);
+    this.cameraRig.update(
+      dtVisual,
+      this.renderPos,
+      this.renderQuat,
+      this.settings.camera,
+      this.camSnapPending,
+      fpvMountForWheelbase(this.droneSpec.wheelbaseMm)
+    );
     this.camSnapPending = false;
     if (this.trackVisuals && !frozen) {
       this.trackVisuals.tick(this.run.simTime);
@@ -1277,7 +1286,7 @@ export class Game {
       if (gate && t.nextGateDistance !== null) {
         const projected = this.cameraRig.projectToScreen(
           gate.x,
-          gate.y + 1.1 + 1.0,
+          gateApertureCenterY(gate),
           gate.z,
           this.viewportWidth,
           this.viewportHeight

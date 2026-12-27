@@ -11,6 +11,7 @@ import {
 } from '../src/content/drones';
 import { DRONE_IDS } from '../src/data/constants';
 import { DEFAULT_SETTINGS, DroneIdSchema } from '../src/data/schemas';
+import { fpvMountForWheelbase } from '../src/render/CameraRig';
 
 describe('drone catalog', () => {
   it('has 40 unique models, exactly 10 per size class, in class order', () => {
@@ -99,6 +100,14 @@ describe('drone catalog', () => {
     expect(getDefaultDroneSpec().name).toBe('GEPRC Vapor-D5 O4 Pro');
     expect(getDroneSpec(DEFAULT_DRONE_ID)).toBe(getDefaultDroneSpec());
     expect(getDroneSpec('not-a-real-drone')).toBe(getDefaultDroneSpec());
+  });
+
+  it('places every FPV camera ahead of the model nose with near-plane clearance', () => {
+    for (const spec of DRONE_LIST) {
+      const mount = fpvMountForWheelbase(spec.wheelbaseMm);
+      expect(mount.forwardM).toBeGreaterThan((spec.wheelbaseMm / 230) * 0.115 + 0.02);
+      expect(mount.upM).toBeGreaterThan(0.055);
+    }
   });
 
   it('validates drone ids in settings with default backfill', () => {

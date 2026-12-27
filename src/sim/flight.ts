@@ -25,6 +25,7 @@ export const ATTITUDE_RATE_CAP = (600 * Math.PI) / 180;
 export const ANGLE_MAX_TILT = (50 * Math.PI) / 180;
 export const GROUND_CRASH_VY = 2.5;
 export const GROUND_CRASH_VH = 6.0;
+export const MAX_ANGULAR_SPEED = 60;
 export const FIXED_DT = 1 / 120;
 export const MAX_STEPS_PER_FRAME = 6;
 
@@ -35,6 +36,13 @@ export const DEFAULT_FLIGHT_TUNING: FlightTuning = {
   expo: 0.55,
   deadband: 0.04
 };
+
+function isFiniteState(...values: number[]): boolean {
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) return false;
+  }
+  return true;
+}
 
 export interface SimInput {
   throttle: number;
@@ -154,6 +162,11 @@ export class FlightModel {
   private readonly inv: number[][];
   private motorTarget: [number, number, number, number] = [0, 0, 0, 0];
   private activePowerScale = 1;
+  private guardPos = { x: 0, y: 0, z: 0 };
+  private guardVel = { x: 0, y: 0, z: 0 };
+  private guardQuat = { x: 0, y: 0, z: 0, w: 1 };
+  private guardOmega = { x: 0, y: 0, z: 0 };
+  private guardMotors: [number, number, number, number] = [0, 0, 0, 0];
 
   constructor(spec: DroneSpec = getDefaultDroneSpec()) {
     this.spec = spec;
@@ -255,6 +268,16 @@ export class FlightModel {
     this.lastGroundImpact.horizontalSpeed = 0;
     const spec = this.spec;
     const s = this.state;
+    const gp = this.guardPos;
+    const gv = this.guardVel;
+    const gq = this.guardQuat;
+    const gw = this.guardOmega;
+    const gm = this.guardMotors;
+    gp.x = s.position.x; gp.y = s.position.y; gp.z = s.position.z;
+    gv.x = s.velocity.x; gv.y = s.velocity.y; gv.z = s.velocity.z;
+    gq.x = s.quaternion.x; gq.y = s.quaternion.y; gq.z = s.quaternion.z; gq.w = s.quaternion.w;
+    gw.x = s.angularVelocity.x; gw.y = s.angularVelocity.y; gw.z = s.angularVelocity.z;
+    gm[0] = s.motors[0]; gm[1] = s.motors[1]; gm[2] = s.motors[2]; gm[3] = s.motors[3];
     const prevY = s.position.y;
     const scale = clamp(powerScale, 0, 1);
     this.activePowerScale = scale;
@@ -302,9 +325,10 @@ export class FlightModel {
     const wy = s.angularVelocity.y;
     const wz = s.angularVelocity.z;
     const omegaMag = Math.hypot(wx, wy, wz);
-    const dragTx = -spec.angularDrag1 * wx - spec.angularDrag2 * omegaMag * wx;
-    const dragTy = -spec.angularDrag1 * wy - spec.angularDrag2 * omegaMag * wy;
-    const dragTz = -spec.angularDrag1 * wz - spec.angularDrag2 * omegaMag * wz;
+    const dragRate = spec.angularDrag1 + spec.angularDrag2 * omegaMag;
+    const dragTx = -inertia.x * dragRate * wx;
+    const dragTy = -inertia.y * dragRate * wy;
+    const dragTz = -inertia.z * dragRate * wz;
     gyroscopicTorque(s.angularVelocity, inertia, this.gyroTorque);
 
     const desiredThrust = spec.maxThrustN * throttle * throttle;
@@ -373,6 +397,13 @@ export class FlightModel {
     s.angularVelocity.x = wx + ((torqueX + dragTx + this.gyroTorque.x) / inertia.x) * dt;
     s.angularVelocity.y = wy + ((torqueY + dragTy + this.gyroTorque.y) / inertia.y) * dt;
     s.angularVelocity.z = wz + ((torqueZ + dragTz + this.gyroTorque.z) / inertia.z) * dt;
+    const newOmegaMag = Math.hypot(s.angularVelocity.x, s.angularVelocity.y, s.angularVelocity.z);
+    if (newOmegaMag > MAX_ANGULAR_SPEED) {
+      const k = MAX_ANGULAR_SPEED / newOmegaMag;
+      s.angularVelocity.x *= k;
+      s.angularVelocity.y *= k;
+      s.angularVelocity.z *= k;
+    }
     quatIntegrateBodyRate(
       s.quaternion,
       s.angularVelocity.x,
@@ -397,6 +428,34 @@ export class FlightModel {
       s.grounded = s.velocity.y <= 1e-6;
     } else {
       s.grounded = false;
+    }
+
+    if (
+      !isFiniteState(s.position.x, s.position.y, s.position.z) ||
+      !isFiniteState(s.velocity.x, s.velocity.y, s.velocity.z) ||
+      !isFiniteState(s.quaternion.x, s.quaternion.y, s.quaternion.z, s.quaternion.w) ||
+      !isFiniteState(s.angularVelocity.x, s.angularVelocity.y, s.angularVelocity.z) ||
+      !isFiniteState(s.motors[0], s.motors[1], s.motors[2], s.motors[3])
+    ) {
+      s.position.x = gp.x;
+      s.position.y = gp.y;
+      s.position.z = gp.z;
+      s.velocity.x = gv.x;
+      s.velocity.y = gv.y;
+      s.velocity.z = gv.z;
+      s.quaternion.x = gq.x;
+      s.quaternion.y = gq.y;
+      s.quaternion.z = gq.z;
+      s.quaternion.w = gq.w;
+      s.angularVelocity.x = gw.x;
+      s.angularVelocity.y = gw.y;
+      s.angularVelocity.z = gw.z;
+      s.motors[0] = gm[0];
+      s.motors[1] = gm[1];
+      s.motors[2] = gm[2];
+      s.motors[3] = gm[3];
+      this.lastGroundImpact.verticalSpeed = 0;
+      this.lastGroundImpact.horizontalSpeed = 0;
     }
   }
 
