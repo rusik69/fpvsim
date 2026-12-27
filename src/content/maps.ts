@@ -373,6 +373,85 @@ function archWay(
   ];
 }
 
+interface WallOpening {
+  from: number;
+  to: number;
+  bottom?: number;
+  top?: number;
+}
+
+/** Wall segments around rectangular door/window openings; openings stay passable. */
+function wallWithOpenings(
+  id: string,
+  x: number,
+  z: number,
+  along: 'x' | 'z',
+  length: number,
+  thickness: number,
+  height: number,
+  tag: MapTag,
+  openings: readonly WallOpening[]
+): BoxColliderDef[] {
+  const out: BoxColliderDef[] = [];
+  const sorted = [...openings].sort((a, b) => a.from - b.from);
+  const half = length / 2;
+  const emit = (name: string, from: number, to: number, bottom: number, top: number) => {
+    const segLength = to - from;
+    const segHeight = top - bottom;
+    if (segLength <= 1e-4 || segHeight <= 1e-4) return;
+    const center = (from + to) / 2;
+    out.push(
+      along === 'x'
+        ? box(`${id}-${name}`, x + center, z, segLength, thickness, segHeight, tag, { y: bottom })
+        : box(`${id}-${name}`, x, z + center, thickness, segLength, segHeight, tag, { y: bottom })
+    );
+  };
+  let cursor = -half;
+  for (const [index, opening] of sorted.entries()) {
+    const from = Math.max(-half, Math.min(half, opening.from));
+    const to = Math.max(-half, Math.min(half, opening.to));
+    const bottom = Math.max(0, opening.bottom ?? 0);
+    const top = Math.min(height, opening.top ?? height);
+    if (from > cursor + 1e-4) emit(`${index}-solid`, cursor, from, 0, height);
+    if (bottom > 1e-4) emit(`${index}-sill`, from, to, 0, bottom);
+    if (top < height - 1e-4) emit(`${index}-lintel`, from, to, top, height);
+    cursor = Math.max(cursor, to);
+  }
+  if (cursor < half - 1e-4) emit(`${sorted.length}-solid`, cursor, half, 0, height);
+  return out;
+}
+
+/** Open-sided roofed shelter: columns plus a roof slab; fully fly-through. */
+function openPavilion(
+  prefix: string,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  height: number,
+  columnsX = 3,
+  columnsZ = 2,
+  roofThickness = 0.45
+): MapColliderDef[] {
+  const out: MapColliderDef[] = [
+    box(`${prefix}-roof`, x, z, width, depth, roofThickness, 'roof', { y: height })
+  ];
+  const xs = Array.from(
+    { length: columnsX },
+    (_, i) => x - width / 2 + 1.2 + (i * (width - 2.4)) / Math.max(1, columnsX - 1)
+  );
+  const zs = Array.from(
+    { length: columnsZ },
+    (_, i) => z - depth / 2 + 1.2 + (i * (depth - 2.4)) / Math.max(1, columnsZ - 1)
+  );
+  for (const [xi, px] of xs.entries()) {
+    for (const [zi, pz] of zs.entries()) {
+      out.push(cyl(`${prefix}-col-${xi}-${zi}`, px, pz, 0.38, height, 'column'));
+    }
+  }
+  return out;
+}
+
 function containerRows(
   prefix: string,
   xs: number[],
@@ -448,7 +527,15 @@ const foundryColliders: MapColliderDef[] = [
   // Outlying unfinished frame and elevated walkway crossing the rail gap.
   ...abandonedShell('fy-abb', -132, 54, 34, 26, 9),
   ...spanBridge('fy-bridge', 118, 0, 46, 5, 7),
-  ...archWay('fy-signature-arch', -140, -50, 26, 8, 20, 16, 14)
+  ...archWay('fy-signature-arch', -140, -50, 26, 8, 20, 16, 14),
+
+  // Outer ring: enclosed hangars, open shells, a covered pavilion and gate arch.
+  ...hangar({ id: 'fy-wh-nw2', x: -142, z: 118, width: 34, depth: 24, height: 9, tunnel: 'x', doorWidth: 14, doorHeight: 6 }),
+  ...hangar({ id: 'fy-wh-ne2', x: 136, z: -112, width: 36, depth: 28, height: 10, tunnel: 'z', doorWidth: 14, doorHeight: 6 }),
+  ...abandonedShell('fy-abb-e2', 148, 82, 28, 22, 8),
+  ...openPavilion('fy-shed-sw', -154, -122, 32, 24, 10, 3, 2),
+  ...archWay('fy-arch-n', 82, -126, 26, 8, 20, 16, 14),
+  ...containerRows('fy-fill-e', [160], [118, 134], 90, ['#bf5a2f', '#2f7584', '#d2a52c'])
 ];
 
 const harborColliders: MapColliderDef[] = [
@@ -526,7 +613,16 @@ const harborColliders: MapColliderDef[] = [
   // Unfinished transit shed on the west apron and a footbridge over the container gap.
   ...abandonedShell('ht-abb', -145, 18, 36, 28, 10),
   ...spanBridge('ht-bridge', 112, 22, 44, 5, 7),
-  cyl('ht-lighthouse', 162, -30, 4.2, 26, 'lighthouse')
+  cyl('ht-lighthouse', 162, -30, 4.2, 26, 'lighthouse'),
+
+  // Outer-land fly-through blocks and container stacks.
+  ...abandonedShell('ht-abb-e2', 148, 108, 30, 22, 9),
+  ...hangar({ id: 'ht-wh-nw-far', x: -150, z: 108, width: 36, depth: 26, height: 9, tunnel: 'x', doorWidth: 14, doorHeight: 6 }),
+  ...hangar({ id: 'ht-wh-s-far', x: -30, z: 124, width: 30, depth: 20, height: 8, tunnel: 'x', doorWidth: 12, doorHeight: 5.5 }),
+  ...openPavilion('ht-shed-sw', -158, -30, 28, 22, 10, 3, 2),
+  ...openPavilion('ht-shed-se', 112, 130, 26, 20, 10, 2, 2),
+  ...archWay('ht-arch-w', -142, 132, 30, 8, 22, 20, 15),
+  ...containerRows('ht-fill-e', [152, 155.2], [32, 46, 60], 90, ['#2f7a7a', '#a44d2c', '#375d77', '#c08b2e'])
 ];
 
 const metroPlazaColliders: MapColliderDef[] = [
@@ -550,7 +646,15 @@ const metroPlazaColliders: MapColliderDef[] = [
   // Outer unfinished tower frame and a pedestrian bridge across the north street.
   ...abandonedShell('mp-abb', -132, 20, 32, 24, 12),
   ...spanBridge('mp-bridge', 0, -108, 60, 6, 8),
-  ...archWay('mp-signature-arch', 128, 0, 24, 8, 22, 14, 15)
+  ...archWay('mp-signature-arch', 128, 0, 24, 8, 22, 14, 15),
+
+  // Corner blocks and covered pavilions filling the outer blocks.
+  ...abandonedShell('mp-abb-ne', 148, -114, 28, 22, 11),
+  ...hangar({ id: 'mp-hall-se', x: 150, z: 112, width: 30, depth: 24, height: 10, tunnel: 'z', doorWidth: 12, doorHeight: 6 }),
+  ...openPavilion('mp-pav-sw', -150, 112, 30, 24, 11, 3, 2),
+  ...hangar({ id: 'mp-hall-nw', x: -150, z: -114, width: 30, depth: 24, height: 11, tunnel: 'x', doorWidth: 12, doorHeight: 6 }),
+  ...archWay('mp-arch-n', 0, 132, 32, 8, 24, 20, 16),
+  ...abandonedShell('mp-abb-e2', 150, 30, 26, 20, 9)
 ];
 
 const CEDAR_TREES: [number, number][] = [
@@ -583,7 +687,14 @@ const cedarParkColliders: MapColliderDef[] = [
   // Back-lot unfinished shelter and a footbridge across the pond.
   ...abandonedShell('cp-abb', 128, -92, 28, 24, 7),
   ...spanBridge('cp-pond-bridge', -40, -55, 82, 6, 7, 0.8, 4),
-  cyl('cp-windmill', -138, 62, 3.2, 18, 'windmill')
+  cyl('cp-windmill', -138, 62, 3.2, 18, 'windmill'),
+
+  // More park shelters and an unfinished pavilion spread through the corners.
+  ...openPavilion('cp-pav-se', 142, 108, 26, 22, 8, 3, 2),
+  ...abandonedShell('cp-abb-sw', -145, -105, 26, 20, 7),
+  ...openPavilion('cp-pav-sw', -145, 100, 24, 20, 7, 2, 2),
+  ...archWay('cp-arch-e', 98, -116, 26, 8, 16, 16, 12),
+  ...openPavilion('cp-pav-ne', 96, 112, 24, 20, 8, 2, 2)
 ];
 
 const freightDepotColliders: MapColliderDef[] = [
@@ -600,7 +711,16 @@ const freightDepotColliders: MapColliderDef[] = [
   // Outlying unfinished loading bay and a bridge over the service road.
   ...abandonedShell('fd-abb', 138, 58, 34, 28, 9),
   ...spanBridge('fd-bridge', 0, 78, 50, 5, 7),
-  ...archWay('fd-signature-arch', 0, -108, 32, 9, 21, 20, 14)
+  ...archWay('fd-signature-arch', 0, -108, 32, 9, 21, 20, 14),
+
+  // Outer loading bays, sheds, an overhead arch and extra container rows.
+  ...hangar({ id: 'fd-hangar-nw2', x: -120, z: -105, width: 32, depth: 26, height: 9, tunnel: 'x', doorWidth: 12, doorHeight: 6 }),
+  ...abandonedShell('fd-abb-ne', 120, -105, 30, 24, 9),
+  ...openPavilion('fd-pav-sw', -140, 120, 32, 24, 10, 3, 2),
+  ...hangar({ id: 'fd-hangar-se2', x: 120, z: 120, width: 32, depth: 24, height: 9, tunnel: 'z', doorWidth: 12, doorHeight: 6 }),
+  ...archWay('fd-arch-s', 0, 132, 32, 8, 20, 20, 14),
+  ...containerRows('fd-fill-w', [-145], [-20, -6], 90, ['#bf5a2f', '#2f7584', '#d2a52c']),
+  ...containerRows('fd-fill-e', [145], [0, 14], 90, ['#3e6d88', '#5f7f62', '#b44a38'])
 ];
 
 const parkingDeckColliders: MapColliderDef[] = [
@@ -623,7 +743,14 @@ const parkingDeckColliders: MapColliderDef[] = [
   // Outer unfinished stair core and a crossing bridge over the access lane.
   ...abandonedShell('pd-abb', 102, -58, 30, 24, 8),
   ...spanBridge('pd-bridge', -95, 0, 44, 5, 8),
-  cyl('pd-radio-mast', 126, 60, 1.8, 32, 'radio-mast')
+  cyl('pd-radio-mast', 126, 60, 1.8, 32, 'radio-mast'),
+
+  // Parking-side hangars, pavilion, arch and container stalls.
+  ...hangar({ id: 'pd-hangar-nw', x: -110, z: -95, width: 30, depth: 24, height: 10, tunnel: 'x', doorWidth: 12, doorHeight: 6 }),
+  ...openPavilion('pd-pav-se', 108, 102, 30, 22, 10, 3, 2),
+  ...hangar({ id: 'pd-hangar-e', x: 112, z: -102, width: 30, depth: 22, height: 9, tunnel: 'z', doorWidth: 12, doorHeight: 6 }),
+  ...archWay('pd-arch-w', -118, 98, 28, 8, 20, 18, 14),
+  ...containerRows('pd-fill-w', [-112], [58, 72], 90, ['#bf5a2f', '#2f7584', '#d2a52c'])
 ];
 
 const ruinWorksColliders: MapColliderDef[] = [
@@ -642,7 +769,15 @@ const ruinWorksColliders: MapColliderDef[] = [
   ...abandonedShell('rw-abb', -118, 48, 34, 28, 10),
   ...spanBridge('rw-bridge', 88, -72, 46, 5, 7),
   box('rw-church-hall', 132, 110, 26, 16, 14, 'church'),
-  box('rw-church-tower', 132, 128, 8, 8, 25, 'church')
+  box('rw-church-tower', 132, 128, 8, 8, 25, 'church'),
+
+  // Extra open halls, sheds, shells and an outer arch.
+  ...hangar({ id: 'rw-hall-nw2', x: -140, z: -100, width: 34, depth: 26, height: 10, tunnel: 'x', doorWidth: 14, doorHeight: 6.5, roof: false }),
+  ...abandonedShell('rw-abb-e2', 140, -100, 30, 24, 10),
+  ...openPavilion('rw-shed-sw', -150, 105, 30, 24, 11, 3, 2),
+  ...openPavilion('rw-shed-s', 55, 116, 32, 22, 10, 3, 2),
+  ...hangar({ id: 'rw-hall-n', x: -30, z: -120, width: 30, depth: 22, height: 9, tunnel: 'z', doorWidth: 12, doorHeight: 6, roof: false }),
+  ...archWay('rw-arch-w', -155, 0, 28, 8, 22, 18, 15)
 ];
 
 function steppedPyramid(
@@ -746,7 +881,15 @@ const alpineValleyColliders: MapColliderDef[] = [
   ...abandonedShell('av-abb', 460, 250, 40, 30, 12),
   ...spanBridge('av-bridge-far', 420, -260, 70, 8, 12, 1, 12),
   box('av-church-hall', 520, -182, 16, 24, 12, 'church', { yaw: 90 }),
-  box('av-church-tower', 520, -204, 8, 8, 24, 'church')
+  box('av-church-tower', 520, -204, 8, 8, 24, 'church'),
+
+  // Broad valley coverage: outer barns, shells, pavilion, arch and a field hangar.
+  ...abandonedShell('av-abb-ne', 600, 400, 46, 32, 13),
+  ...hangar({ id: 'av-hangar-ne', x: 620, z: -380, width: 44, depth: 30, height: 12, tunnel: 'x', doorWidth: 18, doorHeight: 8 }),
+  ...openPavilion('av-pav-sw', -620, 420, 44, 34, 14, 3, 2),
+  ...abandonedShell('av-abb-nw', -620, -380, 40, 30, 12),
+  ...hangar({ id: 'av-hangar-e', x: 420, z: 140, width: 38, depth: 28, height: 11, tunnel: 'z', doorWidth: 16, doorHeight: 7 }),
+  ...archWay('av-arch-w', -430, 310, 40, 10, 26, 26, 18)
 ];
 
 const DESERT_SPIRES: [string, number, number, number, number][] = [
@@ -786,7 +929,15 @@ const desertMesaColliders: MapColliderDef[] = [
   // Abandoned adobe shell and a desert rail bridge over the wash.
   ...abandonedShell('dm-adobe', -380, 60, 38, 28, 9),
   ...spanBridge('dm-bridge', 0, 190, 80, 6, 10, 1, 10),
-  ...archWay('dm-signature-arch', 0, 285, 42, 10, 26, 28, 18)
+  ...archWay('dm-signature-arch', 0, 285, 42, 10, 26, 28, 18),
+
+  // Desert outposts, adobe shells, hangars and a sandstone arch.
+  ...abandonedShell('dm-abb-se', 620, 420, 44, 30, 12),
+  ...hangar({ id: 'dm-hangar-ne', x: 620, z: -400, width: 44, depth: 30, height: 11, tunnel: 'x', doorWidth: 18, doorHeight: 8 }),
+  ...openPavilion('dm-pav-sw', -620, -360, 42, 32, 13, 3, 2),
+  ...abandonedShell('dm-abb-nw', -640, 430, 40, 28, 11),
+  ...hangar({ id: 'dm-hangar-w', x: -560, z: 180, width: 40, depth: 28, height: 10, tunnel: 'z', doorWidth: 16, doorHeight: 7 }),
+  ...archWay('dm-arch-e', 520, 80, 40, 10, 26, 26, 18)
 ];
 
 const VILLAGE_SIDE_HOUSES: [number, number][] = [
@@ -879,7 +1030,15 @@ const villageColliders: MapColliderDef[] = [
   // Outlying unfinished barn frame and a long bridge across the village pond.
   ...abandonedShell('sv-abb', -330, 60, 34, 26, 9),
   ...spanBridge('sv-pond-bridge', -160, -140, 86, 6, 7, 0.8, 4),
-  cyl('sv-windmill', 320, -170, 3.4, 20, 'windmill')
+  cyl('sv-windmill', 320, -170, 3.4, 20, 'windmill'),
+
+  // Outer farm buildings, open barns, a village green pavilion and arch.
+  ...hangar({ id: 'sv-barn-se', x: 340, z: 240, width: 38, depth: 28, height: 10, tunnel: 'x', doorWidth: 16, doorHeight: 7 }),
+  ...abandonedShell('sv-abb-sw', -340, 240, 36, 26, 10),
+  ...hangar({ id: 'sv-barn-nw', x: -350, z: -230, width: 36, depth: 28, height: 10, tunnel: 'z', doorWidth: 16, doorHeight: 7 }),
+  ...abandonedShell('sv-abb-ne', 350, -260, 36, 26, 10),
+  ...openPavilion('sv-pav-s', 0, 265, 34, 24, 10, 3, 2),
+  ...archWay('sv-arch-ne', 230, -230, 30, 8, 20, 20, 14)
 ];
 
 const tinyHouseFurniture: [string, number, number, number, number, number][] = [
@@ -898,10 +1057,23 @@ const tinyHouseFurniture: [string, number, number, number, number, number][] = [
 ];
 
 const tinyHouseColliders: MapColliderDef[] = [
-  box('th-wall-n', 0, -6.5, 15, 0.15, 2.7, 'house-wall'),
-  box('th-wall-s', 0, 6.5, 15, 0.15, 2.7, 'house-wall'),
-  box('th-wall-w', -7.5, 0, 0.15, 13, 2.7, 'house-wall'),
-  box('th-wall-e', 7.5, 0, 0.15, 13, 2.7, 'house-wall'),
+  // Outer house walls with passable window and exterior-door openings.
+  ...wallWithOpenings('th-wall-n', 0, -6.5, 'x', 15, 0.15, 2.7, 'house-wall', [
+    { from: -4.48, to: -3.02, bottom: 1.05, top: 2.33 },
+    { from: 3.02, to: 4.48, bottom: 1.05, top: 2.33 }
+  ]),
+  ...wallWithOpenings('th-wall-s', 0, 6.5, 'x', 15, 0.15, 2.7, 'house-wall', [
+    { from: -4.48, to: -3.02, bottom: 1.05, top: 2.33 },
+    { from: 3.02, to: 4.48, bottom: 1.05, top: 2.33 }
+  ]),
+  ...wallWithOpenings('th-wall-w', -7.5, 0, 'z', 13, 0.15, 2.7, 'house-wall', [
+    { from: -5.85, to: -4.65, bottom: 1.05, top: 2.33 },
+    { from: -3.5, to: -2.5, bottom: 0, top: 2.15 }
+  ]),
+  ...wallWithOpenings('th-wall-e', 7.5, 0, 'z', 13, 0.15, 2.7, 'house-wall', [
+    { from: -2.5, to: -1.5, bottom: 0, top: 2.15 },
+    { from: 3.55, to: 4.85, bottom: 1.05, top: 2.33 }
+  ]),
   box('th-ceiling', 0, 0, 15, 13, 0.12, 'ceiling', { y: 2.7 }),
   box('th-wall-x-a', 0, -4.5, 0.15, 4, 2.7, 'house-wall'),
   box('th-wall-x-b', 0, 1, 0.15, 5, 2.7, 'house-wall'),
@@ -928,10 +1100,23 @@ const tinyFlatFurniture: [string, number, number, number, number, number][] = [
 ];
 
 const tinyFlatColliders: MapColliderDef[] = [
-  box('tf-wall-n', 0, -5, 12, 0.12, 2.6, 'house-wall'),
-  box('tf-wall-s', 0, 5, 12, 0.12, 2.6, 'house-wall'),
-  box('tf-wall-w', -6, 0, 0.12, 10, 2.6, 'house-wall'),
-  box('tf-wall-e', 6, 0, 0.12, 10, 2.6, 'house-wall'),
+  // Outer flat walls with passable window and exterior-door openings.
+  ...wallWithOpenings('tf-wall-n', 0, -5, 'x', 12, 0.12, 2.6, 'house-wall', [
+    { from: -3.73, to: -2.27, bottom: 1.05, top: 2.33 },
+    { from: 2.27, to: 3.73, bottom: 1.05, top: 2.33 }
+  ]),
+  ...wallWithOpenings('tf-wall-s', 0, 5, 'x', 12, 0.12, 2.6, 'house-wall', [
+    { from: -3.73, to: -2.27, bottom: 1.05, top: 2.33 },
+    { from: 2.27, to: 3.73, bottom: 1.05, top: 2.33 }
+  ]),
+  ...wallWithOpenings('tf-wall-w', -6, 0, 'z', 10, 0.12, 2.6, 'house-wall', [
+    { from: 0.55, to: 1.85, bottom: 1.05, top: 2.33 },
+    { from: 2.3, to: 3.3, bottom: 0, top: 2.15 }
+  ]),
+  ...wallWithOpenings('tf-wall-e', 6, 0, 'z', 10, 0.12, 2.6, 'house-wall', [
+    { from: -3.15, to: -1.85, bottom: 1.05, top: 2.33 },
+    { from: 0, to: 1, bottom: 0, top: 2.15 }
+  ]),
   box('tf-ceiling', 0, 0, 12, 10, 0.1, 'ceiling', { y: 2.6 }),
   box('tf-wall-x-a', 1.5, -3, 0.12, 4, 2.6, 'house-wall'),
   box('tf-wall-x-b', 1.5, 1.5, 0.12, 3, 2.6, 'house-wall'),
@@ -1008,6 +1193,18 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
         })
       );
     }
+    out.push(
+      ...openPavilion(
+        `${id}-${village.style}-pavilion-${Math.round(village.x)}`,
+        village.x,
+        village.z,
+        20,
+        14,
+        8,
+        2,
+        2
+      )
+    );
   }
 
   for (const [i, landmark] of layout.landmarks.entries()) {

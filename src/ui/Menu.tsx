@@ -234,13 +234,13 @@ const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] 
   },
   'tiny-house': {
     kicker: 'INDOOR HOUSE',
-    body: 'Four-room house interior with doors, kitchen, living room, bedroom and bathroom.',
-    facts: ['Playable bounds X ±7.5 m · Z ±6.5 m', 'Tiny Whoop indoor flying', 'Free Flight only']
+    body: 'Four-room house with open windows, exterior doors and interior doorways, kitchen, living room, bedroom and bathroom.',
+    facts: ['Playable bounds X ±9 m · Z ±8 m', 'Tiny Whoop window and doorway flying', 'Free Flight only']
   },
   'tiny-flat': {
     kicker: 'INDOOR FLAT',
-    body: 'One-bedroom apartment with kitchen, living room, bath and narrow doorways.',
-    facts: ['Playable bounds X ±6 m · Z ±5 m', 'Tiny Whoop indoor flying', 'Free Flight only']
+    body: 'One-bedroom apartment with open windows and exterior doors, kitchen, living room, bath and narrow doorways.',
+    facts: ['Playable bounds X ±7.5 m · Z ±6.5 m', 'Tiny Whoop window and doorway flying', 'Free Flight only']
   },
   'alpine-fjord': {
     kicker: '10 KM FJORD · FIXED-WING',

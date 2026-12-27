@@ -1992,6 +1992,45 @@ export class MapVisual {
     const bz = bounds.z;
     const decor = this.map.render.decor;
     const rnd = mulberry32((0x9e3779b1 ^ (bx * 73856093) ^ (bz * 19349663)) >>> 0);
+    const structuralTags: Record<string, true> = {
+      warehouse: true,
+      'hangar-frame': true,
+      container: true,
+      roof: true,
+      'ruin-wall': true,
+      'city-building': true,
+      'village-house': true,
+      'adobe-house': true,
+      barn: true,
+      church: true,
+      lighthouse: true,
+      windmill: true,
+      arch: true,
+      bridge: true,
+      'ship-hull': true,
+      'ship-bridge': true,
+      'parking-slab': true,
+      pyramid: true,
+      'radio-mast': true,
+      stack: true,
+      'wind-turbine': true
+    };
+    const clearOfStructures = (x: number, z: number, pad = 12): boolean => {
+      for (const col of this.map.colliders) {
+        if (!structuralTags[col.tag]) continue;
+        if (col.kind === 'cylinder') {
+          if (Math.hypot(x - col.x, z - col.z) < col.radius + pad) return false;
+          continue;
+        }
+        const dx = x - col.x;
+        const dz = z - col.z;
+        const a = (-col.yaw * Math.PI) / 180;
+        const lx = dx * Math.cos(a) - dz * Math.sin(a);
+        const lz = dx * Math.sin(a) + dz * Math.cos(a);
+        if (Math.abs(lx) < col.width / 2 + pad && Math.abs(lz) < col.depth / 2 + pad) return false;
+      }
+      return true;
+    };
     const scatter = (
       count: number,
       _minOff: number,
@@ -1999,6 +2038,9 @@ export class MapVisual {
       cb: (x: number, z: number, i: number) => void
     ) => {
       groundDecor = true;
+      const safeCb = (x: number, z: number, i: number) => {
+        if (clearOfStructures(x, z)) cb(x, z, i);
+      };
       for (let i = 0; i < count; i++) {
         const side = i % 4;
         const depthBand = 0.66 + rnd() * 0.22;
@@ -2008,11 +2050,11 @@ export class MapVisual {
           let z = along * bz;
           // Keep harbor backdrop out of the open water.
           if (this.mapId === 'harbor-terminal' && z < -40) z = 25 + rnd() * 95;
-          cb(x, z, i);
+          safeCb(x, z, i);
         } else if (side === 2) {
-          cb(along * bx, -bz * depthBand, i);
+          safeCb(along * bx, -bz * depthBand, i);
         } else {
-          cb(along * bx, bz * depthBand, i);
+          safeCb(along * bx, bz * depthBand, i);
         }
       }
       groundDecor = false;
@@ -2409,7 +2451,7 @@ export class MapVisual {
     // Indoor dressing: rugs, baseboards, cabinet fronts, cushions and lamps.
     if (this.map.render.indoor) {
       for (const col of this.map.colliders) {
-        if (col.kind !== 'box' || col.tag !== 'house-wall') continue;
+        if (col.kind !== 'box' || col.tag !== 'house-wall' || col.y !== 0) continue;
         addBoxTo('furniture', '#d9d1c1', col.x, 0.012, col.z, col.width + 0.03, 0.12, col.depth + 0.03);
       }
       for (const col of this.map.colliders) {
@@ -2554,13 +2596,58 @@ export class MapVisual {
         for (const x of [-1.92, -1.08]) addBoxTo('furniture', '#a89578', x, 0, 0, 0.08, 2.2, 0.17);
         addBoxTo('furniture', '#a89578', -1.5, 2.24, 0, 0.94, 0.14, 0.17);
       }
-      const northZ = isHouse ? -6.39 : -4.93;
-      const southZ = -northZ;
-      for (const x of isHouse ? [-3.75, 3.75] : [-3, 3]) {
-        for (const z of [northZ, southZ]) {
-          addBoxTo('furniture', '#3c3832', x, 0.95, z, 1.75, 1.5, 0.07);
-          addBoxTo('glass', undefined, x, 1.05, z + (z < 0 ? 0.04 : -0.04), 1.45, 1.28, 0.05);
+      // Open outer window and exterior-door frames: the wall openings are passable.
+      const wallT = isHouse ? 0.15 : 0.12;
+      const frameD = wallT + 0.14;
+      const frameW = 0.14;
+      const addXO = (
+        z: number,
+        cx: number,
+        width: number,
+        bottom: number,
+        top: number,
+        kind: 'window' | 'door'
+      ) => {
+        const x1 = cx - width / 2;
+        const x2 = cx + width / 2;
+        addBoxTo('furniture', '#a89578', x1 - frameW / 2, bottom, z, frameW, top - bottom, frameD);
+        addBoxTo('furniture', '#a89578', x2 + frameW / 2, bottom, z, frameW, top - bottom, frameD);
+        addBoxTo('furniture', '#a89578', cx, top, z, width + frameW * 2, frameW, frameD);
+        if (kind === 'window') {
+          addBoxTo('furniture', '#3c3832', cx, bottom - 0.09, z, width + frameW * 2 + 0.08, 0.09, frameD + 0.08);
         }
+      };
+      const addZO = (
+        x: number,
+        cz: number,
+        width: number,
+        bottom: number,
+        top: number,
+        kind: 'window' | 'door'
+      ) => {
+        const z1 = cz - width / 2;
+        const z2 = cz + width / 2;
+        addBoxTo('furniture', '#a89578', x, bottom, z1 - frameW / 2, frameD, top - bottom, frameW);
+        addBoxTo('furniture', '#a89578', x, bottom, z2 + frameW / 2, frameD, top - bottom, frameW);
+        addBoxTo('furniture', '#a89578', x, top, cz, frameD, frameW, width + frameW * 2);
+        if (kind === 'window') {
+          addBoxTo('furniture', '#3c3832', x, bottom - 0.09, cz, frameD + 0.08, 0.09, width + frameW * 2 + 0.08);
+        }
+      };
+      const wallZ = isHouse ? 6.5 : 5;
+      for (const x of isHouse ? [-3.75, 3.75] : [-3, 3]) {
+        for (const z of [-wallZ, wallZ]) addXO(z, x, 1.46, 1.05, 2.33, 'window');
+      }
+      if (isHouse) {
+        addZO(-7.5, -5.25, 1.2, 1.05, 2.33, 'window');
+        addZO(-7.5, -3, 1.0, 0, 2.15, 'door');
+        addZO(7.5, -2, 1.0, 0, 2.15, 'door');
+        addZO(7.5, 4.2, 1.3, 1.05, 2.33, 'window');
+      } else {
+        addZO(-6, 1.2, 1.3, 1.05, 2.33, 'window');
+        addZO(-6, 2.8, 1.0, 0, 2.15, 'door');
+        addZO(6, -2.5, 1.3, 1.05, 2.33, 'window');
+        addZO(6, 0.5, 1.0, 0, 2.15, 'door');
       }
       if (isHouse) {
         addBoxTo('furniture', '#8d7c62', 3.5, 0.014, -4.5, 3.0, 0.025, 2.2);

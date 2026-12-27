@@ -1,10 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initRapier, RunCollisionWorld } from '../src/render/physics';
-import { getDefaultAircraftSpec } from '../src/content/aircraft';
+import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import type { GateObject } from '../src/data/schemas';
 import { getMapDef } from '../src/content/maps';
+import { Run } from '../src/game/Run';
+import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
 
 const DRONE_RADIUS = getDefaultAircraftSpec().collisionRadiusM;
+const WHOOP_RADIUS = getAircraftSpec('betafpv-meteor75-pro-2-o4').collisionRadiusM;
+const IDLE = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
 
 beforeAll(async () => {
   await initRapier();
@@ -156,6 +160,77 @@ describe('Rapier static collision queries', () => {
     expect(flat.sweepSphere(-2, 0.6, -2, -2, 0.6, -2, DRONE_RADIUS)).toBe(false);
     expect(flat.sweepSphere(-2, 0.6, -2, -2, 0.6, -2, 0.072)).toBe(false);
     flat.dispose();
+  });
+
+  it('lets tiny whoops fly through tiny-house windows and exterior doors', () => {
+    const house = new RunCollisionWorld('tiny-house');
+    // Four outer windows (north/south, both sides) and two exterior doors (west/east).
+    expect(house.sweepSphere(-3.75, 1.7, -5.4, -3.75, 1.7, -7.6, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(3.75, 1.7, -5.4, 3.75, 1.7, -7.6, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(-3.75, 1.7, 5.4, -3.75, 1.7, 7.6, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(3.75, 1.7, 5.4, 3.75, 1.7, 7.6, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(-6.4, 1.1, -3, -8.6, 1.1, -3, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(6.4, 1.1, -2, 8.6, 1.1, -2, WHOOP_RADIUS)).toBe(false);
+    // Side windows and adjacent wall/lintel sections stay solid.
+    expect(house.sweepSphere(-6.4, 1.7, -5.25, -8.6, 1.7, -5.25, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(6.4, 1.7, 4.2, 8.6, 1.7, 4.2, WHOOP_RADIUS)).toBe(false);
+    expect(house.sweepSphere(-3.75, 0.5, -5.4, -3.75, 0.5, -7.6, WHOOP_RADIUS)).toBe(true);
+    expect(house.sweepSphere(-4.6, 1.7, -5.4, -4.6, 1.7, -7.6, WHOOP_RADIUS)).toBe(true);
+    expect(house.sweepSphere(-6.4, 2.5, -3, -8.6, 2.5, -3, WHOOP_RADIUS)).toBe(true);
+    house.dispose();
+  });
+
+  it('lets tiny whoops fly through tiny-flat windows and exterior doors', () => {
+    const flat = new RunCollisionWorld('tiny-flat');
+    expect(flat.sweepSphere(-3, 1.7, -3.9, -3, 1.7, -6.1, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(3, 1.7, -3.9, 3, 1.7, -6.1, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(-3, 1.7, 3.9, -3, 1.7, 6.1, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(3, 1.7, 3.9, 3, 1.7, 6.1, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(-4.9, 1.1, 2.8, -7.1, 1.1, 2.8, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(4.9, 1.1, 0.5, 7.1, 1.1, 0.5, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(-4.9, 1.7, 1.2, -7.1, 1.7, 1.2, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(4.9, 1.7, -2.5, 7.1, 1.7, -2.5, WHOOP_RADIUS)).toBe(false);
+    expect(flat.sweepSphere(-3, 0.5, -3.9, -3, 0.5, -6.1, WHOOP_RADIUS)).toBe(true);
+    expect(flat.sweepSphere(3, 2.5, 3.9, 3, 2.5, 6.1, WHOOP_RADIUS)).toBe(true);
+    flat.dispose();
+  });
+
+  it('flies through the new covered pavilion and double-ended outer hangars', () => {
+    const col = new RunCollisionWorld('foundry-yard');
+    const terrain = getMapDef('foundry-yard').terrain!;
+    const shedY = terrain.heightAt(-154, -122);
+    expect(col.sweepSphere(-174, shedY + 3, -122, -134, shedY + 3, -122, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(-154, shedY + 10.3, -132, -154, shedY + 10.3, -112, DRONE_RADIUS)).toBe(true);
+    const hangarY = terrain.heightAt(-142, 118);
+    expect(col.sweepSphere(-163, hangarY + 3, 118, -121, hangarY + 3, 118, DRONE_RADIUS)).toBe(false);
+    expect(col.sweepSphere(-163, hangarY + 8, 118, -121, hangarY + 8, 118, DRONE_RADIUS)).toBe(true);
+    col.dispose();
+  });
+
+  it('flies a live tiny whoop out of the tiny-house window without bouncing', () => {
+    const whoop = getAircraftSpec('betafpv-meteor75-pro-2-o4');
+    const run = new Run({ kind: 'free', mapId: 'tiny-house', drone: whoop });
+    const world = new RunCollisionWorld('tiny-house');
+    run.setCollisionSweep((px, py, pz, nx, ny, nz, r) =>
+      world.sweepSphere(px, py, pz, nx, ny, nz, r)
+    );
+    run.armed = true;
+    const state = run.flight.state;
+    state.position.x = -3.75;
+    state.position.y = 1.75;
+    state.position.z = -5.7;
+    state.velocity.x = 0;
+    state.velocity.y = 0;
+    state.velocity.z = -6;
+    run.drainEvents();
+    for (let i = 0; i < 30; i++) run.step(FIXED_DT, IDLE, 'angle', DEFAULT_FLIGHT_TUNING);
+    const events = run.drainEvents();
+    expect(events.some((event) => event.type === 'crash')).toBe(false);
+    expect(run.crashFadeRemaining).toBe(0);
+    expect(run.armed).toBe(true);
+    expect(run.flight.state.position.z).toBeLessThan(-6.6);
+    expect(state.position.z).toBeGreaterThan(-8);
+    world.dispose();
   });
 
   it('uses the same scaled gate frame boxes for collision', () => {

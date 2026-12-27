@@ -11,8 +11,8 @@ export const MAP_BOUNDS: Record<MapId, { x: number; z: number }> = {
   'alpine-valley': { x: 750, z: 560 },
   'desert-mesa': { x: 750, z: 560 },
   'suburb-village': { x: 400, z: 300 },
-  'tiny-house': { x: 7.5, z: 6.5 },
-  'tiny-flat': { x: 6, z: 5 },
+  'tiny-house': { x: 9, z: 8 },
+  'tiny-flat': { x: 7.5, z: 6.5 },
   'alpine-fjord': { x: 5000, z: 5000 },
   'canyon-coast': { x: 5000, z: 5000 },
   'riverlands': { x: 5000, z: 5000 }
