@@ -493,6 +493,38 @@ describe('calibration wizard', () => {
     expect(profile).not.toBeNull();
     expect(RadioProfileSchema.safeParse(profile).success).toBe(true);
     expect(profile!.arm).toEqual({ kind: 'button', button: 5 });
+
+    // A mode-cycle button held while choosing the option is captured after 0.25 s.
+    const heldPad = makePad('held-pad');
+    const w3 = calibrateFourAxes(heldPad);
+    heldPad.buttons[4] = { pressed: true, value: 1 };
+    w3.chooseMode('button', heldPad);
+    expect(w3.stage).toBe('mode-button');
+    expect(w3.snapshot().pressedButtons).toEqual([4]);
+    for (let i = 0; i < 12; i++) w3.update(heldPad, HOLD);
+    expect(w3.stage).toBe('mode-button');
+    w3.update(heldPad, HOLD); // 0.26 s total
+    expect(w3.stage).toBe('complete');
+    expect(w3.mode).toEqual({ kind: 'button', button: 4 });
+
+    // A momentary-button choice can be changed to a 3-position switch without restarting calibration.
+    const switchPad = makePad('switch-pad');
+    const w4 = calibrateFourAxes(switchPad);
+    w4.chooseMode('button', switchPad);
+    expect(w4.stage).toBe('mode-button');
+    expect(w4.changeModeChoice()).toBe(true);
+    expect(w4.stage).toBe('mode-choose');
+    expect(w4.mode).toEqual({ kind: 'none' });
+    w4.chooseMode('axis', switchPad);
+    expect(w4.stage).toBe('mode-axis-acro');
+    switchPad.axes[5] = -1;
+    w4.captureModePosition(switchPad);
+    switchPad.axes[5] = 0;
+    w4.captureModePosition(switchPad);
+    switchPad.axes[5] = 1;
+    w4.captureModePosition(switchPad);
+    expect(w4.stage).toBe('complete');
+    expect(w4.mode).toEqual({ kind: 'axis', axis: 5, acroValue: -1, horizonValue: 0, angleValue: 1 });
   });
 
   it('rejects mode axis positions closer than 0.5 or sharing a stick/ARM axis', () => {

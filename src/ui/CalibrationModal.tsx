@@ -163,6 +163,13 @@ export function CalibrationModal() {
     setSnap(wizard.snapshot());
   };
 
+  const returnToModeChoice = () => {
+    const wizard = wizardRef.current;
+    if (!wizard) return;
+    wizard.changeModeChoice();
+    setSnap(wizard.snapshot());
+  };
+
   const liveAxes = snap?.liveAxes ?? [];
   const barCount = Math.max(4, liveAxes.length);
   const stage = snap?.stage;
@@ -341,7 +348,23 @@ export function CalibrationModal() {
           {stage === 'mode-button' ? (
             <>
               <h3>Press the mode-cycle button once.</h3>
-              <p>Use a button different from the ARM control. It cycles Acro → Horizon → Angle.</p>
+              <p>
+                Use a momentary button different from the ARM control. It cycles Acro → Horizon →
+                Angle. Holding a button for 0.25 s also captures it.
+              </p>
+              <p className="cal-small" data-testid="cal-pressed-buttons">
+                {snap?.pressedButtons.length
+                  ? `Controller reports pressed: ${snap.pressedButtons.map((b) => `B${b}`).join(', ')}`
+                  : 'Controller reports pressed: none'}
+              </p>
+              <div className="button-row">
+                <button type="button" className="btn btn-primary" onClick={() => chooseMode('axis')}>
+                  Use 3-position switch
+                </button>
+                <button type="button" className="btn" onClick={returnToModeChoice}>
+                  Back to flight-mode choices
+                </button>
+              </div>
             </>
           ) : null}
 
@@ -355,9 +378,14 @@ export function CalibrationModal() {
                     : 'Move the mode switch to ANGLE.'}
               </h3>
               <p>Each of the three positions must be at least 0.5 raw units apart.</p>
-              <button type="button" className="btn btn-primary" onClick={captureMode}>
-                Capture {stage === 'mode-axis-acro' ? 'Acro' : stage === 'mode-axis-horizon' ? 'Horizon' : 'Angle'} position
-              </button>
+              <div className="button-row">
+                <button type="button" className="btn btn-primary" onClick={captureMode}>
+                  Capture {stage === 'mode-axis-acro' ? 'Acro' : stage === 'mode-axis-horizon' ? 'Horizon' : 'Angle'} position
+                </button>
+                <button type="button" className="btn" onClick={returnToModeChoice}>
+                  Back to flight-mode choices
+                </button>
+              </div>
             </>
           ) : null}
 

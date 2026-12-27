@@ -101,7 +101,11 @@ test.describe('ROTORFIELD core flows', () => {
     // ARM two-position switch axis 4 off -> on.
     await setPad(page, { axes: { 4: 1 } });
     await waitCal('Flight-mode control (optional)');
-    await page.getByRole('button', { name: 'Three-position switch' }).click();
+    // Start on the momentary-button choice, then switch directly to the 3-position switch.
+    await page.getByRole('button', { name: 'Momentary cycle button' }).click();
+    await waitCal('Press the mode-cycle button once.');
+    await expect(page.getByTestId('cal-pressed-buttons')).toContainText('none');
+    await page.getByRole('button', { name: 'Use 3-position switch' }).click();
     await waitCal('Move the mode switch to ACRO');
     await setPad(page, { axes: { 5: -1 } });
     await page.getByRole('button', { name: /Capture Acro/ }).click();

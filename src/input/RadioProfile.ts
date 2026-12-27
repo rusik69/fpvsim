@@ -303,6 +303,7 @@ export interface WizardSnapshot {
   mode: ModeBinding;
   capture: WizardAxisCapture | null;
   liveAxes: number[];
+  pressedButtons: number[];
   centerElapsed: number;
   centerStarted: boolean;
   centerNear: boolean;
@@ -318,6 +319,7 @@ export const CENTER_AVERAGE_SECONDS = 1.2;
 /** Allowed distance from the captured midpoint while centre averaging, as a fraction of half-travel. */
 const CENTER_NEAR_FRACTION = 0.25;
 const AXIS_SETTLE_SECONDS = 0.1;
+const MODE_BUTTON_HOLD_SECONDS = 0.25;
 
 export class CalibrationWizard {
   readonly deviceId: string;
@@ -329,6 +331,7 @@ export class CalibrationWizard {
   mode: ModeBinding = { kind: 'none' };
   error: string | null = null;
   liveAxes: number[] = [];
+  pressedButtons: number[] = [];
   capture: WizardAxisCapture | null = null;
   centerElapsed = 0;
   armStableElapsed = 0;
@@ -351,8 +354,8 @@ export class CalibrationWizard {
   private armBaseButtons: boolean[] = [];
   private armPrevButtons: boolean[] = [];
   private armRejectedAxis: number | null = null;
-  private modeBaseButtons: boolean[] = [];
   private modePrevButtons: boolean[] = [];
+  private modeButtonHold: number[] = [];
   private modeAcroAxes: number[] | null = null;
   private modeAxis: number | null = null;
   private modeAcroValue = 0;
@@ -387,6 +390,7 @@ export class CalibrationWizard {
       mode: this.mode,
       capture: this.capture ? { ...this.capture } : null,
       liveAxes: [...this.liveAxes],
+      pressedButtons: [...this.pressedButtons],
       centerElapsed: this.centerElapsed,
       centerStarted: this.centerStarted,
       centerNear: this.centerNear,
@@ -457,39 +461,71 @@ export class CalibrationWizard {
     this.armRejectedAxis = null;
   }
 
+  private resetModeCapture(): void {
+    this.mode = { kind: 'none' };
+    this.modePrevButtons = [];
+    this.modeButtonHold = [];
+    this.modeAcroAxes = null;
+    this.modeAxis = null;
+    this.modeAcroValue = 0;
+    this.modeHorizonValue = 0;
+  }
+
   private enterModeChoose(): void {
     this.stage = 'mode-choose';
     this.error = null;
-    this.mode = { kind: 'none' };
+    this.resetModeCapture();
   }
 
   private enterModeButton(pad: GamepadLike): void {
+    this.resetModeCapture();
+    this.updateLiveInputs(pad);
     this.stage = 'mode-button';
     this.error = null;
-    this.modeBaseButtons = readButtons(pad);
-    this.modePrevButtons = readButtons(pad);
+    const buttons = readButtons(pad);
+    this.modePrevButtons = [...buttons];
+    this.modeButtonHold = buttons.map(() => 0);
+  }
+
+  /** Go back to the three flight-mode-control choices from any mode capture step. */
+  changeModeChoice(): boolean {
+    if (
+      this.stage !== 'mode-button' &&
+      this.stage !== 'mode-axis-acro' &&
+      this.stage !== 'mode-axis-horizon' &&
+      this.stage !== 'mode-axis-angle'
+    ) {
+      return false;
+    }
+    this.enterModeChoose();
+    return true;
   }
 
   chooseMode(choice: 'none' | 'button' | 'axis', pad?: GamepadLike): void {
-    if (this.stage !== 'mode-choose') return;
+    const onModeStep =
+      this.stage === 'mode-choose' ||
+      this.stage === 'mode-button' ||
+      this.stage === 'mode-axis-acro' ||
+      this.stage === 'mode-axis-horizon' ||
+      this.stage === 'mode-axis-angle';
+    if (!onModeStep) return;
     if (choice === 'none') {
-      this.mode = { kind: 'none' };
+      this.resetModeCapture();
       this.stage = 'complete';
       this.error = null;
     } else if (choice === 'button') {
       if (!pad) return;
       this.enterModeButton(pad);
     } else if (choice === 'axis') {
+      this.resetModeCapture();
       this.stage = 'mode-axis-acro';
       this.error = null;
-      this.modeAcroAxes = null;
-      this.modeAxis = null;
     }
   }
 
   /** Capture current switch position for mode axis at the stage's labelled position. */
   captureModePosition(pad: GamepadLike): void {
-    this.updateLiveAxes(pad);
+    this.updateLiveInputs(pad);
     if (this.stage === 'mode-axis-acro') {
       this.modeAcroAxes = readAxes(pad);
       this.stage = 'mode-axis-horizon';
@@ -619,7 +655,7 @@ export class CalibrationWizard {
   captureCenterNow(pad: GamepadLike): boolean {
     const cap = this.capture;
     if (this.stage !== 'axis-center' || !cap) return false;
-    this.updateLiveAxes(pad);
+    this.updateLiveInputs(pad);
     const value = rawAxis(pad, cap.axis);
     if (!this.isCenterNear(value, cap)) {
       this.centerNear = false;
@@ -643,14 +679,20 @@ export class CalibrationWizard {
     return true;
   }
 
-  private updateLiveAxes(pad: GamepadLike): void {
+  private updateLiveInputs(pad: GamepadLike): void {
     const axes = readAxes(pad);
     if (this.liveAxes.length !== axes.length) this.liveAxes = axes;
     else for (let i = 0; i < axes.length; i++) this.liveAxes[i] = axes[i];
+    const buttons = readButtons(pad);
+    const pressed: number[] = [];
+    for (let i = 0; i < buttons.length; i++) {
+      if (buttons[i]) pressed.push(i);
+    }
+    this.pressedButtons = pressed;
   }
 
   update(pad: GamepadLike, dt: number): void {
-    this.updateLiveAxes(pad);
+    this.updateLiveInputs(pad);
     const step = Math.max(0, dt);
     switch (this.stage) {
       case 'axis-capture': {
@@ -805,18 +847,26 @@ export class CalibrationWizard {
       case 'mode-button': {
         const buttons = readButtons(pad);
         for (let i = 0; i < buttons.length; i++) {
-          if (buttons[i] && !(this.modePrevButtons[i] ?? false)) {
-            if (this.arm && this.arm.kind === 'button' && this.arm.button === i) {
-              this.error = `Button ${i} is already the ARM control. Press a different button for the mode cycle.`;
-              this.modePrevButtons = buttons;
-              return;
-            }
-            this.mode = { kind: 'button', button: i };
-            this.stage = 'complete';
-            this.error = null;
+          if (!buttons[i]) {
+            this.modeButtonHold[i] = 0;
+            continue;
+          }
+          const rising = !(this.modePrevButtons[i] ?? false);
+          const heldFor = (this.modeButtonHold[i] ?? 0) + step;
+          this.modeButtonHold[i] = heldFor;
+          if (!rising && heldFor < MODE_BUTTON_HOLD_SECONDS) continue;
+          if (this.arm && this.arm.kind === 'button' && this.arm.button === i) {
+            this.error = `Button ${i} is already the ARM control. Press a different button for the mode cycle.`;
             this.modePrevButtons = buttons;
+            // Do not auto-retry the same held ARM control.
+            this.modeButtonHold[i] = 0;
             return;
           }
+          this.mode = { kind: 'button', button: i };
+          this.stage = 'complete';
+          this.error = null;
+          this.modePrevButtons = buttons;
+          return;
         }
         this.modePrevButtons = buttons;
         return;
