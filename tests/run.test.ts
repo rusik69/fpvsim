@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Run, testGateCrossing, evaluateGateCrossing } from '../src/game/Run';
-import { DEFAULT_FLIGHT_TUNING, FIXED_DT, GROUND_CENTER_Y } from '../src/sim/flight';
+import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
+import { getDefaultDroneSpec } from '../src/content/drones';
 import type { GateObject, TrackDef } from '../src/data/schemas';
+
+const GROUND_CENTER_Y = getDefaultDroneSpec().collisionRadiusM;
 
 const gate1: GateObject = { id: 'g1', type: 'gate', x: 0, y: 2.0, z: -20, yaw: 0 };
 const gate2: GateObject = { id: 'g2', type: 'gate', x: 0, y: 2.5, z: -42, yaw: 0 };
@@ -97,7 +100,7 @@ describe('analytic gate crossing', () => {
 
   it('fills a reusable result without allocating', () => {
     const out = { passed: false, distance: 0, localX: 0, localY: 0 };
-    expect(evaluateGateCrossing(0, 3.1, -18, 0, 3.1, -22, gate1, out)).toBe(true);
+    expect(evaluateGateCrossing(0, 3.1, -18, 0, 3.1, -22, gate1, GROUND_CENTER_Y, out)).toBe(true);
     expect(out.passed).toBe(true);
   });
 });
@@ -356,17 +359,42 @@ describe('race lifecycle and ordered gates', () => {
     expect(run.flight.state.position.y).toBeCloseTo(GROUND_CENTER_Y, 6);
   });
 
-  it('ground contact never crashes', () => {
+  it('gentle ground contact does not crash', () => {
     const run = new Run({ kind: 'free', mapId: 'foundry-yard' });
     run.setCollisionSweep(() => false);
     run.tryArm(0);
-    // Take off, then cut throttle and land.
-    stepSecs(run, 1.2, { throttle: 0.75, roll: 0, pitch: 0, yaw: 0 });
-    expect(run.flight.state.position.y).toBeGreaterThan(0.5);
+    // Drop from 0.2 m above the rest height: impact speed ~1.98 m/s < 2.5.
+    run.flight.state.position.y = GROUND_CENTER_Y + 0.2;
+    run.flight.state.velocity.y = 0;
     run.drainEvents();
-    stepSecs(run, 5.0, LOW);
+    stepSecs(run, 0.5, LOW);
     expect(run.flight.state.position.y).toBeCloseTo(GROUND_CENTER_Y, 4);
     expect(run.flight.state.grounded).toBe(true);
+    expect(run.drainEvents().filter((e) => e.type === 'crash')).toHaveLength(0);
+  });
+
+  it('hard ground impact crashes, resets to spawn disarmed with fade, and does not repeat during fade', () => {
+    const run = new Run({ kind: 'free', mapId: 'foundry-yard' });
+    run.setCollisionSweep(() => false);
+    run.tryArm(0);
+    run.drainEvents();
+    run.flight.state.position.x = 12;
+    run.flight.state.position.z = -8;
+    run.flight.state.position.y = 5;
+    run.flight.state.velocity.x = 0;
+    run.flight.state.velocity.y = 0;
+    run.flight.state.velocity.z = 0;
+    stepSecs(run, 1.5, LOW);
+    const crashes = run.drainEvents().filter((e) => e.type === 'crash');
+    expect(crashes).toHaveLength(1);
+    expect(crashes[0]).toMatchObject({ type: 'crash', cause: 'ground' });
+    expect(run.armed).toBe(false);
+    expect(run.crashFadeRemaining).toBeGreaterThan(0);
+    expect(run.flight.state.position.x).toBe(0);
+    expect(run.flight.state.position.z).toBe(0);
+    expect(run.flight.state.position.y).toBeCloseTo(GROUND_CENTER_Y, 6);
+    // No repeated crashes while the fade is active and after it expires on the pad.
+    stepSecs(run, 1.0, LOW);
     expect(run.drainEvents().filter((e) => e.type === 'crash')).toHaveLength(0);
   });
 

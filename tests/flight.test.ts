@@ -3,21 +3,21 @@ import {
   DEFAULT_FLIGHT_TUNING,
   FIXED_DT,
   FlightModel,
-  GROUND_CENTER_Y,
-  INERTIA,
-  MAX_MOTOR_THRUST,
-  MAX_TOTAL_THRUST,
-  MASS,
+  GROUND_CRASH_VY,
   GRAVITY,
-  hoverMotorSpeed,
-  hoverThrottle,
+  gyroscopicTorque,
+  hoverMotorSpeedFor,
+  hoverThrottleFor,
   type SimInput
 } from '../src/sim/flight';
+import { getDefaultDroneSpec, makeDroneSpec } from '../src/content/drones';
 import { applyExpo, quat, quatAxisAngle, quatMul, rotateVec, shapedRateDeg } from '../src/sim/math';
 import type { FlightMode } from '../src/data/schemas';
 
+const SPEC = getDefaultDroneSpec();
+const GROUND_Y = SPEC.collisionRadiusM;
 const ZERO: SimInput = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
-const HOVER_T = hoverThrottle();
+const HOVER_T = hoverThrottleFor(SPEC);
 
 function run(model: FlightModel, input: SimInput, mode: FlightMode, seconds: number, tuning = DEFAULT_FLIGHT_TUNING) {
   const steps = Math.round(seconds / FIXED_DT);
@@ -25,8 +25,20 @@ function run(model: FlightModel, input: SimInput, mode: FlightMode, seconds: num
 }
 
 function spoolToHover(model: FlightModel) {
-  const sp = hoverMotorSpeed();
+  const sp = hoverMotorSpeedFor(model.spec);
   model.state.motors = [sp, sp, sp, sp];
+}
+
+function runPower(
+  model: FlightModel,
+  input: SimInput,
+  mode: FlightMode,
+  seconds: number,
+  powerScale: number,
+  tuning = DEFAULT_FLIGHT_TUNING
+) {
+  const steps = Math.round(seconds / FIXED_DT);
+  for (let i = 0; i < steps; i++) model.step(input, mode, tuning, FIXED_DT, powerScale);
 }
 
 describe('flight model', () => {
@@ -178,9 +190,9 @@ describe('flight model', () => {
       for (const m of model.state.motors) {
         expect(m).toBeGreaterThanOrEqual(0);
         expect(m).toBeLessThanOrEqual(1 + 1e-12);
-        expect(MAX_MOTOR_THRUST * m * m).toBeLessThanOrEqual(MAX_MOTOR_THRUST + 1e-9);
+        expect(SPEC.maxThrustPerMotorN * m * m).toBeLessThanOrEqual(SPEC.maxThrustPerMotorN + 1e-9);
       }
-      expect(model.currentTotalThrust()).toBeLessThanOrEqual(MAX_TOTAL_THRUST + 1e-9);
+      expect(model.currentTotalThrust()).toBeLessThanOrEqual(SPEC.maxThrustN + 1e-9);
       expect(Number.isFinite(model.state.position.y)).toBe(true);
     }
   });
@@ -189,7 +201,7 @@ describe('flight model', () => {
     const model = new FlightModel();
     model.reset(0, 0, 0);
     run(model, ZERO, 'angle', 0.5);
-    expect(model.state.position.y).toBeCloseTo(GROUND_CENTER_Y, 6);
+    expect(model.state.position.y).toBeCloseTo(GROUND_Y, 6);
     expect(model.state.grounded).toBe(true);
     expect(model.state.velocity.y).toBe(0);
 
@@ -207,9 +219,31 @@ describe('flight model', () => {
 
     // Land again, no crash / NaN.
     run(model, ZERO, 'angle', 4.0);
-    expect(model.state.position.y).toBeCloseTo(GROUND_CENTER_Y, 5);
+    expect(model.state.position.y).toBeCloseTo(GROUND_Y, 5);
     expect(model.state.grounded).toBe(true);
     expect(model.state.velocity.y).toBe(0);
+  });
+
+  it('records a hard ground impact from a 5 m drop', () => {
+    const model = new FlightModel();
+    model.reset(0, 0, 0, 5);
+    let maxImpact = 0;
+    for (let i = 0; i < 240; i++) {
+      model.step(ZERO, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      maxImpact = Math.max(maxImpact, model.lastGroundImpact.verticalSpeed);
+    }
+    expect(maxImpact).toBeGreaterThan(GROUND_CRASH_VY);
+    expect(model.state.grounded).toBe(true);
+  });
+
+  it('reports zero ground impact while resting at 0.14 m', () => {
+    const model = new FlightModel();
+    model.reset(0, 0, 0);
+    for (let i = 0; i < 120; i++) {
+      model.step(ZERO, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      expect(model.lastGroundImpact.verticalSpeed).toBe(0);
+      expect(model.lastGroundImpact.horizontalSpeed).toBe(0);
+    }
   });
 
   it('applies expo and super rate stick shaping', () => {
@@ -219,14 +253,112 @@ describe('flight model', () => {
     expect(shapedRateDeg(1, 800, 0.35, 0.55)).toBeCloseTo(1080);
     expect(shapedRateDeg(-1, 800, 0.35, 0.55)).toBeCloseTo(-1080);
     expect(shapedRateDeg(0.5, 800, 0, 0)).toBeCloseTo(400);
-    expect(INERTIA.y).toBeGreaterThan(INERTIA.x);
+    expect(SPEC.inertia.y).toBeGreaterThan(SPEC.inertia.x);
   });
 
-  it('uses the specified mass, gravity and hover fraction', () => {
-    expect(MASS).toBe(0.62);
+  it('uses the default drone spec mass, gravity and hover fraction', () => {
+    expect(SPEC.id).toBe('geprc-vapor-d5');
+    expect(SPEC.name).toBe('GEPRC Vapor-D5 O4 Pro');
+    expect(SPEC.class).toBe('freestyle');
+    expect(SPEC.wheelbaseMm).toBe(230);
+    expect(SPEC.propIn).toBe(5);
+    expect(SPEC.massKg).toBe(0.74);
+    expect(SPEC.maxThrustN).toBe(42);
+    expect(SPEC.batteryCells).toBe(6);
+    expect(SPEC.batteryCapacityMah).toBe(1300);
+    expect(SPEC.armM).toBeCloseTo(0.115, 6);
+    expect(SPEC.maxThrustPerMotorN).toBeCloseTo(10.5, 6);
+    expect(SPEC.yawTorqueCoeff).toBeCloseTo(0.174 * SPEC.armM, 8);
+    expect(SPEC.inertia.x).toBeCloseTo(0.512 * SPEC.massKg * SPEC.armM ** 2, 8);
+    expect(SPEC.inertia.y).toBeCloseTo(0.85 * SPEC.massKg * SPEC.armM ** 2, 8);
+    expect(SPEC.inertia.x).toBeCloseTo(0.005, 3);
+    expect(SPEC.inertia.y).toBeCloseTo(0.0083, 3);
+    expect(SPEC.motorTauS).toBeCloseTo(0.03, 6);
+    expect(SPEC.collisionRadiusM).toBeCloseTo(0.14, 6);
+    expect(SPEC.maxPowerW).toBeCloseTo(840, 6);
+    expect(SPEC.packResistanceOhm).toBeCloseTo(6 * (0.0025 + 3.5 / 1300), 8);
+    expect(SPEC.linkRangeM).toBe(260);
     expect(GRAVITY).toBe(9.81);
-    expect(HOVER_T * HOVER_T * MAX_TOTAL_THRUST).toBeCloseTo(MASS * GRAVITY, 6);
-    expect(HOVER_T).toBeGreaterThan(0.4);
+    expect(HOVER_T * HOVER_T * SPEC.maxThrustN).toBeCloseTo(SPEC.massKg * GRAVITY, 6);
+    expect(HOVER_T).toBeGreaterThan(0.38);
     expect(HOVER_T).toBeLessThan(0.45);
+  });
+
+  it('computes gyroscopic torque -omega x (I omega) with anisotropic inertia', () => {
+    const inertia = { x: 0.005, y: 0.0083, z: 0.005 };
+    const g = gyroscopicTorque({ x: 1, y: 2, z: 3 }, inertia);
+    expect(g.x).toBeCloseTo(0.0198, 8);
+    expect(g.y).toBeCloseTo(0, 8);
+    expect(g.z).toBeCloseTo(-0.0066, 8);
+    expect(g.x).toBeGreaterThan(0);
+    expect(g.z).toBeLessThan(0);
+  });
+
+  it('parameterizes a synthetic aircraft with distinct hover, response and terminal behavior', () => {
+    const heavy = makeDroneSpec({
+      id: 'geprc-pulsar-lr10',
+      name: 'Test Heavy',
+      class: 'longrange',
+      wheelbaseMm: 500,
+      propIn: 12,
+      massKg: 2.0,
+      maxThrustN: 25,
+      batteryCells: 6,
+      batteryCapacityMah: 8000
+    });
+    expect(heavy.inertia.x).toBeGreaterThan(SPEC.inertia.x);
+    expect(heavy.collisionRadiusM).toBeCloseTo(0.05 + 0.018 * 12, 6);
+    expect(heavy.motorTauS).toBeCloseTo(0.02 + 0.002 * 12, 6);
+    expect(heavy.linkRangeM).toBe(420);
+    const heavyHover = hoverThrottleFor(heavy);
+    expect(heavyHover).toBeGreaterThan(HOVER_T);
+    expect(heavyHover * heavyHover * heavy.maxThrustN).toBeCloseTo(heavy.massKg * GRAVITY, 6);
+
+    const lightClimb = new FlightModel(SPEC);
+    lightClimb.reset(0, 0, 0, 10);
+    const heavyClimb = new FlightModel(heavy);
+    heavyClimb.reset(0, 0, 0, 10);
+    runPower(lightClimb, { ...ZERO, throttle: 1 }, 'angle', 0.25, 1);
+    runPower(heavyClimb, { ...ZERO, throttle: 1 }, 'angle', 0.25, 1);
+    expect(lightClimb.state.velocity.y).toBeGreaterThan(heavyClimb.state.velocity.y);
+    expect(lightClimb.state.velocity.y).toBeGreaterThan(5);
+
+    const lightTerm = new FlightModel(SPEC);
+    lightTerm.reset(0, 0, 0, 400);
+    const heavyTerm = new FlightModel(heavy);
+    heavyTerm.reset(0, 0, 0, 400);
+    runPower(lightTerm, ZERO, 'angle', 8, 1);
+    runPower(heavyTerm, ZERO, 'angle', 8, 1);
+    const lightVy = lightTerm.state.velocity.y;
+    const heavyVy = heavyTerm.state.velocity.y;
+    expect(lightVy).toBeLessThan(-10);
+    expect(Math.abs(lightVy - heavyVy)).toBeGreaterThan(0.05);
+  });
+
+  it('scales thrust with powerScale and respects the throttle-scaled saturation bound', () => {
+    const full = new FlightModel(SPEC);
+    full.reset(0, 0, 0, 10);
+    const half = new FlightModel(SPEC);
+    half.reset(0, 0, 0, 10);
+    runPower(full, { ...ZERO, throttle: 1 }, 'angle', 0.4, 1);
+    runPower(half, { ...ZERO, throttle: 1 }, 'angle', 0.4, 0.5);
+    expect(full.currentTotalThrust()).toBeCloseTo(SPEC.maxThrustN, 2);
+    expect(half.currentTotalThrust()).toBeCloseTo(SPEC.maxThrustN * 0.5, 2);
+    expect(half.currentTotalThrust()).toBeCloseTo(full.currentTotalThrust() * 0.5, 2);
+    expect(half.state.velocity.y).toBeLessThan(full.state.velocity.y);
+
+    const sat = new FlightModel(SPEC);
+    sat.reset(0, 0, 0, 10);
+    spoolToHover(sat);
+    for (let i = 0; i < 240; i++) {
+      sat.step(
+        { throttle: 1, roll: 1, pitch: 1, yaw: 1, rawRoll: 1, rawPitch: 1, rawYaw: 1 },
+        i % 2 ? 'acro' : 'angle',
+        DEFAULT_FLIGHT_TUNING,
+        FIXED_DT,
+        0.5
+      );
+      expect(sat.currentTotalThrust()).toBeLessThanOrEqual(SPEC.maxThrustN * 0.5 + 1e-9);
+    }
   });
 });

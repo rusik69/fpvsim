@@ -1,7 +1,15 @@
 import { z } from 'zod';
-import { GATE_APERTURE, LIMITS, MAP_BOUNDS } from './constants';
+import { DEFAULT_DRONE_ID, DRONE_IDS, GATE_APERTURE, LIMITS, MAP_BOUNDS } from './constants';
 
-export const MAP_IDS = ['foundry-yard', 'harbor-terminal'] as const;
+export const MAP_IDS = [
+  'foundry-yard',
+  'harbor-terminal',
+  'metro-plaza',
+  'cedar-park',
+  'freight-depot',
+  'parking-deck',
+  'ruin-works'
+] as const;
 export const MapIdSchema = z.enum(MAP_IDS);
 export type MapId = z.infer<typeof MapIdSchema>;
 
@@ -214,6 +222,7 @@ export const CameraModeSchema = z.enum(['fpv', 'chase', 'ground', 'overview']);
 export type CameraMode = z.infer<typeof CameraModeSchema>;
 export const FlightModeSchema = z.enum(['angle', 'horizon', 'acro']);
 export type FlightMode = z.infer<typeof FlightModeSchema>;
+export const DroneIdSchema = z.enum(DRONE_IDS);
 
 export const FlightTuningSchema = z.object({
   rollPitchRate: FINITE.min(300).max(1200),
@@ -226,7 +235,7 @@ export type FlightTuning = z.infer<typeof FlightTuningSchema>;
 
 export const SettingsSchema = z.object({
   controls: z.object({ activeDeviceId: z.string().min(1).nullable() }),
-  flight: FlightTuningSchema.extend({ defaultMode: FlightModeSchema }),
+  flight: FlightTuningSchema.extend({ defaultMode: FlightModeSchema, droneId: DroneIdSchema.default(DEFAULT_DRONE_ID) }),
   camera: z.object({
     mode: CameraModeSchema,
     fov: FINITE.min(60).max(140),
@@ -263,7 +272,8 @@ export const DEFAULT_SETTINGS: Settings = {
     superRate: 0.35,
     expo: 0.55,
     deadband: 0.04,
-    defaultMode: 'angle'
+    defaultMode: 'angle',
+    droneId: DEFAULT_DRONE_ID
   },
   camera: { mode: 'fpv', fov: 90, tilt: 25, chaseDistance: 3 },
   video: { quality: 'medium', renderScale: 100, shadows: true, antialias: true, dprCap: 2 },

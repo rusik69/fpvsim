@@ -12,6 +12,7 @@ import {
   type TrackDef
 } from '../data/schemas';
 import { BUILTIN_TRACKS } from '../content/tracks';
+import { MAP_NAMES } from '../data/constants';
 import type { RaceResult } from '../game/Run';
 import type { FlightRequest } from '../game/Game';
 
@@ -259,5 +260,5 @@ export function nextBuiltinTrackAfter(trackId: string): TrackDef | null {
 }
 
 export function mapIdToName(mapId: MapId): string {
-  return mapId === 'foundry-yard' ? 'Foundry Yard' : 'Harbor Terminal';
+  return MAP_NAMES[mapId];
 }

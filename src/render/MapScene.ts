@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MapId, EditorObject, GateObject, TrackDef } from '../data/schemas';
 import type { RingDef } from '../content/lessons';
-import { getMapDef, type MapColliderDef, type MapDef } from '../content/maps';
+import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec } from '../content/maps';
 import { GATE_APERTURE, GATE_OUTER } from '../data/constants';
+import type { DroneSpec } from '../content/drones';
 import type { DroneState } from '../sim/flight';
 
 // ---------------------------------------------------------------------------
@@ -34,58 +35,91 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function makeGroundCanvas(mapId: MapId, animationFrameFlag = 0): HTMLCanvasElement {
+type GroundStyle = MapRenderSpec['groundStyle'];
+
+const GROUND_SEEDS: Record<MapId, number> = {
+  'foundry-yard': 0x51a7,
+  'harbor-terminal': 0x9b42,
+  'metro-plaza': 0x1c17,
+  'cedar-park': 0x2b21,
+  'freight-depot': 0x3c31,
+  'parking-deck': 0x4d41,
+  'ruin-works': 0x5e51
+};
+
+const GROUND_BASE: Record<GroundStyle, { base: [number, number, number]; noise: number }> = {
+  industrial: { base: [116, 121, 119], noise: 22 },
+  harbor: { base: [82, 104, 114], noise: 24 },
+  city: { base: [52, 54, 58], noise: 16 },
+  park: { base: [78, 98, 62], noise: 30 },
+  warehouse: { base: [122, 124, 120], noise: 12 },
+  parking: { base: [48, 50, 54], noise: 14 },
+  ruins: { base: [100, 94, 78], noise: 28 }
+};
+
+function makeGroundCanvas(style: GroundStyle, seed: number): HTMLCanvasElement {
   const size = 512;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d')!;
-  const rnd = mulberry32(mapId === 'foundry-yard' ? 0x51a7 : 0x9b42);
-  const harbor = mapId === 'harbor-terminal';
-  const base: [number, number, number] = harbor ? [82, 104, 114] : [116, 121, 119];
+  const rnd = mulberry32(seed);
+  const { base, noise } = GROUND_BASE[style];
   const img = ctx.createImageData(size, size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = (y * size + x) * 4;
       const coarse = Math.sin((x / size) * Math.PI * 6) * Math.cos((y / size) * Math.PI * 4) * 3;
-      const n = (rnd() - 0.5) * (harbor ? 24 : 22) + coarse;
+      const n = (rnd() - 0.5) * noise + coarse;
       img.data[i] = Math.max(0, Math.min(255, base[0] + n));
       img.data[i + 1] = Math.max(0, Math.min(255, base[1] + n));
-      img.data[i + 2] = Math.max(0, Math.min(255, base[2] + n + (harbor ? 3 : 0)));
+      img.data[i + 2] = Math.max(0, Math.min(255, base[2] + n + (style === 'harbor' ? 3 : 0)));
       img.data[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
-  // Slab joints / expansion seams.
-  ctx.strokeStyle = harbor ? 'rgba(20,30,36,0.55)' : 'rgba(54,58,58,0.45)';
-  ctx.lineWidth = 2;
-  for (let p = 0; p <= size; p += 128) {
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
-  }
-  // Cracks / stains.
-  for (let k = 0; k < (harbor ? 26 : 18); k++) {
-    const x = rnd() * size;
-    const y = rnd() * size;
-    ctx.strokeStyle = harbor ? 'rgba(18,26,30,0.45)' : 'rgba(60,62,60,0.35)';
-    ctx.lineWidth = 1 + rnd() * 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    let px = x;
-    let py = y;
-    for (let s = 0; s < 4; s++) {
-      px += (rnd() - 0.5) * 30;
-      py += (rnd() - 0.5) * 30;
-      ctx.lineTo(px, py);
+
+  // Slab joints / expansion seams on paved surfaces.
+  if (style === 'industrial' || style === 'harbor' || style === 'warehouse' || style === 'parking') {
+    ctx.strokeStyle = style === 'harbor' ? 'rgba(20,30,36,0.55)' : 'rgba(54,58,58,0.45)';
+    ctx.lineWidth = 2;
+    for (let p = 0; p <= size; p += 128) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+      ctx.stroke();
     }
-    ctx.stroke();
   }
-  // Harbor puddles: soft cool reflections.
-  if (harbor) {
+
+  if (style === 'industrial' || style === 'harbor' || style === 'ruins' || style === 'parking') {
+    const crackCount = style === 'harbor' ? 26 : style === 'ruins' ? 34 : 18;
+    for (let k = 0; k < crackCount; k++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      ctx.strokeStyle =
+        style === 'harbor'
+          ? 'rgba(18,26,30,0.45)'
+          : style === 'ruins'
+            ? 'rgba(46,40,30,0.5)'
+            : 'rgba(60,62,60,0.35)';
+      ctx.lineWidth = 1 + rnd() * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      let px = x;
+      let py = y;
+      for (let s = 0; s < 4; s++) {
+        px += (rnd() - 0.5) * 30;
+        py += (rnd() - 0.5) * 30;
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  }
+
+  if (style === 'harbor') {
+    // Harbor puddles: soft cool reflections.
     for (let p = 0; p < 18; p++) {
       const x = rnd() * size;
       const y = rnd() * size;
@@ -103,7 +137,9 @@ function makeGroundCanvas(mapId: MapId, animationFrameFlag = 0): HTMLCanvasEleme
       ctx.fill();
       ctx.restore();
     }
-  } else {
+  }
+
+  if (style === 'industrial') {
     // Small oil / rust stains for the foundry.
     for (let p = 0; p < 14; p++) {
       const x = rnd() * size;
@@ -118,7 +154,119 @@ function makeGroundCanvas(mapId: MapId, animationFrameFlag = 0): HTMLCanvasEleme
       ctx.fill();
     }
   }
-  void animationFrameFlag;
+
+  if (style === 'city') {
+    // Dark asphalt with diagonal lane markings and crosswalk stripes.
+    ctx.strokeStyle = 'rgba(214,196,120,0.55)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([28, 20]);
+    for (const offset of [-size / 2, 0, size / 2]) {
+      ctx.beginPath();
+      ctx.moveTo(offset, 0);
+      ctx.lineTo(offset + size / 2, size);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(224,224,214,0.5)';
+    for (let i = 0; i < 7; i++) {
+      ctx.fillRect(330 + i * 22, 430, 12, 62);
+    }
+  }
+
+  if (style === 'park') {
+    // Grass mottling and soft dirt patches.
+    for (let p = 0; p < 42; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 14 + rnd() * 44;
+      ctx.fillStyle = rnd() > 0.5 ? 'rgba(56,82,42,0.22)' : 'rgba(112,134,72,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let p = 0; p < 12; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 10 + rnd() * 26;
+      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
+      grad.addColorStop(0, 'rgba(122,98,62,0.42)');
+      grad.addColorStop(1, 'rgba(122,98,62,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (style === 'warehouse') {
+    // Concrete joints with yellow aisle marks.
+    ctx.strokeStyle = 'rgba(222,180,52,0.72)';
+    ctx.lineWidth = 5;
+    for (const x of [size * 0.22, size * 0.78]) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, size);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(222,180,52,0.4)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, 0);
+    ctx.lineTo(size * 0.5, size);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (style === 'parking') {
+    // White stall stripes and oil spots.
+    ctx.fillStyle = 'rgba(232,234,228,0.62)';
+    for (const rowY of [70, 330]) {
+      ctx.fillRect(0, rowY, size, 4);
+      ctx.fillRect(0, rowY + 108, size, 4);
+      for (let x = 0; x <= size; x += 64) {
+        ctx.fillRect(x, rowY, 4, 108);
+      }
+    }
+    for (let p = 0; p < 14; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 8 + rnd() * 22;
+      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
+      grad.addColorStop(0, 'rgba(12,16,20,0.4)');
+      grad.addColorStop(1, 'rgba(12,16,20,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (style === 'ruins') {
+    // Gravel scuffs and weed patches.
+    for (let p = 0; p < 46; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 2 + rnd() * 5;
+      ctx.fillStyle = rnd() > 0.5 ? 'rgba(74,68,54,0.55)' : 'rgba(138,130,108,0.45)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let p = 0; p < 16; p++) {
+      const x = rnd() * size;
+      const y = rnd() * size;
+      const r = 10 + rnd() * 26;
+      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
+      grad.addColorStop(0, 'rgba(72,96,48,0.42)');
+      grad.addColorStop(1, 'rgba(72,96,48,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   return canvas;
 }
 
@@ -216,6 +364,91 @@ function makeWallCanvas(color: string, seed: number): HTMLCanvasElement {
   return c;
 }
 
+function makeCityWallCanvas(seed: number): HTMLCanvasElement {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d')!;
+  const rnd = mulberry32(seed);
+  const img = ctx.createImageData(256, 256);
+  for (let i = 0; i < 256 * 256; i++) {
+    const n = (rnd() - 0.5) * 16;
+    img.data[i * 4] = 40 + n;
+    img.data[i * 4 + 1] = 47 + n;
+    img.data[i * 4 + 2] = 56 + n;
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Window grid: mostly dark glass with scattered blue and amber lit rooms.
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 6; col++) {
+      const x = 10 + col * 41;
+      const y = 12 + row * 30;
+      const lit = rnd();
+      if (lit > 0.72) ctx.fillStyle = 'rgba(246,196,112,0.75)';
+      else if (lit > 0.45) ctx.fillStyle = 'rgba(126,178,214,0.65)';
+      else ctx.fillStyle = 'rgba(18,24,32,0.85)';
+      ctx.fillRect(x, y, 28, 18);
+      ctx.strokeStyle = 'rgba(14,18,24,0.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, 28, 18);
+    }
+  }
+  // Vertical concrete piers and floor bands.
+  ctx.fillStyle = 'rgba(24,29,36,0.55)';
+  for (let col = 0; col <= 6; col++) ctx.fillRect(2 + col * 41, 0, 4, 256);
+  for (let row = 0; row <= 8; row++) ctx.fillRect(0, 2 + row * 30, 256, 3);
+  return c;
+}
+
+function makeRuinWallCanvas(seed: number): HTMLCanvasElement {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d')!;
+  const rnd = mulberry32(seed);
+  const img = ctx.createImageData(256, 256);
+  for (let i = 0; i < 256 * 256; i++) {
+    const n = (rnd() - 0.5) * 22;
+    img.data[i * 4] = 109 + n;
+    img.data[i * 4 + 1] = 101 + n;
+    img.data[i * 4 + 2] = 85 + n;
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Exposed brick courses.
+  ctx.strokeStyle = 'rgba(54,46,36,0.65)';
+  ctx.lineWidth = 2;
+  for (let row = 0; row <= 16; row++) {
+    const y = row * 16;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+    const offset = row % 2 === 0 ? 0 : 18;
+    for (let x = offset; x < 256; x += 36) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + 16);
+      ctx.stroke();
+    }
+  }
+  // Weathering streaks and missing plaster patches.
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 180;
+    const h = 20 + rnd() * 80;
+    const grad = ctx.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, 'rgba(42,38,30,0.38)');
+    grad.addColorStop(1, 'rgba(42,38,30,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, 2 + rnd() * 6, h);
+  }
+  for (let i = 0; i < 10; i++) {
+    const x = rnd() * 256;
+    const y = rnd() * 256;
+    ctx.fillStyle = 'rgba(138,128,104,0.35)';
+    ctx.fillRect(x, y, 12 + rnd() * 26, 8 + rnd() * 18);
+  }
+  return c;
+}
+
 function makeLabelTexture(text: string): HTMLCanvasElement {
   const c = makeCanvas(128, 128);
   const ctx = c.getContext('2d')!;
@@ -277,11 +510,15 @@ function materialForTag(tag: string, color: string | undefined, textureCache: Ma
     const key = `${kind}|${base}`;
     let tex = textureCache.get(key);
     if (!tex) {
-      tex = canvasTexture(
-        kind === 'wall' ? makeWallCanvas(base, seed) : makeCorrugatedCanvas(base, seed),
-        1,
-        1
-      );
+      const canvas =
+        kind === 'wall'
+          ? makeWallCanvas(base, seed)
+          : kind === 'city'
+            ? makeCityWallCanvas(seed)
+            : kind === 'ruin'
+              ? makeRuinWallCanvas(seed)
+              : makeCorrugatedCanvas(base, seed);
+      tex = canvasTexture(canvas, 1, 1);
       textureCache.set(key, tex);
       disposables.push(tex);
     }
@@ -326,6 +563,18 @@ function materialForTag(tag: string, color: string | undefined, textureCache: Ma
       break;
     case 'ship-bridge':
       spec = { color: '#c4c8c5', roughness: 0.75, metalness: 0.12 };
+      break;
+    case 'city-building':
+      spec = { color: '#ffffff', map: getTexture('city', '#2c333c', 0x51c1), roughness: 0.78, metalness: 0.16 };
+      break;
+    case 'tree':
+      spec = { color: '#5c4a32', roughness: 0.9, metalness: 0.02 };
+      break;
+    case 'parking-slab':
+      spec = { color: '#6d7175', roughness: 0.85, metalness: 0.08 };
+      break;
+    case 'ruin-wall':
+      spec = { color: '#ffffff', map: getTexture('ruin', '#6d6555', 0x7a31), roughness: 0.92, metalness: 0.04 };
       break;
     default:
       spec = { color: color ?? '#7d878b', roughness: 0.75, metalness: 0.2 };
@@ -438,28 +687,17 @@ export class MapVisual {
     this.map = getMapDef(mapId);
     this.shadowsEnabled = opts.shadows;
     this.shadowSize = opts.shadowMapSize;
-    const palette = this.map.palette;
-    scene.background = new THREE.Color(palette.sky);
-    scene.fog = new THREE.Fog(palette.fog, mapId === 'harbor-terminal' ? 95 : 130, mapId === 'harbor-terminal' ? 390 : 470);
+    const render = this.map.render;
+    scene.background = new THREE.Color(render.background);
+    scene.fog = new THREE.Fog(render.fogColor, render.fogNear, render.fogFar);
     this.group.name = `map-${mapId}`;
     scene.add(this.group);
 
-    this.hemisphere = new THREE.HemisphereLight(
-      mapId === 'harbor-terminal' ? '#8eb8ce' : '#eef5f9',
-      mapId === 'harbor-terminal' ? '#33474f' : '#898a80',
-      palette.ambient
-    );
+    this.hemisphere = new THREE.HemisphereLight(render.hemiSky, render.hemiGround, render.ambient);
     this.group.add(this.hemisphere);
 
-    this.sun = new THREE.DirectionalLight(
-      mapId === 'harbor-terminal' ? '#ffc08c' : '#fff8e8',
-      palette.sun
-    );
-    if (mapId === 'harbor-terminal') {
-      this.sun.position.set(-70, 55, 30);
-    } else {
-      this.sun.position.set(55, 90, 45);
-    }
+    this.sun = new THREE.DirectionalLight(render.sunColor, render.sunIntensity);
+    this.sun.position.set(render.sunPos[0], render.sunPos[1], render.sunPos[2]);
     this.sun.castShadow = opts.shadows;
     this.sun.shadow.mapSize.set(opts.shadowMapSize, opts.shadowMapSize);
     this.sun.shadow.camera.left = -110;
@@ -479,29 +717,27 @@ export class MapVisual {
     this.buildApron();
     this.buildPad(this.map.spawn.x, this.map.spawn.z);
     this.buildWaterAndQuay();
+    this.buildThemeFeatures();
     this.buildFence();
     this.buildColliderVisuals();
     this.buildDecor();
-    if (mapId === 'harbor-terminal') this.buildHarborGlow();
+    this.buildPointLights();
   }
 
   private buildSky(): void {
-    const harbor = this.mapId === 'harbor-terminal';
+    const render = this.map.render;
     const geo = this.track(new THREE.SphereGeometry(560, 24, 16));
     const pos = geo.getAttribute('position');
     const colors = new Float32Array(pos.count * 3);
-    const zenith = new THREE.Color(harbor ? '#0d2233' : '#7d95a5');
-    const upper = new THREE.Color(harbor ? '#38637c' : '#b8c8d1');
-    const horizon = new THREE.Color(harbor ? '#e59a63' : '#e3e9ea');
-    const lower = new THREE.Color(harbor ? '#163543' : '#8f9998');
+    const zenith = new THREE.Color(render.skyTop);
+    const upper = new THREE.Color(render.skyUpper);
+    const horizon = new THREE.Color(render.skyHorizon);
+    const lower = new THREE.Color(render.skyLower);
     const tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const h = pos.getY(i) / 560;
       if (h <= 0) {
         tmp.copy(horizon).lerp(lower, Math.min(1, -h * 4));
-      } else if (harbor) {
-        if (h < 0.14) tmp.copy(horizon).lerp(upper, h / 0.14);
-        else tmp.copy(upper).lerp(zenith, Math.min(1, (h - 0.14) / 0.55));
       } else {
         tmp.copy(horizon).lerp(upper, Math.min(1, h / 0.22));
         tmp.lerp(zenith, Math.min(1, Math.max(0, (h - 0.18) / 0.6)));
@@ -527,24 +763,26 @@ export class MapVisual {
 
   private buildGround(): void {
     const bounds = this.map.bounds;
-    const harbor = this.mapId === 'harbor-terminal';
-    const quayEdge = this.map.quayEdgeZ ?? -80;
-    const tex = this.track(canvasTexture(makeGroundCanvas(this.mapId), 16, 14));
+    const render = this.map.render;
+    const harborEdge = render.water?.kind === 'harbor' ? render.water.edgeZ : null;
+    const tex = this.track(
+      canvasTexture(makeGroundCanvas(render.groundStyle, GROUND_SEEDS[this.mapId]), 16, 14)
+    );
     const mat = this.track(
       new THREE.MeshStandardMaterial({
         map: tex,
-        color: harbor ? '#d3e1e6' : '#ffffff',
-        roughness: harbor ? 0.38 : 0.9,
-        metalness: harbor ? 0.14 : 0.03
+        color: render.groundStyle === 'harbor' ? '#d3e1e6' : '#ffffff',
+        roughness: render.groundStyle === 'harbor' ? 0.38 : render.groundStyle === 'park' ? 0.95 : 0.9,
+        metalness: render.groundStyle === 'harbor' ? 0.14 : 0.03
       })
     );
     let width: number;
     let depth: number;
     let centerZ: number;
-    if (harbor) {
+    if (harborEdge !== null) {
       width = (bounds.x + 30) * 2;
-      depth = bounds.z + 25 - quayEdge;
-      centerZ = (quayEdge + bounds.z + 25) / 2;
+      depth = bounds.z + 25 - harborEdge;
+      centerZ = (harborEdge + bounds.z + 25) / 2;
     } else {
       width = (bounds.x + 25) * 2;
       depth = (bounds.z + 25) * 2;
@@ -610,8 +848,9 @@ export class MapVisual {
   }
 
   private buildWaterAndQuay(): void {
-    const quayEdge = this.map.quayEdgeZ;
-    if (quayEdge === undefined) return;
+    const waterSpec = this.map.render.water;
+    if (!waterSpec || waterSpec.kind !== 'harbor') return;
+    const quayEdge = waterSpec.edgeZ;
     const bounds = this.map.bounds;
     const waterW = (bounds.x + 60) * 2;
     const waterD = 80;
@@ -650,10 +889,62 @@ export class MapVisual {
     }
   }
 
+  private buildThemeFeatures(): void {
+    const render = this.map.render;
+    if (render.water?.kind === 'pond') {
+      const { x, z, width, depth } = render.water;
+      const pondGeo = this.track(new THREE.PlaneGeometry(width, depth));
+      const pondMat = this.track(
+        new THREE.MeshStandardMaterial({
+          color: '#315d66',
+          roughness: 0.25,
+          metalness: 0.15,
+          emissive: '#08242b',
+          emissiveIntensity: 0.22
+        })
+      );
+      const pond = new THREE.Mesh(pondGeo, pondMat);
+      pond.rotation.x = -Math.PI / 2;
+      pond.position.set(x, -0.05, z);
+      this.group.add(pond);
+      const hw = width / 2 + 0.8;
+      const hd = depth / 2 + 0.8;
+      const rimGeo = this.track(new THREE.BufferGeometry());
+      rimGeo.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(
+          [
+            x - hw, -0.035, z - hd, x + hw, -0.035, z - hd,
+            x + hw, -0.035, z - hd, x + hw, -0.035, z + hd,
+            x + hw, -0.035, z + hd, x - hw, -0.035, z + hd,
+            x - hw, -0.035, z + hd, x - hw, -0.035, z - hd
+          ],
+          3
+        )
+      );
+      const rimMat = this.track(new THREE.LineBasicMaterial({ color: '#9bb0ab' }));
+      this.group.add(new THREE.LineSegments(rimGeo, rimMat));
+    }
+    if (render.paths) {
+      for (const path of render.paths) {
+        const geo = this.track(new THREE.PlaneGeometry(path.width, path.depth));
+        geo.rotateX(-Math.PI / 2);
+        geo.rotateY((path.yaw * Math.PI) / 180);
+        const mat = this.track(
+          new THREE.MeshStandardMaterial({ color: path.color, roughness: 0.92, metalness: 0.02 })
+        );
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(path.x, 0.012, path.z);
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
+    }
+  }
+
   private buildFence(): void {
     const bounds = this.map.bounds;
-    const harbor = this.mapId === 'harbor-terminal';
-    const northZ = harbor ? this.map.quayEdgeZ ?? -80 : -bounds.z;
+    const render = this.map.render;
+    const harbor = render.water?.kind === 'harbor';
     const points: number[] = [];
     const addLine = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => {
       points.push(x1, y1, z1, x2, y2, z2);
@@ -669,17 +960,13 @@ export class MapVisual {
         addLine(x, 0, z, x, 1.35, z);
       }
     };
-    addFenceRun(-bounds.x, -bounds.z, bounds.x, -bounds.z);
+    if (!harbor) addFenceRun(-bounds.x, -bounds.z, bounds.x, -bounds.z);
     addFenceRun(-bounds.x, bounds.z, -bounds.x, -bounds.z);
     addFenceRun(bounds.x, -bounds.z, bounds.x, bounds.z);
     addFenceRun(-bounds.x, bounds.z, bounds.x, bounds.z);
-    if (harbor) {
-      // No fence across the open quay edge; add low rail on land sides only.
-      void northZ;
-    }
     const geo = this.track(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    const mat = this.track(new THREE.LineBasicMaterial({ color: harbor ? '#9fae9f' : '#596063' }));
+    const mat = this.track(new THREE.LineBasicMaterial({ color: render.fenceColor }));
     const lines = new THREE.LineSegments(geo, mat);
     lines.name = 'bounds-fence';
     this.group.add(lines);
@@ -732,7 +1019,28 @@ export class MapVisual {
         this.group.add(mesh);
       }
     }
-    // Lamp heads, floodlight fixtures and under-roof light strips (emissive, no collider).
+    const treeCols = this.map.colliders.filter((c) => c.kind === 'cylinder' && c.tag === 'tree');
+    if (treeCols.length > 0) {
+      const crownGeoms: THREE.BufferGeometry[] = [];
+      for (const tree of treeCols) {
+        if (tree.kind !== 'cylinder') continue;
+        const g = new THREE.SphereGeometry(1.8, 10, 7);
+        g.translate(tree.x, tree.y + tree.height, tree.z);
+        crownGeoms.push(g);
+      }
+      const mergedCrowns = mergeGeometries(crownGeoms, false);
+      for (const g of crownGeoms) g.dispose();
+      if (mergedCrowns) {
+        const mat = this.track(
+          new THREE.MeshStandardMaterial({ color: '#4f7a45', roughness: 0.92, metalness: 0.02 })
+        );
+        const mesh = new THREE.Mesh(this.track(mergedCrowns), mat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
+    }
+    // Lamp heads, floodlight fixtures and ceiling light strips (emissive, no collider).
     const lampGeoms: THREE.BufferGeometry[] = [];
     for (const col of this.map.colliders) {
       if (col.tag !== 'floodlight' && col.tag !== 'lamppost') continue;
@@ -743,7 +1051,10 @@ export class MapVisual {
         lampGeoms.push(g);
       }
     }
-    for (const roof of roofCols) {
+    const ceilingCols = this.map.colliders.filter(
+      (c) => c.kind === 'box' && (c.tag === 'roof' || c.tag === 'parking-slab')
+    );
+    for (const roof of ceilingCols) {
       if (roof.kind !== 'box') continue;
       const cols = Math.max(2, Math.min(5, Math.round(roof.width / 14)));
       const rows = roof.depth >= 24 ? 2 : 1;
@@ -776,17 +1087,12 @@ export class MapVisual {
     }
   }
 
-  private buildHarborGlow(): void {
-    const spots: [number, number, number, string, number][] = [
-      [-53, 9.5, 0, '#ffab5e', 65],
-      [53, 9.5, 0, '#ff9f52', 65],
-      [-53, 9.5, -45, '#ffb36e', 58],
-      [53, 9.5, 45, '#ffa45e', 58],
-      [0, 12, -51, '#ffd29a', 55]
-    ];
-    for (const [x, y, z, color, intensity] of spots) {
-      const light = new THREE.PointLight(color, intensity, 62, 2);
-      light.position.set(x, y, z);
+  private buildPointLights(): void {
+    const lights = this.map.render.pointLights;
+    if (!lights) return;
+    for (const spot of lights) {
+      const light = new THREE.PointLight(spot.color, spot.intensity, spot.distance, 2);
+      light.position.set(spot.x, spot.y, spot.z);
       this.pointLights.push(light);
       this.group.add(light);
     }
@@ -1045,7 +1351,8 @@ export class DroneVisual {
   private props: THREE.Mesh[] = [];
   private disposables: (THREE.Material | THREE.BufferGeometry)[] = [];
 
-  constructor() {
+  constructor(spec: DroneSpec) {
+    this.group.scale.setScalar(spec.wheelbaseMm / 230);
     const carbon = new THREE.MeshStandardMaterial({ color: '#1b1e22', roughness: 0.5, metalness: 0.45 });
     const orange = new THREE.MeshStandardMaterial({
       color: '#ff6a1a',

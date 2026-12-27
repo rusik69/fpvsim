@@ -3,7 +3,9 @@ import { useRadioStatus } from './useRadioStatus';
 import { BUILTIN_TRACKS } from '../content/tracks';
 import { LESSONS } from '../content/lessons';
 import { MAP_DEFS } from '../content/maps';
+import { DRONE_CLASS_LABELS, DRONE_LIST, getDroneSpec } from '../content/drones';
 import { formatTime } from '../game/Hud';
+import { DroneSelect } from './DroneSelect';
 import type { MapId } from '../data/schemas';
 
 export function ControllerPill() {
@@ -49,6 +51,27 @@ function TopBar({ onBack, backLabel = 'Back' }: { onBack?: () => void; backLabel
   );
 }
 
+const SMALL_WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve'
+];
+
+function countWord(n: number, capitalized = false): string {
+  const word = SMALL_WORDS[n] ?? String(n);
+  return capitalized ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+}
+
 export function MenuScreen() {
   const goScreen = useAppStore((s) => s.goScreen);
   const openSettings = useAppStore((s) => s.openSettings);
@@ -57,6 +80,10 @@ export function MenuScreen() {
   const school = useAppStore((s) => s.school);
   const completedLessons = Object.values(school).filter((l) => l.completed).length;
   const racedTracks = Object.keys(records).length;
+  const mapCount = Object.keys(MAP_DEFS).length;
+  const trackCount = BUILTIN_TRACKS.length;
+  const lessonCount = LESSONS.length;
+  const droneCount = DRONE_LIST.length;
 
   return (
     <div className="screen menu-screen">
@@ -73,20 +100,21 @@ export function MenuScreen() {
             ROTOR<span>FIELD</span>
           </h1>
           <p className="menu-lead">
-            A tight, physical 5-inch quad feel. Two industrial maps, six timed tracks, six flight-school
-            lessons — controlled with your real FPV radio over USB or the keyboard.
+            A tight, physical 5-inch quad feel. {countWord(mapCount, true)} maps, {countWord(trackCount)}{' '}
+            timed tracks, {countWord(lessonCount)} flight-school lessons and {droneCount} drones —
+            controlled with your real FPV radio over USB or the keyboard.
           </p>
           <div className="menu-stats">
             <div>
-              <strong>2</strong>
+              <strong>{mapCount}</strong>
               <span>maps</span>
             </div>
             <div>
-              <strong>6</strong>
+              <strong>{trackCount}</strong>
               <span>timed tracks</span>
             </div>
             <div>
-              <strong>6</strong>
+              <strong>{lessonCount}</strong>
               <span>school lessons</span>
             </div>
             <div>
@@ -108,7 +136,7 @@ export function MenuScreen() {
           <button type="button" className="menu-tile" onClick={() => goScreen('races')}>
             <span className="menu-tile-kicker">02</span>
             <strong>Races</strong>
-            <span>Six three-lap tracks. Beat the clock and set local bests.</span>
+            <span>{countWord(trackCount, true)} three-lap tracks. Beat the clock and set local bests.</span>
           </button>
           <button type="button" className="menu-tile" onClick={() => goScreen('school')}>
             <span className="menu-tile-kicker">03</span>
@@ -140,12 +168,41 @@ const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] 
     kicker: 'DUSK QUAY',
     body: 'An open quay edge over water, stacked containers, a gantry frame, fly-through warehouse bays, bollards and warm lamps.',
     facts: ['Playable bounds X ±130 m · Z ±100 m', 'Open quay edge north of the pad', 'Spawn (0, 0), facing north']
+  },
+  'metro-plaza': {
+    kicker: 'CITY SQUARE',
+    body: 'Downtown towers, plaza shelter, fly-through street canopy, fountain and cross streets.',
+    facts: ['Playable bounds X ±120 m · Z ±95 m', 'Open plaza loop through city canyons', 'Spawn (0, 0), facing north']
+  },
+  'cedar-park': {
+    kicker: 'AUTUMN PARK',
+    body: 'Open lawn, tree groves, pavilion, pond and garden paths.',
+    facts: ['Playable bounds X ±120 m · Z ±95 m', 'Open park loop around the lawn', 'Spawn (0, 0), facing north']
+  },
+  'freight-depot': {
+    kicker: 'LOGISTICS YARD',
+    body: 'Three open-ended warehouse hangars, loading lanes, containers and yard lamps.',
+    facts: ['Playable bounds X ±125 m · Z ±100 m', 'Central hangar tunnel and side bays', 'Spawn (0, 0), facing north']
+  },
+  'parking-deck': {
+    kicker: 'DUSK PARKING',
+    body: 'Covered parking deck with open sides, canopy, columns and overhead bay lighting.',
+    facts: ['Playable bounds X ±95 m · Z ±85 m', 'Deck roof and open lanes', 'Spawn (0, 0), facing north']
+  },
+  'ruin-works': {
+    kicker: 'ABANDONED WORKS',
+    body: 'Roofless ruined halls, broken walls, rubble and tall chimney over open ground.',
+    facts: ['Playable bounds X ±125 m · Z ±95 m', 'Open ruin courtyards and broken-wall portals', 'Spawn (0, 0), facing north']
   }
 };
 
 export function FreeFlightScreen() {
   const goScreen = useAppStore((s) => s.goScreen);
   const startFlight = useAppStore((s) => s.startFlight);
+  const settings = useAppStore((s) => s.settings);
+  const updateSettings = useAppStore((s) => s.updateSettings);
+  const settingsOpen = useAppStore((s) => s.settingsOpen);
+  const drone = getDroneSpec(settings.flight.droneId);
   return (
     <div className="screen">
       <TopBar onBack={() => goScreen('menu')} />
@@ -156,6 +213,22 @@ export function FreeFlightScreen() {
           Spawn on the map pad and fly the map with no gates or timer. Entering a flight disarms the
           drone; arm with throttle low. Press R for a safe reset, C to change camera, Esc to pause.
         </p>
+        {settingsOpen ? null : (
+          <div className="drone-picker">
+            <label htmlFor="drone-select" className="field-label">
+              Drone
+            </label>
+            <DroneSelect
+              value={settings.flight.droneId}
+              onChange={(droneId) =>
+                updateSettings({ ...settings, flight: { ...settings.flight, droneId } })
+              }
+            />
+            <p className="field-hint" data-testid="selected-drone-name">
+              {`Selected: ${drone.name} · ${DRONE_CLASS_LABELS[drone.class]}`}
+            </p>
+          </div>
+        )}
         <div className="map-grid">
           {(Object.keys(MAP_DEFS) as MapId[]).map((id) => {
             const map = MAP_DEFS[id];
@@ -203,7 +276,7 @@ export function RacesScreen() {
       <TopBar onBack={() => goScreen('menu')} />
       <main className="page-main">
         <p className="eyebrow">TIMED RACES</p>
-        <h1>Six tracks. Three laps each.</h1>
+        <h1>{countWord(tracks.length, true)} tracks. Three laps each.</h1>
         <p className="page-lead">
           Arm with throttle low to start the 3.0 s countdown. Gates must be crossed in order; crossing
           the last gate completes a lap. Crashes and safe resets clear only the current lap's gate

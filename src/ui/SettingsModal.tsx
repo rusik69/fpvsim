@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Modal } from './Modal';
 import { useAppStore, type SettingsTab } from './store';
 import { useRadioStatus } from './useRadioStatus';
+import { DroneSelect } from './DroneSelect';
 import {
   DEFAULT_SETTINGS,
   QUALITY_PRESETS,
@@ -347,6 +348,16 @@ export function SettingsModal() {
 
         {tab === 'flight' ? (
           <div className="settings-section">
+            <Field
+              label="Drone"
+              htmlFor="drone-select"
+              hint="Applies on the next flight. 4 size classes ×10 models."
+            >
+              <DroneSelect
+                value={settings.flight.droneId}
+                onChange={(droneId) => setFlight({ droneId })}
+              />
+            </Field>
             <p className="field-hint">
               Defaults: roll/pitch rate 800°/s, yaw rate 600°/s, super rate 0.35, expo 0.55, deadband
               0.04. Curves apply on the next arm; deadband applies immediately.

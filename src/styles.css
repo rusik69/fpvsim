@@ -527,6 +527,118 @@ p {
   opacity: 0.85;
 }
 
+.map-metro-plaza .map-card-art {
+  background: linear-gradient(180deg, #294b6b 0%, #5f7f99 46%, #e3c9a8 47%, #2b2f34 100%);
+}
+
+.map-metro-plaza .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 0;
+  height: 58%;
+  background:
+    linear-gradient(90deg, #1d2630 0 16%, transparent 16% 20%, #232c36 20% 32%, transparent 32% 40%, #1d2630 40% 52%, transparent 52% 60%, #232c36 60% 76%, transparent 76% 82%, #1d2630 82% 96%, transparent 96%),
+    linear-gradient(180deg, transparent 0 55%, rgba(227, 201, 168, 0.35) 55% 58%, transparent 58% 70%, rgba(240, 160, 106, 0.25) 70% 100%);
+  opacity: 0.88;
+}
+
+.map-cedar-park .map-card-art {
+  background: linear-gradient(180deg, #3e6f9e 0%, #83a9c6 44%, #f1c27d 45%, #5d7a45 100%);
+}
+
+.map-cedar-park .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 0;
+  height: 46%;
+  background:
+    radial-gradient(circle at 14% 62%, #3f6b3a 0 9%, transparent 9.5%),
+    radial-gradient(circle at 34% 48%, #4f7a45 0 12%, transparent 12.5%),
+    radial-gradient(circle at 58% 66%, #3f6b3a 0 10%, transparent 10.5%),
+    radial-gradient(circle at 80% 50%, #4f7a45 0 13%, transparent 13.5%),
+    linear-gradient(90deg, transparent 0 44%, rgba(201, 180, 138, 0.65) 44% 48%, transparent 48%);
+  opacity: 0.85;
+}
+
+.map-freight-depot .map-card-art {
+  background: linear-gradient(180deg, #465763 0%, #7b8e98 40%, #c6d0d1 41%, #6c7476 100%);
+}
+
+.map-freight-depot .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 0;
+  height: 52%;
+  background:
+    linear-gradient(90deg, #8f9898 0 24%, #e3a12d 24% 25.5%, #8f9898 25.5% 48%, #e3a12d 48% 49.5%, #8f9898 49.5% 74%, #e3a12d 74% 75.5%, #8f9898 75.5% 100%),
+    linear-gradient(180deg, transparent 0 18%, rgba(18, 24, 28, 0.35) 18% 24%, transparent 24%);
+  opacity: 0.85;
+}
+
+.map-parking-deck .map-card-art {
+  background: linear-gradient(180deg, #1c2433 0%, #39485f 44%, #f0a06a 45%, #20262f 100%);
+}
+
+.map-parking-deck .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  background:
+    repeating-linear-gradient(90deg, rgba(232, 234, 228, 0.55) 0 3px, transparent 3px 44px),
+    linear-gradient(180deg, transparent 0 34%, rgba(234, 242, 255, 0.22) 34% 40%, transparent 40% 100%);
+  opacity: 0.75;
+}
+
+.map-ruin-works .map-card-art {
+  background: linear-gradient(180deg, #5b6972 0%, #96a4a5 42%, #dacdb4 43%, #6b6450 100%);
+}
+
+.map-ruin-works .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 0;
+  height: 48%;
+  background:
+    linear-gradient(90deg, #7c7461 0 8%, transparent 8% 11%, #6d6555 11% 24%, transparent 24% 27%, #7c7461 27% 36%, transparent 36% 52%, #6d6555 52% 66%, transparent 66% 69%, #7c7461 69% 84%, transparent 84% 86%, #6d6555 86% 94%, transparent 94%),
+    linear-gradient(180deg, transparent 0 62%, rgba(79, 122, 69, 0.35) 62% 100%);
+  opacity: 0.82;
+}
+
+.drone-picker {
+  margin-top: 22px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  max-width: 620px;
+}
+
+.drone-select {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drone-select select {
+  width: 100%;
+  max-width: 520px;
+}
+
+.drone-summary {
+  margin: 0;
+}
+
 .map-card-marker {
   position: absolute;
   left: 14px;

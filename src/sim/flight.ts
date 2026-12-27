@@ -1,4 +1,5 @@
 import type { FlightMode, FlightTuning } from '../data/schemas';
+import { getDefaultDroneSpec, type DroneSpec } from '../content/drones';
 import {
   clamp,
   DEG2RAD,
@@ -17,23 +18,13 @@ import {
   type Vec3
 } from './math';
 
-export const MASS = 0.62;
 export const GRAVITY = 9.81;
-export const MAX_TOTAL_THRUST = 34;
-export const MAX_MOTOR_THRUST = 8.5;
-export const MOTOR_ARM = 0.115;
-export const K_YAW = 0.02;
-export const MOTOR_TAU = 0.03;
-export const INERTIA: Vec3 = { x: 0.0042, y: 0.007, z: 0.0042 };
-export const LINEAR_DRAG_1 = 0.18;
-export const LINEAR_DRAG_2 = 0.02;
-export const ANGULAR_DRAG_1 = 0.015;
-export const ANGULAR_DRAG_2 = 0.0015;
 export const RATE_GAIN = 20;
 export const ATTITUDE_GAIN = 10;
 export const ATTITUDE_RATE_CAP = (600 * Math.PI) / 180;
 export const ANGLE_MAX_TILT = (50 * Math.PI) / 180;
-export const GROUND_CENTER_Y = 0.14;
+export const GROUND_CRASH_VY = 2.5;
+export const GROUND_CRASH_VH = 6.0;
 export const FIXED_DT = 1 / 120;
 export const MAX_STEPS_PER_FRAME = 6;
 
@@ -72,22 +63,26 @@ export interface MotorGeometry {
   spin: number;
 }
 
-export const MOTOR_GEOMETRY: MotorGeometry[] = [
-  { x: -MOTOR_ARM, z: -MOTOR_ARM, spin: 1 },
-  { x: MOTOR_ARM, z: -MOTOR_ARM, spin: -1 },
-  { x: -MOTOR_ARM, z: MOTOR_ARM, spin: -1 },
-  { x: MOTOR_ARM, z: MOTOR_ARM, spin: 1 }
-];
+export function buildMotorGeometry(spec: DroneSpec): MotorGeometry[] {
+  const arm = spec.armM;
+  return [
+    { x: -arm, z: -arm, spin: 1 },
+    { x: arm, z: -arm, spin: -1 },
+    { x: -arm, z: arm, spin: -1 },
+    { x: arm, z: arm, spin: 1 }
+  ];
+}
 
-export function buildAllocationMatrix(): number[][] {
-  const m = MOTOR_GEOMETRY.length;
+export function buildAllocationMatrix(spec: DroneSpec, geometry: MotorGeometry[] = buildMotorGeometry(spec)): number[][] {
+  const m = geometry.length;
   const b: number[][] = Array.from({ length: 4 }, () => new Array<number>(m).fill(0));
+  const perMotor = spec.maxThrustPerMotorN;
   for (let i = 0; i < m; i++) {
-    const g = MOTOR_GEOMETRY[i];
-    b[0][i] = MAX_MOTOR_THRUST;
-    b[1][i] = -g.z * MAX_MOTOR_THRUST;
-    b[2][i] = g.spin * K_YAW * MAX_MOTOR_THRUST;
-    b[3][i] = g.x * MAX_MOTOR_THRUST;
+    const g = geometry[i];
+    b[0][i] = perMotor;
+    b[1][i] = -g.z * perMotor;
+    b[2][i] = g.spin * spec.yawTorqueCoeff * perMotor;
+    b[3][i] = g.x * perMotor;
   }
   return b;
 }
@@ -114,26 +109,35 @@ export function invert4x4(matrix: number[][]): number[][] {
   return a.map((row) => row.slice(n));
 }
 
-export const ALLOCATION_MATRIX = buildAllocationMatrix();
-export const ALLOCATION_INVERSE = invert4x4(ALLOCATION_MATRIX);
-
-export function hoverThrottle(): number {
-  return Math.sqrt((MASS * GRAVITY) / MAX_TOTAL_THRUST);
+export function hoverThrottleFor(spec: DroneSpec): number {
+  return Math.sqrt((spec.massKg * GRAVITY) / spec.maxThrustN);
 }
 
-export function hoverMotorSpeed(): number {
-  return Math.sqrt((MASS * GRAVITY) / MAX_TOTAL_THRUST);
+export function hoverMotorSpeedFor(spec: DroneSpec): number {
+  return Math.sqrt((spec.massKg * GRAVITY) / spec.maxThrustN);
+}
+
+/** Euler gyroscopic torque -omega x (I omega) for body rates `w` and diagonal inertia. */
+export function gyroscopicTorque(
+  w: { x: number; y: number; z: number },
+  inertia: { x: number; y: number; z: number },
+  out: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 }
+): { x: number; y: number; z: number } {
+  const wx = w.x;
+  const wy = w.y;
+  const wz = w.z;
+  out.x = -(wy * inertia.z * wz - wz * inertia.y * wy);
+  out.y = -(wz * inertia.x * wx - wx * inertia.z * wz);
+  out.z = -(wx * inertia.y * wy - wy * inertia.x * wx);
+  return out;
 }
 
 export class FlightModel {
-  readonly state: DroneState = {
-    position: { x: 0, y: GROUND_CENTER_Y, z: 0 },
-    velocity: { x: 0, y: 0, z: 0 },
-    quaternion: quat(),
-    angularVelocity: { x: 0, y: 0, z: 0 },
-    motors: [0, 0, 0, 0],
-    grounded: true,
-    headingRad: 0
+  readonly spec: DroneSpec;
+  readonly state: DroneState;
+  lastGroundImpact: { verticalSpeed: number; horizontalSpeed: number } = {
+    verticalSpeed: 0,
+    horizontalSpeed: 0
   };
 
   private qHeading: Quat = quat();
@@ -145,10 +149,32 @@ export class FlightModel {
   private qErr: Quat = quat();
   private tmpVec: Vec3 = { x: 0, y: 0, z: 0 };
   private thrustWorld: Vec3 = { x: 0, y: 0, z: 0 };
-  private readonly inv = ALLOCATION_INVERSE;
+  private gyroTorque: Vec3 = { x: 0, y: 0, z: 0 };
+  private readonly motorGeometry: MotorGeometry[];
+  private readonly inv: number[][];
   private motorTarget: [number, number, number, number] = [0, 0, 0, 0];
+  private activePowerScale = 1;
 
-  reset(x: number, z: number, yawDeg: number, y = GROUND_CENTER_Y): void {
+  constructor(spec: DroneSpec = getDefaultDroneSpec()) {
+    this.spec = spec;
+    this.motorGeometry = buildMotorGeometry(spec);
+    this.inv = invert4x4(buildAllocationMatrix(spec, this.motorGeometry));
+    const groundY = spec.collisionRadiusM;
+    this.state = {
+      position: { x: 0, y: groundY, z: 0 },
+      velocity: { x: 0, y: 0, z: 0 },
+      quaternion: quat(),
+      angularVelocity: { x: 0, y: 0, z: 0 },
+      motors: [0, 0, 0, 0],
+      grounded: true,
+      headingRad: 0
+    };
+  }
+
+  reset(x: number, z: number, yawDeg: number, y = this.spec.collisionRadiusM): void {
+    this.lastGroundImpact.verticalSpeed = 0;
+    this.lastGroundImpact.horizontalSpeed = 0;
+    this.activePowerScale = 1;
     const s = this.state;
     s.position.x = x;
     s.position.y = y;
@@ -164,7 +190,7 @@ export class FlightModel {
     s.motors[1] = 0;
     s.motors[2] = 0;
     s.motors[3] = 0;
-    s.grounded = y <= GROUND_CENTER_Y + 1e-9;
+    s.grounded = y <= this.spec.collisionRadiusM + 1e-9;
     s.headingRad = (yawDeg * Math.PI) / 180;
   }
 
@@ -224,8 +250,14 @@ export class FlightModel {
     out.z = (ez / vLen) * mag;
   }
 
-  step(input: SimInput, mode: FlightMode, tuning: FlightTuning, dt: number): void {
+  step(input: SimInput, mode: FlightMode, tuning: FlightTuning, dt: number, powerScale = 1): void {
+    this.lastGroundImpact.verticalSpeed = 0;
+    this.lastGroundImpact.horizontalSpeed = 0;
+    const spec = this.spec;
     const s = this.state;
+    const prevY = s.position.y;
+    const scale = clamp(powerScale, 0, 1);
+    this.activePowerScale = scale;
     const throttle = clamp(input.throttle, 0, 1);
     const rawRoll = clamp(input.rawRoll ?? input.roll, -1, 1);
     const rawPitch = clamp(input.rawPitch ?? input.pitch, -1, 1);
@@ -265,23 +297,25 @@ export class FlightModel {
       cmdY = acroYaw;
     }
 
+    const inertia = spec.inertia;
     const wx = s.angularVelocity.x;
     const wy = s.angularVelocity.y;
     const wz = s.angularVelocity.z;
     const omegaMag = Math.hypot(wx, wy, wz);
-    const dragTx = -ANGULAR_DRAG_1 * wx - ANGULAR_DRAG_2 * omegaMag * wx;
-    const dragTy = -ANGULAR_DRAG_1 * wy - ANGULAR_DRAG_2 * omegaMag * wy;
-    const dragTz = -ANGULAR_DRAG_1 * wz - ANGULAR_DRAG_2 * omegaMag * wz;
+    const dragTx = -spec.angularDrag1 * wx - spec.angularDrag2 * omegaMag * wx;
+    const dragTy = -spec.angularDrag1 * wy - spec.angularDrag2 * omegaMag * wy;
+    const dragTz = -spec.angularDrag1 * wz - spec.angularDrag2 * omegaMag * wz;
+    gyroscopicTorque(s.angularVelocity, inertia, this.gyroTorque);
 
-    const desiredThrust = MAX_TOTAL_THRUST * throttle * throttle;
+    const desiredThrust = spec.maxThrustN * throttle * throttle;
     // Drag compensation is the torque that cancels physical drag; the
     // physical drag torque itself has the opposite sign (dragTx below).
     const compX = -dragTx;
     const compY = -dragTy;
     const compZ = -dragTz;
-    const tauX = INERTIA.x * RATE_GAIN * (cmdX - wx) + compX;
-    const tauY = INERTIA.y * RATE_GAIN * (cmdY - wy) + compY;
-    const tauZ = INERTIA.z * RATE_GAIN * (cmdZ - wz) + compZ;
+    const tauX = inertia.x * RATE_GAIN * (cmdX - wx) + compX;
+    const tauY = inertia.y * RATE_GAIN * (cmdY - wy) + compY;
+    const tauZ = inertia.z * RATE_GAIN * (cmdZ - wz) + compZ;
 
     const w0 = desiredThrust;
     const w1 = tauX;
@@ -294,7 +328,7 @@ export class FlightModel {
       this.motorTarget[i] = Math.sqrt(clamped);
     }
 
-    const alpha = 1 - Math.exp(-dt / MOTOR_TAU);
+    const alpha = 1 - Math.exp(-dt / spec.motorTauS);
     for (let i = 0; i < 4; i++) {
       s.motors[i] += (this.motorTarget[i] - s.motors[i]) * alpha;
     }
@@ -304,12 +338,12 @@ export class FlightModel {
     let torqueY = 0;
     let torqueZ = 0;
     for (let i = 0; i < 4; i++) {
-      const g = MOTOR_GEOMETRY[i];
+      const g = this.motorGeometry[i];
       const speed = s.motors[i];
-      const f = MAX_MOTOR_THRUST * speed * speed;
+      const f = spec.maxThrustPerMotorN * speed * speed * scale;
       thrustSum += f;
       torqueX += -g.z * f;
-      torqueY += g.spin * K_YAW * f;
+      torqueY += g.spin * spec.yawTorqueCoeff * f;
       torqueZ += g.x * f;
     }
 
@@ -319,10 +353,11 @@ export class FlightModel {
     const vy = s.velocity.y;
     const vz = s.velocity.z;
     const speed = Math.hypot(vx, vy, vz);
-    const linDragScale = LINEAR_DRAG_1 + LINEAR_DRAG_2 * speed;
-    const ax = (this.thrustWorld.x - linDragScale * vx) / MASS;
-    const ay = (this.thrustWorld.y - linDragScale * vy) / MASS - GRAVITY;
-    const az = (this.thrustWorld.z - linDragScale * vz) / MASS;
+    const linDragScale = spec.linearDrag + spec.quadraticDrag * speed;
+    const mass = spec.massKg;
+    const ax = (this.thrustWorld.x - linDragScale * vx) / mass;
+    const ay = (this.thrustWorld.y - linDragScale * vy) / mass - GRAVITY;
+    const az = (this.thrustWorld.z - linDragScale * vz) / mass;
     s.velocity.x = vx + ax * dt;
     s.velocity.y = vy + ay * dt;
     s.velocity.z = vz + az * dt;
@@ -331,10 +366,13 @@ export class FlightModel {
     s.position.y += s.velocity.y * dt;
     s.position.z += s.velocity.z * dt;
 
+    const preClampVy = s.velocity.y;
+    const preClampHorizontal = Math.hypot(s.velocity.x, s.velocity.z);
+
     // Rotational dynamics.
-    s.angularVelocity.x = wx + ((torqueX + dragTx) / INERTIA.x) * dt;
-    s.angularVelocity.y = wy + ((torqueY + dragTy) / INERTIA.y) * dt;
-    s.angularVelocity.z = wz + ((torqueZ + dragTz) / INERTIA.z) * dt;
+    s.angularVelocity.x = wx + ((torqueX + dragTx + this.gyroTorque.x) / inertia.x) * dt;
+    s.angularVelocity.y = wy + ((torqueY + dragTy + this.gyroTorque.y) / inertia.y) * dt;
+    s.angularVelocity.z = wz + ((torqueZ + dragTz + this.gyroTorque.z) / inertia.z) * dt;
     quatIntegrateBodyRate(
       s.quaternion,
       s.angularVelocity.x,
@@ -344,9 +382,14 @@ export class FlightModel {
     );
     this.updateHeading(s.headingRad);
 
-    // Analytic ground at y=0: sphere rests with centre at 0.14 m.
-    if (s.position.y <= GROUND_CENTER_Y) {
-      s.position.y = GROUND_CENTER_Y;
+    // Analytic ground at y=0: sphere rests with centre at the drone radius.
+    const groundY = spec.collisionRadiusM;
+    if (s.position.y <= groundY) {
+      if (prevY > groundY + 1e-6 && preClampVy < 0) {
+        this.lastGroundImpact.verticalSpeed = -preClampVy;
+        this.lastGroundImpact.horizontalSpeed = preClampHorizontal;
+      }
+      s.position.y = groundY;
       if (s.velocity.y < 0) s.velocity.y = 0;
       const damp = Math.exp(-12 * dt);
       s.velocity.x *= damp;
@@ -361,7 +404,7 @@ export class FlightModel {
     let sum = 0;
     for (let i = 0; i < 4; i++) {
       const sp = this.state.motors[i];
-      sum += MAX_MOTOR_THRUST * sp * sp;
+      sum += this.spec.maxThrustPerMotorN * sp * sp * this.activePowerScale;
     }
     return sum;
   }

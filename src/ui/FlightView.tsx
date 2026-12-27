@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal } from './Modal';
 import { useAppStore, nextBuiltinTrackAfter } from './store';
 import { Game, type PauseReason } from '../game/Game';
+import { getDroneSpec } from '../content/drones';
 import type { RaceResult } from '../game/Run';
 import { formatTime } from '../game/Hud';
 
@@ -51,6 +52,7 @@ export function FlightView() {
       settings: st.settings,
       profiles: st.profiles,
       records: st.records,
+      drone: getDroneSpec(st.settings.flight.droneId),
       callbacks: {
         onReady: () => {
           setLoading(false);

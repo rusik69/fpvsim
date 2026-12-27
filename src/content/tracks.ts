@@ -103,6 +103,41 @@ export const BUILTIN_TRACKS: TrackDef[] = [
     { x: 42, z: 28, y: 3.9 },
     { x: 40, z: -18, y: 4.6 },
     { x: 14, z: -6, y: 3.1 }
+  ]),
+  makeBuiltIn('plaza-circuit', 'Plaza Circuit', 'metro-plaza', [
+    { x: 0, z: -24, y: 3.2 },
+    { x: 38, z: -30, y: 3.8 },
+    { x: 46, z: 2, y: 4.4 },
+    { x: 32, z: 34, y: 3.6 },
+    { x: -24, z: 30, y: 3.1 }
+  ]),
+  makeBuiltIn('park-loop', 'Cedar Park Loop', 'cedar-park', [
+    { x: 0, z: -24, y: 2.8 },
+    { x: 36, z: -26, y: 3.4 },
+    { x: 42, z: 10, y: 4.0 },
+    { x: 14, z: 36, y: 3.4 },
+    { x: -28, z: 22, y: 2.9 }
+  ]),
+  makeBuiltIn('freight-run', 'Freight Run', 'freight-depot', [
+    { x: 0, z: -25, y: 3.0 },
+    { x: 0, z: -82, y: 3.6 },
+    { x: 55, z: -76, y: 4.0 },
+    { x: 54, z: 10, y: 4.4 },
+    { x: -16, z: 30, y: 3.4 }
+  ]),
+  makeBuiltIn('deck-dash', 'Deck Dash', 'parking-deck', [
+    { x: 0, z: -24, y: 3.0 },
+    { x: 0, z: -48, y: 3.6 },
+    { x: 55, z: -48, y: 4.2 },
+    { x: 50, z: 10, y: 4.0 },
+    { x: -14, z: 36, y: 3.4 }
+  ]),
+  makeBuiltIn('ruin-run', 'Ruin Run', 'ruin-works', [
+    { x: 0, z: -24, y: 2.9 },
+    { x: 34, z: -30, y: 3.5 },
+    { x: 44, z: -4, y: 4.1 },
+    { x: 28, z: 36, y: 3.8 },
+    { x: -26, z: 24, y: 3.2 }
   ])
 ];
 

@@ -311,6 +311,31 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
+  test('new maps and races appear and load', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.locator('.menu-stats')).toContainText('7');
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await expect(page.locator('.map-card')).toHaveCount(7);
+    await expect(page.getByTestId('start-free-metro-plaza')).toBeVisible();
+    await expect(page.getByTestId('start-free-ruin-works')).toBeVisible();
+    await page.getByTestId('start-free-metro-plaza').click();
+    await waitGameReady(page);
+    await expect(page.getByTestId('hud-prompt')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="pause-exit"]');
+    await page.getByTestId('pause-exit').click();
+    await page.waitForSelector('.menu-screen');
+    await page.getByRole('button', { name: /Races/ }).click();
+    await expect(page.locator('.track-card')).toHaveCount(11);
+    await expect(page.getByTestId('track-card-plaza-circuit')).toBeVisible();
+    await page.getByTestId('start-race-plaza-circuit').click();
+    await waitGameReady(page);
+    await expect(page.getByTestId('hud-lap')).toHaveText('1/3');
+    await expect(page.getByTestId('hud-next-gate')).toContainText('GATE 1');
+    await assertCleanDiagnostics(diag);
+  });
+
   test('radio disconnect auto-pauses and reconnect restores the stored profile', async ({ page }) => {
     await installFakeRadio(page, { seedProfile: true, seedSettings: true });
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -348,7 +373,7 @@ test.describe('ROTORFIELD core flows', () => {
     await installFakeRadio(page, { seedProfile: true, seedSettings: true, axes: [0, -1, 0, 0, -1, 1, 0, 0] });
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Races/ }).click();
-    await expect(page.locator('.track-card')).toHaveCount(6);
+    await expect(page.locator('.track-card')).toHaveCount(11);
     await expect(page.getByTestId('record-total-apron-sprint')).toHaveText('No record');
     await page.getByTestId('start-race-apron-sprint').click();
     await waitGameReady(page);
@@ -503,6 +528,8 @@ test.describe('ROTORFIELD core flows', () => {
       }, value);
     };
     await page.getByRole('tab', { name: 'Flight' }).click();
+    await expect(page.getByTestId('drone-select')).toHaveValue('geprc-vapor-d5');
+    await expect(page.getByTestId('drone-select').locator('option')).toHaveCount(40);
     await setRange('#flight-roll-rate', '900');
     await page.getByRole('tab', { name: 'Audio' }).click();
     await setRange('#audio-master', '55');
@@ -522,6 +549,47 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
     const profileCount = await page.evaluate(() => JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]').length);
     expect(profileCount).toBe(1);
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('drone catalog selector groups 40 models, persists selection and applies it to the next flight', async ({
+    page
+  }) => {
+    const diag = attachDiagnostics(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    const select = page.getByTestId('drone-select');
+    await expect(select).toBeVisible();
+    await expect(select.locator('option')).toHaveCount(40);
+    await expect(select.locator('optgroup')).toHaveCount(4);
+    await expect(page.getByTestId('drone-summary')).toHaveText(
+      'mass 0.74 kg · 42.0 N · 6S 1300 mAh · 230 mm'
+    );
+    await select.selectOption('betafpv-air65-ii');
+    await expect(page.getByTestId('drone-summary')).toHaveText(
+      'mass 0.03 kg · 0.5 N · 1S 300 mAh · 65 mm'
+    );
+    await expect(page.getByTestId('selected-drone-name')).toContainText('BetaFPV Air65 II');
+    await page.waitForFunction(
+      () =>
+        JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}').flight?.droneId ===
+        'betafpv-air65-ii'
+    );
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await expect(page.getByTestId('drone-select')).toHaveValue('betafpv-air65-ii');
+    await expect(page.getByTestId('drone-summary')).toHaveText(
+      'mass 0.03 kg · 0.5 N · 1S 300 mAh · 65 mm'
+    );
+    await page.getByTestId('drone-select').selectOption('geprc-moz7-v2');
+    await expect(page.getByTestId('drone-summary')).toHaveText(
+      'mass 1.12 kg · 22.0 N · 6S 6000 mAh · 330 mm'
+    );
+    await expect(page.getByTestId('selected-drone-name')).toContainText('GEPRC MOZ7 V2');
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await page.keyboard.press('F3');
+    await expect(page.getByTestId('hud-debug')).toContainText('GEPRC MOZ7 V2');
     await assertCleanDiagnostics(diag);
   });
 

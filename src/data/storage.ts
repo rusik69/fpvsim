@@ -146,7 +146,7 @@ export class SafeStorage {
     }
   }
 
-  private readSlice<T>(slice: SliceKey, schema: z.ZodType<T>, fallback: T): T {
+  private readSlice<T>(slice: SliceKey, schema: z.ZodType<T, z.ZodTypeDef, unknown>, fallback: T): T {
     const key = STORAGE_KEYS[slice];
     const raw = this.rawGet(key);
     if (raw === null) return clone(fallback);
@@ -164,7 +164,7 @@ export class SafeStorage {
     }
   }
 
-  private writeSlice<T>(slice: SliceKey, schema: z.ZodType<T>, value: T): WriteResult {
+  private writeSlice<T>(slice: SliceKey, schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: T): WriteResult {
     const parsed = schema.safeParse(value);
     if (!parsed.success) {
       return { ok: false, error: `Refusing to save invalid ${SLICE_LABELS[slice].toLowerCase()} data.` };

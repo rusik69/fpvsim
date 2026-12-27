@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SafeStorage, type StorageLike } from '../src/data/storage';
 import { DEFAULT_SETTINGS, STORAGE_KEYS, type RadioProfile } from '../src/data/schemas';
+import { DEFAULT_DRONE_ID } from '../src/data/constants';
 
 class FakeStorage implements StorageLike {
   map = new Map<string, string>();
@@ -67,6 +68,38 @@ describe('SafeStorage', () => {
     const s = new SafeStorage(backend);
     expect(s.readSettings()).toEqual(DEFAULT_SETTINGS);
     expect(s.readRecords()['apron-sprint'].bestTotalMs).toBe(1234);
+    expect(s.warning).toContain('Settings');
+  });
+
+  it('hydrates old settings without droneId to the default drone and preserves other fields', () => {
+    const backend = new FakeStorage();
+    const old = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, unknown> & {
+      flight: Record<string, unknown>;
+    };
+    delete old.flight.droneId;
+    old.flight.rollPitchRate = 950;
+    old.flight.defaultMode = 'acro';
+    backend.map.set(STORAGE_KEYS.settings, JSON.stringify(old));
+    const s = new SafeStorage(backend);
+    const read = s.readSettings();
+    expect(read.flight.droneId).toBe(DEFAULT_DRONE_ID);
+    expect(read.flight.rollPitchRate).toBe(950);
+    expect(read.flight.defaultMode).toBe('acro');
+    expect(read.camera).toEqual(DEFAULT_SETTINGS.camera);
+    expect(s.warning).toBeNull();
+  });
+
+  it('rejects an unknown stored droneId and falls back to defaults with a warning', () => {
+    const backend = new FakeStorage();
+    const bad = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as {
+      flight: { droneId: string };
+      audio: { master: number };
+    };
+    bad.flight.droneId = 'unknown-drone';
+    bad.audio.master = 33;
+    backend.map.set(STORAGE_KEYS.settings, JSON.stringify(bad));
+    const s = new SafeStorage(backend);
+    expect(s.readSettings()).toEqual(DEFAULT_SETTINGS);
     expect(s.warning).toContain('Settings');
   });
 

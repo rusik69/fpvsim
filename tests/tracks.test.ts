@@ -141,19 +141,22 @@ function checkCorridor(track: TrackDef): void {
 
 describe('built-in tracks', () => {
   it('match schema and required counts/names', () => {
-    expect(BUILTIN_TRACKS).toHaveLength(6);
-    const expected: Record<string, [string, number]> = {
-      'foundry-yard': [5, 7, 9] as never,
-      'harbor-terminal': [5, 7, 9] as never
-    };
-    expect(expected).toBeTruthy();
+    expect(BUILTIN_TRACKS).toHaveLength(11);
     const counts: Record<string, number> = {};
     for (const t of BUILTIN_TRACKS) {
       expect(TrackDefSchema.safeParse(t).success, t.name).toBe(true);
       expect(t.laps).toBe(3);
       counts[t.mapId] = (counts[t.mapId] ?? 0) + 1;
     }
-    expect(counts).toEqual({ 'foundry-yard': 3, 'harbor-terminal': 3 });
+    expect(counts).toEqual({
+      'foundry-yard': 3,
+      'harbor-terminal': 3,
+      'metro-plaza': 1,
+      'cedar-park': 1,
+      'freight-depot': 1,
+      'parking-deck': 1,
+      'ruin-works': 1
+    });
     expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'foundry-yard').map((t) => t.objects.length)).toEqual([5, 7, 9]);
     expect(BUILTIN_TRACKS.filter((t) => t.mapId === 'harbor-terminal').map((t) => t.objects.length)).toEqual([5, 7, 9]);
     expect(BUILTIN_TRACKS.map((t) => t.name)).toEqual([
@@ -162,8 +165,19 @@ describe('built-in tracks', () => {
       'Foundry Loop',
       'Quay Dash',
       'Stack Slalom',
-      'Harbor Long Haul'
+      'Harbor Long Haul',
+      'Plaza Circuit',
+      'Cedar Park Loop',
+      'Freight Run',
+      'Deck Dash',
+      'Ruin Run'
     ]);
+    for (const id of ['plaza-circuit', 'park-loop', 'freight-run', 'deck-dash', 'ruin-run']) {
+      const track = BUILTIN_TRACKS.find((t) => t.id === id)!;
+      expect(track, id).toBeTruthy();
+      expect(track.route, id).toHaveLength(5);
+      expect(track.laps, id).toBe(3);
+    }
   });
 
   it('has first gate 15–30 m away at 2–5 m, gate bases 1–10 m, unique positions and unique route ids', () => {

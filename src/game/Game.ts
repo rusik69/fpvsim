@@ -13,6 +13,7 @@ import type {
 import { QUALITY_PRESETS } from '../data/schemas';
 import { LIMITS, MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
+import type { DroneSpec } from '../content/drones';
 import { FIXED_DT, MAX_STEPS_PER_FRAME, type SimInput } from '../sim/flight';
 import { Run, type RaceResult, type RunKind } from './Run';
 import { getLesson } from '../content/lessons';
@@ -62,6 +63,7 @@ export interface GameOptions {
   settings: Settings;
   profiles: RadioProfile[];
   records: Record<string, RecordEntry>;
+  drone: DroneSpec;
   callbacks?: GameCallbacks;
 }
 
@@ -84,6 +86,7 @@ export class Game {
   private readonly container: HTMLElement;
   private readonly request: FlightRequest;
   private readonly callbacks: GameCallbacks;
+  private readonly droneSpec: DroneSpec;
   private settings: Settings;
   private profiles: RadioProfile[];
   private records: Record<string, RecordEntry>;
@@ -175,6 +178,7 @@ export class Game {
     this.settings = options.settings;
     this.profiles = options.profiles;
     this.records = options.records;
+    this.droneSpec = options.drone;
     this.activeTuning = copyTuning(options.settings);
   }
 
@@ -199,7 +203,8 @@ export class Game {
         mapId: this.request.mapId,
         track: this.request.track,
         lessonId: this.request.lessonId,
-        previousBest
+        previousBest,
+        drone: this.droneSpec
       });
 
       if (this.request.track) {
@@ -241,7 +246,7 @@ export class Game {
         this.scene.add(this.customPad);
       }
 
-      this.drone = new DroneVisual();
+      this.drone = new DroneVisual(this.droneSpec);
       this.scene.add(this.drone.group);
       this.hud = new Hud(this.container);
       if (this.request.kind === 'school') {
@@ -1232,11 +1237,16 @@ export class Game {
     let tone: 'normal' | 'warning' | 'success' = 'normal';
     const kind = this.request.kind;
     const raceLike = kind === 'race' || kind === 'test';
+    const batteryEmpty =
+      this.run.battery.isEmpty && !this.run.armed && this.run.crashFadeRemaining <= 0;
     if (this.hintMessage && this.run.simTime < this.hintUntil && !this.paused && !this.resultFrozen) {
       prompt = this.hintMessage;
       tone = 'warning';
     } else if (this.resultFrozen) {
       prompt = '';
+    } else if (batteryEmpty) {
+      prompt = 'Battery empty — press R to reset';
+      tone = 'warning';
     } else if (raceLike) {
       if (this.run.phase === 'ready') {
         prompt = 'Arm with throttle low';
@@ -1305,12 +1315,15 @@ export class Game {
     this.debugTimer = 0;
     const info = this.renderer?.info.render;
     const s = this.run?.flight.state;
+    const t = this.run?.telemetry;
     const lines = [
       `ROTORFIELD debug (display only)`,
       `fps ${this.fps.toFixed(0)} · frame ${(dt * 1000).toFixed(1)} ms · draw calls ${info?.calls ?? 0} · tris ${info?.triangles ?? 0}`,
       `sim steps/frame ${this.lastSimSteps} · accumulator ${this.accumulator.toFixed(4)} s`,
       `pos ${s ? `${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}` : '-'} · speed ${this.run?.telemetry.speed.toFixed(2) ?? '-'} m/s`,
+      `battery ${t ? `${t.batteryVoltageV.toFixed(1)}V ${t.batteryPercent.toFixed(0)}% ${t.flightTimeSec.toFixed(1)}s` : '-'}`,
       `camera ${this.settings.camera.mode} · dpr ${this.renderer?.getPixelRatio().toFixed(2) ?? '-'} · quality ${this.settings.video.quality}`,
+      `drone ${this.droneSpec.name} (${this.droneSpec.id}) · ${this.droneSpec.massKg.toFixed(2)} kg · ${this.droneSpec.maxThrustN} N`,
       `radio ${this.radio.status} · profile ${this.radioProfile?.deviceId ?? 'none'} · audio ${this.audio.hasContext ? 'on' : 'off'}`,
       `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused}`
     ];

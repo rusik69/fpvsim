@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initRapier, RunCollisionWorld } from '../src/render/physics';
-import { DRONE_RADIUS } from '../src/data/constants';
+import { getDefaultDroneSpec } from '../src/content/drones';
 import type { GateObject } from '../src/data/schemas';
+
+const DRONE_RADIUS = getDefaultDroneSpec().collisionRadiusM;
 
 beforeAll(async () => {
   await initRapier();
@@ -71,6 +73,34 @@ describe('Rapier static collision queries', () => {
     expect(col.colliderCount).toBe(0);
     expect(col.sweepSphere(10, 1.5, 6, 10, 1.5, 12, DRONE_RADIUS)).toBe(false);
     col.dispose();
+  });
+
+  it('supports the five new map layouts', () => {
+    const parking = new RunCollisionWorld('parking-deck');
+    expect(parking.sweepSphere(0, 3, -38, 0, 12, -38, DRONE_RADIUS)).toBe(true);
+    expect(parking.sweepSphere(0, 3, -25, 0, 3, -55, DRONE_RADIUS)).toBe(false);
+    expect(parking.sweepSphere(12, 3, -36, 12, 3, -44, DRONE_RADIUS)).toBe(true);
+    parking.dispose();
+
+    const freight = new RunCollisionWorld('freight-depot');
+    expect(freight.sweepSphere(0, 3, -5, 0, 3, -80, DRONE_RADIUS)).toBe(false);
+    expect(freight.sweepSphere(0, 3, -42, 0, 12, -42, DRONE_RADIUS)).toBe(true);
+    expect(freight.sweepSphere(0, 3, -42, 35, 3, -42, DRONE_RADIUS)).toBe(true);
+    freight.dispose();
+
+    const plaza = new RunCollisionWorld('metro-plaza');
+    expect(plaza.sweepSphere(-62, 3, -65, -80, 3, -65, DRONE_RADIUS)).toBe(true);
+    plaza.dispose();
+
+    const park = new RunCollisionWorld('cedar-park');
+    expect(park.sweepSphere(-82, 1, -65, -88, 1, -65, DRONE_RADIUS)).toBe(true);
+    expect(park.sweepSphere(0, 1, 0, 0, 1, -10, DRONE_RADIUS)).toBe(false);
+    park.dispose();
+
+    const ruin = new RunCollisionWorld('ruin-works');
+    expect(ruin.sweepSphere(-70, 3, -25, -70, 15, -25, DRONE_RADIUS)).toBe(false);
+    expect(ruin.sweepSphere(-70, 3, -25, -70, 3, -60, DRONE_RADIUS)).toBe(true);
+    ruin.dispose();
   });
 
   it('initializes Rapier only once', async () => {

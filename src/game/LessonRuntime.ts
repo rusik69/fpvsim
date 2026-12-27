@@ -1,6 +1,6 @@
 import type { FlightMode, LessonId, DroneStateLike } from './lessonTypes';
 import { getLesson, type LessonDef, type RingDef } from '../content/lessons';
-import { GROUND_CENTER_Y } from '../sim/flight';
+import { getDefaultDroneSpec } from '../content/drones';
 import { rotateVec, type Vec3 } from '../sim/math';
 
 export interface LessonCheck {
@@ -77,6 +77,7 @@ export class LessonRuntime {
   private acroStarted = false;
   private recoveryHold = 0;
 
+  private readonly groundCenterY: number;
   private rightVec: Vec3 = { x: 0, y: 0, z: 0 };
   private upVec: Vec3 = { x: 0, y: 0, z: 0 };
   private fwdVec: Vec3 = { x: 0, y: 0, z: 0 };
@@ -86,8 +87,9 @@ export class LessonRuntime {
   private lastProgress: LessonProgressBar | null = null;
   private lastExtra: string | null = null;
 
-  constructor(lessonId: LessonId) {
+  constructor(lessonId: LessonId, groundCenterY: number = getDefaultDroneSpec().collisionRadiusM) {
     this.lesson = getLesson(lessonId);
+    this.groundCenterY = groundCenterY;
     this.ringDone = this.lesson.rings.map(() => false);
     this.headingTargets = [90, 180, 270].map((offset) => normDeg(this.lesson.spawn.yaw + offset));
     this.headingDone = [false, false, false];
@@ -134,7 +136,7 @@ export class LessonRuntime {
   }
 
   private altitudeAgl(state: DroneStateLike): number {
-    return state.position.y - GROUND_CENTER_Y;
+    return state.position.y - this.groundCenterY;
   }
 
   private refreshGateSummary(): void {
