@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { MaterialLibrary, TAG_MATERIAL_SPECS } from '../src/render/MaterialLibrary';
 import type { MapTag } from '../src/content/maps';
@@ -59,5 +59,35 @@ describe('MaterialLibrary', () => {
     expect(second.map).not.toBe(first.map);
     expect(second.map?.image.width).toBe(128);
     lib.dispose();
+  });
+
+  it('creates cached emissive, water, detail and dynamic materials and disposes them', () => {
+    const lib = new MaterialLibrary({ maxAnisotropy: 4, textureSize: 128 });
+    const water = lib.waterMaterial('#1d4c5c', 2, 3);
+    expect(lib.waterMaterial('#1d4c5c', 2, 3)).toBe(water);
+    expect(water.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(water.side).toBe(THREE.DoubleSide);
+
+    const glow = lib.emissiveMaterial('#ffbe76', '#ff9d4b', 2, 0.4, 0.1);
+    expect(lib.emissiveMaterial('#ffbe76', '#ff9d4b', 2, 0.4, 0.1)).toBe(glow);
+    expect(glow.emissiveIntensity).toBe(2);
+
+    const glass = lib.materialForDetailTag('glass');
+    expect(lib.materialForDetailTag('glass')).toBe(glass);
+    expect(glass.metalness).toBeGreaterThan(0.3);
+    expect(lib.materialForDetailTag('warehouse')).toBe(lib.materialForTag('warehouse'));
+
+    const gateA = lib.createStandardMaterial({ color: '#ffffff' });
+    const gateB = lib.createStandardMaterial({ color: '#ffffff' });
+    expect(gateA).not.toBe(gateB);
+    const sprite = lib.createSpriteMaterial({ transparent: true });
+    const basic = lib.createBasicMaterial({ transparent: true });
+    const line = lib.createLineMaterial({ color: '#ffffff' });
+
+    const spies = [water, glow, glass, gateA, gateB, sprite, basic, line].map((m) =>
+      vi.spyOn(m, 'dispose')
+    );
+    lib.dispose();
+    for (const spy of spies) expect(spy).toHaveBeenCalled();
   });
 });

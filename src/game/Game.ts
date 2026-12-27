@@ -229,7 +229,8 @@ export class Game {
         this.trackVisuals = new TrackVisuals(
           this.request.track.objects,
           this.request.track.route,
-          true
+          true,
+          this.mapVisual.materials
         );
         this.scene.add(this.trackVisuals.group);
         this.collisionWorld.addObjects(this.request.track.objects);
@@ -238,12 +239,17 @@ export class Game {
         const lesson = getLesson(this.request.lessonId);
         this.routeIds = lesson.gates.map((g) => g.id);
         if (lesson.gates.length > 0) {
-          this.trackVisuals = new TrackVisuals(lesson.gates, this.routeIds, true);
+          this.trackVisuals = new TrackVisuals(
+            lesson.gates,
+            this.routeIds,
+            true,
+            this.mapVisual.materials
+          );
           this.scene.add(this.trackVisuals.group);
           this.collisionWorld.addObjects(lesson.gates);
         }
         if (lesson.rings.length > 0) {
-          this.ringVisuals = new RingVisuals(lesson.rings);
+          this.ringVisuals = new RingVisuals(lesson.rings, this.mapVisual.materials);
           this.scene.add(this.ringVisuals.group);
         }
       }
@@ -263,7 +269,7 @@ export class Game {
         Math.abs(this.run.spawn.x - map.spawn.x) > 0.01 ||
         Math.abs(this.run.spawn.z - map.spawn.z) > 0.01
       ) {
-        this.customPad = makePadMesh();
+        this.customPad = makePadMesh(this.mapVisual.materials);
         const padGround = map.terrain ? map.terrain.heightAt(this.run.spawn.x, this.run.spawn.z) : 0;
         this.customPad.position.set(this.run.spawn.x, padGround + 0.03, this.run.spawn.z);
         this.scene.add(this.customPad);
@@ -461,7 +467,6 @@ export class Game {
     this.drone?.dispose();
     if (this.customPad) {
       this.customPad.geometry.dispose();
-      (this.customPad.material as THREE.Material).dispose();
     }
     if (this.renderer) {
       this.renderer.dispose();

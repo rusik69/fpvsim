@@ -85,6 +85,7 @@ export class MaterialLibrary {
   private readonly maxAnisotropy: number;
   private readonly textureSize: 128 | 256 | 512;
   private readonly materials = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly dynamicMaterials: THREE.Material[] = [];
   private readonly textures = new Set<THREE.Texture>();
   private readonly textureSets = new Map<string, SurfaceTextureSet>();
 
@@ -158,16 +159,94 @@ export class MaterialLibrary {
     return material;
   }
 
+  emissiveMaterial(
+    color: string,
+    emissive: string,
+    emissiveIntensity: number,
+    roughness = 0.4,
+    metalness = 0.1
+  ): THREE.MeshStandardMaterial {
+    const key = `emissive|${color}|${emissive}|${emissiveIntensity}|${roughness}|${metalness}`;
+    const cached = this.materials.get(key);
+    if (cached) return cached;
+    const material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      emissive: new THREE.Color(emissive),
+      emissiveIntensity,
+      roughness,
+      metalness
+    });
+    material.name = 'emissive';
+    this.materials.set(key, material);
+    return material;
+  }
+
+  waterMaterial(color: string, repeatX = 1, repeatY = 1): THREE.MeshStandardMaterial {
+    const key = `water|${color}|${repeatX}|${repeatY}`;
+    const cached = this.materials.get(key);
+    if (cached) return cached;
+    const set = this.textureSet('water-normal', repeatX, repeatY);
+    const material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      normalMap: set.normalMap,
+      roughnessMap: set.roughnessMap,
+      roughness: 1,
+      metalness: 0.28,
+      emissive: new THREE.Color('#0a2530'),
+      emissiveIntensity: 0.32,
+      side: THREE.DoubleSide,
+      normalScale: new THREE.Vector2(0.75, 0.75)
+    });
+    material.name = `water-${color}`;
+    this.materials.set(key, material);
+    return material;
+  }
+
+  createStandardMaterial(
+    params: THREE.MeshStandardMaterialParameters
+  ): THREE.MeshStandardMaterial {
+    const material = new THREE.MeshStandardMaterial(params);
+    this.dynamicMaterials.push(material);
+    return material;
+  }
+
+  createBasicMaterial(params: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+    const material = new THREE.MeshBasicMaterial(params);
+    this.dynamicMaterials.push(material);
+    return material;
+  }
+
+  createLineMaterial(params: THREE.LineBasicMaterialParameters): THREE.LineBasicMaterial {
+    const material = new THREE.LineBasicMaterial(params);
+    this.dynamicMaterials.push(material);
+    return material;
+  }
+
+  createSpriteMaterial(params: THREE.SpriteMaterialParameters): THREE.SpriteMaterial {
+    const material = new THREE.SpriteMaterial(params);
+    this.dynamicMaterials.push(material);
+    return material;
+  }
+
   materialForDetailTag(tag: string, color?: string): THREE.MeshStandardMaterial {
     if (Object.prototype.hasOwnProperty.call(TAG_MATERIAL_SPECS, tag)) {
       return this.materialForTag(tag as MapTag, color);
     }
-    const alpha = color ?? '#7d878b';
+    const alpha = tag === 'glass' ? color ?? '#9fc4d8' : color ?? '#7d878b';
     const key = `detail|${tag}|${alpha}`;
     const cached = this.materials.get(key);
     if (cached) return cached;
     let material: THREE.MeshStandardMaterial;
     switch (tag) {
+      case 'glass':
+        material = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(alpha),
+          roughness: 0.22,
+          metalness: 0.45,
+          emissive: new THREE.Color('#315565'),
+          emissiveIntensity: 0.35
+        });
+        break;
       case 'backdrop-hay':
         material = this.surfaceMaterial('sand', alpha);
         break;
@@ -191,8 +270,10 @@ export class MaterialLibrary {
 
   dispose(): void {
     for (const material of this.materials.values()) material.dispose();
+    for (const material of this.dynamicMaterials) material.dispose();
     for (const texture of this.textures) texture.dispose();
     this.materials.clear();
+    this.dynamicMaterials.length = 0;
     this.textures.clear();
     this.textureSets.clear();
   }

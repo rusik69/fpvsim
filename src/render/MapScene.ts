@@ -33,12 +33,6 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function hexToRgb(hex: string): [number, number, number] {
-  const h = hex.replace('#', '');
-  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
 const SURFACE_COLORS: Record<TerrainSurface, string> = {
   grass: '#5b7b48',
   forest: '#3d5c38',
@@ -73,37 +67,6 @@ const GROUND_SURFACES: Record<MapRenderSpec['groundStyle'], { kind: SurfaceKind;
   riverlands: { kind: 'grass', color: '#d0e2bd' }
 };
 
-function makeCorrugatedCanvas(color: string, seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const [r, g, b] = hexToRgb(color);
-  ctx.fillStyle = `rgb(${r},${g},${b})`;
-  ctx.fillRect(0, 0, 256, 256);
-  // Corrugated vertical ridges.
-  for (let x = 0; x < 256; x += 8) {
-    const shade = Math.sin((x / 8) * Math.PI) * 18;
-    ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade / 100})` : `rgba(0,0,0,${-shade / 130})`;
-    ctx.fillRect(x, 10, 4, 236);
-  }
-  // Frame bands top/bottom.
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(0, 0, 256, 10);
-  ctx.fillRect(0, 246, 256, 10);
-  // Rust and grime.
-  const rnd = mulberry32(seed);
-  for (let i = 0; i < 34; i++) {
-    const x = rnd() * 256;
-    const y = rnd() * 160;
-    const h = 20 + rnd() * 80;
-    const grad = ctx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, 'rgba(85,45,24,0.25)');
-    grad.addColorStop(1, 'rgba(85,45,24,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, 2 + rnd() * 5, h);
-  }
-  return c;
-}
-
 function makeLabelTexture(text: string): HTMLCanvasElement {
   const c = makeCanvas(128, 128);
   const ctx = c.getContext('2d')!;
@@ -131,16 +94,6 @@ function makeLabelTexture(text: string): HTMLCanvasElement {
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 64, 68);
   return c;
-}
-
-function canvasTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 4;
-  return tex;
 }
 
 // ---------------------------------------------------------------------------
@@ -234,7 +187,7 @@ export class MapVisual {
   readonly sun: THREE.DirectionalLight;
   private pointLights: THREE.PointLight[] = [];
   private disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[] = [];
-  private materials: MaterialLibrary;
+  readonly materials: MaterialLibrary;
   private scene: THREE.Scene;
   private shadowSize: number;
   private shadowsEnabled: boolean;
@@ -320,9 +273,11 @@ export class MapVisual {
     const cells = 12;
     const chunkW = totalW / chunks;
     const chunkD = totalD / chunks;
-    const mat = this.track(
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 })
-    );
+    const mat = this.materials.createStandardMaterial({
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0.02
+    });
     const color = new THREE.Color();
     for (let ix = 0; ix < chunks; ix++) {
       for (let iz = 0; iz < chunks; iz++) {
@@ -356,16 +311,7 @@ export class MapVisual {
   private buildPlaneWater(): void {
     const recipe = TERRAIN_RECIPES[this.mapId];
     if (!recipe?.waters?.length) return;
-    const waterMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: '#2d6274',
-        roughness: 0.22,
-        metalness: 0.28,
-        emissive: '#0a2530',
-        emissiveIntensity: 0.32,
-        side: THREE.DoubleSide
-      })
-    );
+    const waterMat = this.materials.waterMaterial('#2d6274', 6, 24);
     for (const water of recipe.waters) {
       if (water.kind === 'ellipse') {
         const geo = this.track(new THREE.CircleGeometry(1, 64));
@@ -416,12 +362,13 @@ export class MapVisual {
     const group = new THREE.Group();
     group.position.set(af.x, base, af.z);
     group.rotation.y = (-af.yaw * Math.PI) / 180;
-    const asphalt = this.track(
-      new THREE.MeshStandardMaterial({ color: '#30363a', roughness: 0.94, metalness: 0.02 })
+    const asphalt = this.materials.surfaceMaterial(
+      'asphalt',
+      '#c6ccd0',
+      Math.max(1, af.width / 10),
+      Math.max(1, af.length / 10)
     );
-    const apronMat = this.track(
-      new THREE.MeshStandardMaterial({ color: '#4a5052', roughness: 0.92, metalness: 0.02 })
-    );
+    const apronMat = this.materials.surfaceMaterial('concrete', '#8d9598', 10, 10);
     const runway = this.track(new THREE.PlaneGeometry(af.width, af.length));
     runway.rotateX(-Math.PI / 2);
     const runwayMesh = new THREE.Mesh(runway, asphalt);
@@ -455,15 +402,7 @@ export class MapVisual {
     const merged = mergeGeometries(marks, false);
     for (const g of marks) g.dispose();
     if (merged) {
-      const markMat = this.track(
-        new THREE.MeshStandardMaterial({
-          color: '#ebe7da',
-          roughness: 0.75,
-          metalness: 0.02,
-          emissive: '#3a3a34',
-          emissiveIntensity: 0.25
-        })
-      );
+      const markMat = this.materials.emissiveMaterial('#ebe7da', '#3a3a34', 0.25, 0.75, 0.02);
       group.add(new THREE.Mesh(this.track(merged), markMat));
     }
     this.group.add(group);
@@ -499,16 +438,14 @@ export class MapVisual {
     const merged = mergeGeometries(geoms, false);
     for (const g of geoms) g.dispose();
     if (!merged) return;
-    const mat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        roughness: 1,
-        metalness: 0,
-        transparent: true,
-        opacity: 0.68,
-        depthWrite: false
-      })
-    );
+    const mat = this.materials.createStandardMaterial({
+      color: '#ffffff',
+      roughness: 1,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false
+    });
     const clouds = new THREE.Mesh(this.track(merged), mat);
     clouds.renderOrder = 1;
     this.cloudMesh = clouds;
@@ -539,9 +476,13 @@ export class MapVisual {
       colors[i * 3 + 2] = tmp.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mat = this.track(
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })
-    );
+    const mat = this.materials.createBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+      toneMapped: false
+    });
     const sky = new THREE.Mesh(geo, mat);
     sky.frustumCulled = false;
     sky.renderOrder = -10;
@@ -550,17 +491,15 @@ export class MapVisual {
     if (render.sunDisc) {
       const discRadius = radius * (this.map.planeOnly ? 0.03 : 0.042);
       const discGeo = this.track(new THREE.CircleGeometry(discRadius, 40));
-      const discMat = this.track(
-        new THREE.MeshBasicMaterial({
-          color: render.sunColor,
-          fog: false,
-          depthWrite: false,
-          toneMapped: false,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.96
-        })
-      );
+      const discMat = this.materials.createBasicMaterial({
+        color: render.sunColor,
+        fog: false,
+        depthWrite: false,
+        toneMapped: false,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.96
+      });
       const disc = new THREE.Mesh(discGeo, discMat);
       disc.frustumCulled = false;
       disc.renderOrder = -9;
@@ -609,9 +548,11 @@ export class MapVisual {
       }
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.computeVertexNormals();
-      const mat = this.track(
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 })
-      );
+      const mat = this.materials.createStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.02
+      });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -678,28 +619,20 @@ export class MapVisual {
     const base = this.map.terrain ? this.map.terrain.heightAt(x, z) : 0;
     pad.position.set(x, base + 0.03, z);
     const discGeo = this.track(new THREE.CircleGeometry(1.35, 32));
-    const discMat = this.track(new THREE.MeshStandardMaterial({ color: '#30383d', roughness: 0.8, metalness: 0.2 }));
+    const discMat = this.materials.surfaceMaterial('asphalt', '#b8bec2', 1, 1);
     const disc = new THREE.Mesh(discGeo, discMat);
     disc.rotation.x = -Math.PI / 2;
     disc.receiveShadow = true;
     pad.add(disc);
     const ringGeo = this.track(new THREE.RingGeometry(1.15, 1.35, 36));
-    const ringMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: '#f08a24',
-        roughness: 0.5,
-        metalness: 0.25,
-        emissive: '#bc5d10',
-        emissiveIntensity: 0.35
-      })
-    );
+    const ringMat = this.materials.emissiveMaterial('#f08a24', '#bc5d10', 0.35, 0.5, 0.25);
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.003;
     pad.add(ring);
     // Simple orientation bar pointing north (-Z).
     const barGeo = this.track(new THREE.BoxGeometry(0.12, 0.015, 0.9));
-    const barMat = this.track(new THREE.MeshStandardMaterial({ color: '#dbe6e8', roughness: 0.6 }));
+    const barMat = this.materials.surfaceMaterial('plaster', '#dbe6e8', 1, 1);
     const bar = new THREE.Mesh(barGeo, barMat);
     bar.position.set(0, 0.01, -0.25);
     pad.add(bar);
@@ -715,30 +648,24 @@ export class MapVisual {
     const waterW = (bounds.x + 60) * 2;
     const waterD = bounds.z + 80;
     const waterGeo = this.track(new THREE.PlaneGeometry(waterW, waterD, 1, 1));
-    const waterMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: '#1d4c5c',
-        roughness: 0.2,
-        metalness: 0.32,
-        emissive: '#0a2530',
-        emissiveIntensity: 0.55
-      })
-    );
+    const waterMat = this.materials.waterMaterial('#1d4c5c', 4, 4);
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.set(0, -0.34, quayEdge - waterD / 2);
     this.group.add(water);
     // Quay wall face.
     const wallGeo = this.track(new THREE.BoxGeometry((bounds.x + 30) * 2, 0.55, 0.5));
-    const wallMat = this.track(new THREE.MeshStandardMaterial({ color: '#38454b', roughness: 0.85, metalness: 0.1 }));
+    const wallMat = this.materials.surfaceMaterial('concrete', '#8d989d', 6, 1);
     const wall = new THREE.Mesh(wallGeo, wallMat);
     wall.position.set(0, -0.27, quayEdge - 0.22);
     wall.receiveShadow = true;
     this.group.add(wall);
     // Water ripples: thin emissive strips for a dusk glint.
-    const glintMat = this.track(
-      new THREE.MeshBasicMaterial({ color: '#7fb8c7', transparent: true, opacity: 0.34 })
-    );
+    const glintMat = this.materials.createBasicMaterial({
+      color: '#7fb8c7',
+      transparent: true,
+      opacity: 0.34
+    });
     for (let i = 0; i < 9; i++) {
       const w = 18 + (i % 4) * 14;
       const g = this.track(new THREE.PlaneGeometry(w, 0.25));
@@ -758,15 +685,7 @@ export class MapVisual {
       const pondGeo = this.track(new THREE.CircleGeometry(1, 48));
       pondGeo.rotateX(-Math.PI / 2);
       pondGeo.scale(width / 2, 1, depth / 2);
-      const pondMat = this.track(
-        new THREE.MeshStandardMaterial({
-          color: '#315d66',
-          roughness: 0.25,
-          metalness: 0.15,
-          emissive: '#08242b',
-          emissiveIntensity: 0.22
-        })
-      );
+      const pondMat = this.materials.waterMaterial('#315d66', 2, 2);
       const pond = new THREE.Mesh(pondGeo, pondMat);
       pond.position.set(x, level - 0.02, z);
       this.group.add(pond);
@@ -779,7 +698,7 @@ export class MapVisual {
         rimPoints.push(new THREE.Vector3(px, py, pz));
       }
       const rimGeo = this.track(new THREE.BufferGeometry().setFromPoints(rimPoints));
-      const rimMat = this.track(new THREE.LineBasicMaterial({ color: '#9bb0ab' }));
+      const rimMat = this.materials.createLineMaterial({ color: '#9bb0ab' });
       this.group.add(new THREE.Line(rimGeo, rimMat));
     }
     if (render.paths) {
@@ -808,14 +727,12 @@ export class MapVisual {
           geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
           geo.setIndex(indices);
           geo.computeVertexNormals();
-          const mat = this.track(
-            new THREE.MeshStandardMaterial({
-              color: path.color,
-              roughness: 0.92,
-              metalness: 0.02,
-              side: THREE.DoubleSide
-            })
-          );
+          const mat = this.materials.createStandardMaterial({
+            color: new THREE.Color(path.color),
+            roughness: 0.92,
+            metalness: 0.02,
+            side: THREE.DoubleSide
+          });
           const mesh = new THREE.Mesh(geo, mat);
           mesh.receiveShadow = true;
           this.group.add(mesh);
@@ -824,9 +741,11 @@ export class MapVisual {
         const geo = this.track(new THREE.PlaneGeometry(path.width, path.depth));
         geo.rotateX(-Math.PI / 2);
         geo.rotateY((path.yaw * Math.PI) / 180);
-        const mat = this.track(
-          new THREE.MeshStandardMaterial({ color: path.color, roughness: 0.92, metalness: 0.02 })
-        );
+        const mat = this.materials.createStandardMaterial({
+          color: new THREE.Color(path.color),
+          roughness: 0.92,
+          metalness: 0.02
+        });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.set(path.x, 0.012, path.z);
         mesh.receiveShadow = true;
@@ -869,7 +788,7 @@ export class MapVisual {
     addFenceRun(-bounds.x, bounds.z, bounds.x, bounds.z);
     const geo = this.track(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    const mat = this.track(new THREE.LineBasicMaterial({ color: render.fenceColor }));
+    const mat = this.materials.createLineMaterial({ color: render.fenceColor });
     const lines = new THREE.LineSegments(geo, mat);
     lines.name = 'bounds-fence';
     this.group.add(lines);
@@ -1115,9 +1034,11 @@ export class MapVisual {
         addCylTo('furniture', '#3d464b', col.x, col.y + col.height + 1.2, col.z, col.radius * 0.55, 1.1, 10);
       }
     }
-    const sailMat = this.track(
-      new THREE.MeshStandardMaterial({ color: '#e4d7b8', roughness: 0.82, metalness: 0.05 })
-    );
+    const sailMat = this.materials.createStandardMaterial({
+      color: new THREE.Color('#e4d7b8'),
+      roughness: 0.82,
+      metalness: 0.05
+    });
     const sailHubGeo = this.track(new THREE.CylinderGeometry(1, 1, 1.4, 10));
     sailHubGeo.rotateX(Math.PI / 2);
     for (const col of this.map.colliders) {
@@ -1160,9 +1081,7 @@ export class MapVisual {
     }
 
     // Wind turbines: nacelle and spinning three-blade rotor.
-    const turbineMat = this.track(
-      new THREE.MeshStandardMaterial({ color: '#e8edef', roughness: 0.45, metalness: 0.35 })
-    );
+    const turbineMat = this.materials.surfaceMaterial('painted-metal', '#eef2f4', 1, 1);
     const hubGeo = this.track(new THREE.CylinderGeometry(1.15, 1.15, 1.9, 12));
     hubGeo.rotateX(Math.PI / 2);
     const bladeGeo = this.track(new THREE.BoxGeometry(0.85, 12, 0.4));
@@ -1911,24 +1830,12 @@ export class MapVisual {
     }
 
     // Merge all extra detail buckets.
-    const glassMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: '#9fc4d8',
-        roughness: 0.22,
-        metalness: 0.45,
-        emissive: '#315565',
-        emissiveIntensity: 0.35
-      })
-    );
     for (const entry of extraBuckets.values()) {
       if (entry.geoms.length === 0) continue;
       const merged = mergeGeometries(entry.geoms, false);
       for (const g of entry.geoms) g.dispose();
       if (!merged) continue;
-      const mat =
-        entry.tag === 'glass'
-          ? glassMat
-          : this.materials.materialForDetailTag(entry.tag, entry.color);
+      const mat = this.materials.materialForDetailTag(entry.tag, entry.color);
       const mesh = new THREE.Mesh(this.track(merged), mat);
       mesh.castShadow = entry.tag !== 'glass';
       mesh.receiveShadow = true;
@@ -1938,9 +1845,7 @@ export class MapVisual {
       const mergedCrowns = mergeGeometries(crownGeoms, false);
       for (const g of crownGeoms) g.dispose();
       if (mergedCrowns) {
-        const mat = this.track(
-          new THREE.MeshStandardMaterial({ color: '#4f7a45', roughness: 0.92, metalness: 0.02 })
-        );
+        const mat = this.materials.materialForTag('hedge');
         const mesh = new THREE.Mesh(this.track(mergedCrowns), mat);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
@@ -1952,13 +1857,12 @@ export class MapVisual {
       for (const g of lampGeoms) g.dispose();
       if (merged) {
         const isHarbor = this.mapId === 'harbor-terminal';
-        const mat = this.track(
-          new THREE.MeshStandardMaterial({
-            color: isHarbor ? '#ffbe76' : '#fff3cf',
-            emissive: isHarbor ? '#ff9d4b' : '#fff0c2',
-            emissiveIntensity: isHarbor ? 2.1 : 1.2,
-            roughness: 0.4
-          })
+        const mat = this.materials.emissiveMaterial(
+          isHarbor ? '#ffbe76' : '#fff3cf',
+          isHarbor ? '#ff9d4b' : '#fff0c2',
+          isHarbor ? 2.1 : 1.2,
+          0.4,
+          0.1
         );
         this.group.add(new THREE.Mesh(this.track(merged), mat));
       }
@@ -2046,11 +1950,14 @@ export class TrackVisuals {
   private disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[] = [];
   private gateEntries: GateEntry[] = [];
   private gateFrameGeometry = new Map<number, THREE.BufferGeometry>();
-  private gateLabelTextures: THREE.CanvasTexture[] = [];
-  private textureCache = new Map<string, THREE.Texture>();
   private currentNextId: string | null = null;
 
-  constructor(objects: readonly EditorObject[], routeGateIds: readonly string[], shadows: boolean) {
+  constructor(
+    objects: readonly EditorObject[],
+    routeGateIds: readonly string[],
+    shadows: boolean,
+    private readonly materials: MaterialLibrary
+  ) {
     const routeIndex = new Map<string, number>();
     routeGateIds.forEach((id, i) => routeIndex.set(id, i + 1));
     const boxGroups = new Map<string, { color: string; geoms: THREE.BufferGeometry[] }>();
@@ -2094,10 +2001,7 @@ export class TrackVisuals {
       for (const g of entry.geoms) g.dispose();
       if (!merged) continue;
       this.disposables.push(merged);
-      const tex = canvasTexture(makeCorrugatedCanvas(entry.color, 0x33 + colorCounter++), 1, 1);
-      this.disposables.push(tex);
-      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: tex, roughness: 0.6, metalness: 0.28 });
-      this.disposables.push(mat);
+      const mat = this.materials.surfaceMaterial('corrugated', entry.color, 1, 1);
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -2108,8 +2012,7 @@ export class TrackVisuals {
       for (const g of entry.geoms) g.dispose();
       if (!merged) continue;
       this.disposables.push(merged);
-      const mat = new THREE.MeshStandardMaterial({ color: entry.color, roughness: 0.8, metalness: 0.1 });
-      this.disposables.push(mat);
+      const mat = this.materials.materialForTag('column', entry.color);
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -2125,14 +2028,13 @@ export class TrackVisuals {
       this.gateFrameGeometry.set(scale, geometry);
       this.disposables.push(geometry);
     }
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = this.materials.createStandardMaterial({
       color: GATE_STATE_COLORS.pending.clone(),
       emissive: GATE_STATE_COLORS.pending.clone(),
       emissiveIntensity: 0.12,
       roughness: 0.42,
       metalness: 0.3
     });
-    this.disposables.push(mat);
     const mesh = new THREE.Mesh(geometry, mat);
     mesh.position.set(gate.x, gate.y, gate.z);
     mesh.rotation.y = (-gate.yaw * Math.PI) / 180;
@@ -2145,16 +2047,14 @@ export class TrackVisuals {
       const canvas = makeLabelTexture(String(number));
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      this.gateLabelTextures.push(tex);
       this.disposables.push(tex);
-      const smat = new THREE.SpriteMaterial({
+      const smat = this.materials.createSpriteMaterial({
         map: tex,
         transparent: true,
         depthTest: true,
         depthWrite: false,
         color: GATE_STATE_COLORS.pending.clone()
       });
-      this.disposables.push(smat);
       sprite = new THREE.Sprite(smat);
       sprite.position.set(gate.x, gate.y + GATE_OUTER.height * scale + 0.55, gate.z);
       sprite.scale.set(1.25, 0.9, 1);
@@ -2211,8 +2111,6 @@ export class TrackVisuals {
     this.disposables = [];
     this.gateEntries = [];
     this.gateFrameGeometry.clear();
-    this.gateLabelTextures = [];
-    this.textureCache.clear();
   }
 }
 
@@ -2220,9 +2118,9 @@ export class TrackVisuals {
 // Training pad helper for custom starts
 // ---------------------------------------------------------------------------
 
-export function makePadMesh(): THREE.Mesh {
+export function makePadMesh(materials: MaterialLibrary): THREE.Mesh {
   const geo = new THREE.RingGeometry(1.15, 1.35, 36);
-  const mat = new THREE.MeshBasicMaterial({ color: '#f08a24', side: THREE.DoubleSide });
+  const mat = materials.createBasicMaterial({ color: '#f08a24', side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 0.03;
@@ -2250,18 +2148,17 @@ export class RingVisuals {
   private disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[] = [];
   private currentIndex = -1;
 
-  constructor(rings: readonly RingDef[]) {
+  constructor(rings: readonly RingDef[], private readonly materials: MaterialLibrary) {
     const geo = new THREE.TorusGeometry(0.9, 0.05, 10, 40);
     this.disposables.push(geo);
     rings.forEach((ring, i) => {
-      const material = new THREE.MeshStandardMaterial({
+      const material = this.materials.createStandardMaterial({
         color: GATE_STATE_COLORS.pending.clone(),
         emissive: GATE_STATE_COLORS.pending.clone(),
         emissiveIntensity: 0.25,
         roughness: 0.4,
         metalness: 0.35
       });
-      this.disposables.push(material);
       const mesh = new THREE.Mesh(geo, material);
       mesh.position.set(ring.x, ring.y, ring.z);
       // Torus hole axis is local +Z; align it with the ring's approach forward vector.
@@ -2273,14 +2170,13 @@ export class RingVisuals {
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       this.disposables.push(tex);
-      const smat = new THREE.SpriteMaterial({
+      const smat = this.materials.createSpriteMaterial({
         map: tex,
         transparent: true,
         depthTest: true,
         depthWrite: false,
         color: GATE_STATE_COLORS.pending.clone()
       });
-      this.disposables.push(smat);
       const sprite = new THREE.Sprite(smat);
       sprite.position.set(ring.x, ring.y + ring.radius + 0.45, ring.z);
       sprite.scale.set(1.25, 0.9, 1);
