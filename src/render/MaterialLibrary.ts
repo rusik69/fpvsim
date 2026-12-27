@@ -158,6 +158,37 @@ export class MaterialLibrary {
     return material;
   }
 
+  materialForDetailTag(tag: string, color?: string): THREE.MeshStandardMaterial {
+    if (Object.prototype.hasOwnProperty.call(TAG_MATERIAL_SPECS, tag)) {
+      return this.materialForTag(tag as MapTag, color);
+    }
+    const alpha = color ?? '#7d878b';
+    const key = `detail|${tag}|${alpha}`;
+    const cached = this.materials.get(key);
+    if (cached) return cached;
+    let material: THREE.MeshStandardMaterial;
+    switch (tag) {
+      case 'backdrop-hay':
+        material = this.surfaceMaterial('sand', alpha);
+        break;
+      case 'backdrop-hill':
+        material = this.surfaceMaterial('grass', alpha);
+        break;
+      case 'backdrop-cactus':
+        material = this.surfaceMaterial('foliage', alpha);
+        break;
+      default:
+        material = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(alpha),
+          roughness: 0.75,
+          metalness: 0.2
+        });
+    }
+    material.name = `detail-${tag}`;
+    this.materials.set(key, material);
+    return material;
+  }
+
   dispose(): void {
     for (const material of this.materials.values()) material.dispose();
     for (const texture of this.textures) texture.dispose();

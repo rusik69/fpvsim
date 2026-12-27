@@ -200,7 +200,8 @@ export class Game {
       this.scene = new THREE.Scene();
       this.mapVisual = new MapVisual(this.scene, this.request.mapId, {
         shadows: this.settings.video.shadows,
-        shadowMapSize: shadowMapSizeFor(this.settings.video.quality)
+        shadowMapSize: shadowMapSizeFor(this.settings.video.quality),
+        maxAnisotropy: this.renderer?.capabilities.getMaxAnisotropy() ?? 4
       });
       const map = getMapDef(this.request.mapId);
       let fallbackWingId: AircraftId | null = null;

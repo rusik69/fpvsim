@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MapId, EditorObject, GateObject, TrackDef } from '../data/schemas';
 import type { RingDef } from '../content/lessons';
-import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec } from '../content/maps';
+import { getMapDef, type MapColliderDef, type MapDef, type MapRenderSpec, type MapTag } from '../content/maps';
 import { GATE_OUTER } from '../data/constants';
 import { gateFrameBoxes, gateScale } from '../content/gates';
 import type { TerrainSampler, TerrainSurface } from '../sim/terrain';
 import { TERRAIN_RECIPES } from '../content/terrain';
 import { PLANE_LAYOUTS, type PlaneMapId } from '../content/planeLayouts';
+import { MaterialLibrary } from './MaterialLibrary';
+import type { SurfaceKind } from './textures';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -37,26 +39,6 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-type GroundStyle = MapRenderSpec['groundStyle'];
-
-const GROUND_SEEDS: Record<MapId, number> = {
-  'foundry-yard': 0x51a7,
-  'harbor-terminal': 0x9b42,
-  'metro-plaza': 0x1c17,
-  'cedar-park': 0x2b21,
-  'freight-depot': 0x3c31,
-  'parking-deck': 0x4d41,
-  'ruin-works': 0x5e51,
-  'alpine-valley': 0x6f71,
-  'desert-mesa': 0x7e81,
-  'suburb-village': 0x8d91,
-  'tiny-house': 0x9ca1,
-  'tiny-flat': 0xabb1,
-  'alpine-fjord': 0xacf1,
-  'canyon-coast': 0xbd12,
-  'riverlands': 0xce23
-};
-
 const SURFACE_COLORS: Record<TerrainSurface, string> = {
   grass: '#5b7b48',
   forest: '#3d5c38',
@@ -73,384 +55,23 @@ const SURFACE_COLORS: Record<TerrainSurface, string> = {
   indoor: '#777772'
 };
 
-const GROUND_BASE: Record<GroundStyle, { base: [number, number, number]; noise: number }> = {
-  industrial: { base: [116, 121, 119], noise: 22 },
-  harbor: { base: [82, 104, 114], noise: 24 },
-  city: { base: [52, 54, 58], noise: 16 },
-  park: { base: [78, 98, 62], noise: 30 },
-  warehouse: { base: [122, 124, 120], noise: 12 },
-  parking: { base: [48, 50, 54], noise: 14 },
-  ruins: { base: [100, 94, 78], noise: 28 },
-  suburb: { base: [86, 118, 70], noise: 26 },
-  desert: { base: [188, 144, 98], noise: 22 },
-  farm: { base: [102, 126, 72], noise: 24 },
-  wood: { base: [132, 94, 58], noise: 14 },
-  carpet: { base: [122, 112, 100], noise: 16 },
-  canyon: { base: [164, 108, 70], noise: 24 },
-  alpine: { base: [118, 136, 98], noise: 26 },
-  riverlands: { base: [94, 126, 70], noise: 24 }
+const GROUND_SURFACES: Record<MapRenderSpec['groundStyle'], { kind: SurfaceKind; color: string }> = {
+  industrial: { kind: 'concrete', color: '#dfe2e0' },
+  harbor: { kind: 'concrete', color: '#abc1c8' },
+  city: { kind: 'asphalt', color: '#c6cace' },
+  park: { kind: 'grass', color: '#ffffff' },
+  warehouse: { kind: 'concrete', color: '#e6e8e7' },
+  parking: { kind: 'asphalt', color: '#b9bec4' },
+  ruins: { kind: 'gravel', color: '#d6c8ae' },
+  suburb: { kind: 'grass', color: '#d7e6c8' },
+  desert: { kind: 'sand', color: '#ffffff' },
+  farm: { kind: 'farmland', color: '#ffffff' },
+  wood: { kind: 'wood-planks', color: '#e0c3a2' },
+  carpet: { kind: 'carpet', color: '#e0d5c7' },
+  alpine: { kind: 'grass', color: '#dfe9d1' },
+  canyon: { kind: 'sand', color: '#e0b088' },
+  riverlands: { kind: 'grass', color: '#d0e2bd' }
 };
-
-function makeGroundCanvas(style: GroundStyle, seed: number): HTMLCanvasElement {
-  const size = 512;
-  const canvas = makeCanvas(size, size);
-  const ctx = canvas.getContext('2d')!;
-  const rnd = mulberry32(seed);
-  const { base, noise } = GROUND_BASE[style];
-  const img = ctx.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const coarse = Math.sin((x / size) * Math.PI * 6) * Math.cos((y / size) * Math.PI * 4) * 3;
-      const n = (rnd() - 0.5) * noise + coarse;
-      img.data[i] = Math.max(0, Math.min(255, base[0] + n));
-      img.data[i + 1] = Math.max(0, Math.min(255, base[1] + n));
-      img.data[i + 2] = Math.max(0, Math.min(255, base[2] + n + (style === 'harbor' ? 3 : 0)));
-      img.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Slab joints / expansion seams on paved surfaces.
-  if (style === 'industrial' || style === 'harbor' || style === 'warehouse' || style === 'parking') {
-    ctx.strokeStyle = style === 'harbor' ? 'rgba(20,30,36,0.55)' : 'rgba(54,58,58,0.45)';
-    ctx.lineWidth = 2;
-    for (let p = 0; p <= size; p += 128) {
-      ctx.beginPath();
-      ctx.moveTo(p, 0);
-      ctx.lineTo(p, size);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, p);
-      ctx.lineTo(size, p);
-      ctx.stroke();
-    }
-  }
-
-  if (style === 'industrial' || style === 'harbor' || style === 'ruins' || style === 'parking') {
-    const crackCount = style === 'harbor' ? 26 : style === 'ruins' ? 34 : 18;
-    for (let k = 0; k < crackCount; k++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      ctx.strokeStyle =
-        style === 'harbor'
-          ? 'rgba(18,26,30,0.45)'
-          : style === 'ruins'
-            ? 'rgba(46,40,30,0.5)'
-            : 'rgba(60,62,60,0.35)';
-      ctx.lineWidth = 1 + rnd() * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      let px = x;
-      let py = y;
-      for (let s = 0; s < 4; s++) {
-        px += (rnd() - 0.5) * 30;
-        py += (rnd() - 0.5) * 30;
-        ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
-  }
-
-  if (style === 'harbor') {
-    // Harbor puddles: soft cool reflections.
-    for (let p = 0; p < 18; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const rx = 12 + rnd() * 46;
-      const ry = 6 + rnd() * 18;
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, rx);
-      grad.addColorStop(0, 'rgba(118,151,161,0.28)');
-      grad.addColorStop(1, 'rgba(118,151,161,0)');
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(1, ry / rx);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  if (style === 'industrial') {
-    // Small oil / rust stains for the foundry.
-    for (let p = 0; p < 14; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 8 + rnd() * 24;
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
-      grad.addColorStop(0, 'rgba(92,66,48,0.18)');
-      grad.addColorStop(1, 'rgba(92,66,48,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  if (style === 'city') {
-    // Dark asphalt with diagonal lane markings and crosswalk stripes.
-    ctx.strokeStyle = 'rgba(214,196,120,0.55)';
-    ctx.lineWidth = 4;
-    ctx.setLineDash([28, 20]);
-    for (const offset of [-size / 2, 0, size / 2]) {
-      ctx.beginPath();
-      ctx.moveTo(offset, 0);
-      ctx.lineTo(offset + size / 2, size);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(224,224,214,0.5)';
-    for (let i = 0; i < 7; i++) {
-      ctx.fillRect(330 + i * 22, 430, 12, 62);
-    }
-  }
-
-  if (style === 'park') {
-    // Grass mottling and soft dirt patches.
-    for (let p = 0; p < 42; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 14 + rnd() * 44;
-      ctx.fillStyle = rnd() > 0.5 ? 'rgba(56,82,42,0.22)' : 'rgba(112,134,72,0.18)';
-      ctx.beginPath();
-      ctx.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let p = 0; p < 12; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 10 + rnd() * 26;
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
-      grad.addColorStop(0, 'rgba(122,98,62,0.42)');
-      grad.addColorStop(1, 'rgba(122,98,62,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  if (style === 'warehouse') {
-    // Concrete joints with yellow aisle marks.
-    ctx.strokeStyle = 'rgba(222,180,52,0.72)';
-    ctx.lineWidth = 5;
-    for (const x of [size * 0.22, size * 0.78]) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, size);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(222,180,52,0.4)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([14, 12]);
-    ctx.beginPath();
-    ctx.moveTo(size * 0.5, 0);
-    ctx.lineTo(size * 0.5, size);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  if (style === 'parking') {
-    // White stall stripes and oil spots.
-    ctx.fillStyle = 'rgba(232,234,228,0.62)';
-    for (const rowY of [70, 330]) {
-      ctx.fillRect(0, rowY, size, 4);
-      ctx.fillRect(0, rowY + 108, size, 4);
-      for (let x = 0; x <= size; x += 64) {
-        ctx.fillRect(x, rowY, 4, 108);
-      }
-    }
-    for (let p = 0; p < 14; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 8 + rnd() * 22;
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
-      grad.addColorStop(0, 'rgba(12,16,20,0.4)');
-      grad.addColorStop(1, 'rgba(12,16,20,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  if (style === 'ruins') {
-    // Gravel scuffs and weed patches.
-    for (let p = 0; p < 46; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 2 + rnd() * 5;
-      ctx.fillStyle = rnd() > 0.5 ? 'rgba(74,68,54,0.55)' : 'rgba(138,130,108,0.45)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let p = 0; p < 16; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 10 + rnd() * 26;
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
-      grad.addColorStop(0, 'rgba(72,96,48,0.42)');
-      grad.addColorStop(1, 'rgba(72,96,48,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  if (style === 'suburb') {
-    for (let p = 0; p < 56; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 10 + rnd() * 34;
-      ctx.fillStyle = rnd() > 0.5 ? 'rgba(60,92,46,0.20)' : 'rgba(122,148,84,0.18)';
-      ctx.beginPath();
-      ctx.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let p = 0; p < 12; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 12 + rnd() * 26;
-      const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
-      grad.addColorStop(0, 'rgba(120,102,68,0.32)');
-      grad.addColorStop(1, 'rgba(120,102,68,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  if (style === 'desert') {
-    for (let y = 0; y < size; y += 18) {
-      const w = 60 + rnd() * 200;
-      ctx.fillStyle = y % 36 === 0 ? 'rgba(126,82,48,0.30)' : 'rgba(214,170,118,0.24)';
-      ctx.fillRect(rnd() * (size - w), y, w, 4 + rnd() * 4);
-    }
-    ctx.strokeStyle = 'rgba(138,88,52,0.28)';
-    ctx.lineWidth = 2;
-    for (let p = 0; p < 18; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + 30, y - 12 - rnd() * 10, x + 70, y + rnd() * 12);
-      ctx.stroke();
-    }
-    for (let p = 0; p < 34; p++) {
-      const x = rnd() * size;
-      const y = rnd() * size;
-      const r = 3 + rnd() * 12;
-      ctx.fillStyle = rnd() > 0.5 ? 'rgba(152,104,66,0.4)' : 'rgba(218,178,126,0.35)';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  if (style === 'farm') {
-    for (let gx = 0; gx < 4; gx++) {
-      for (let gy = 0; gy < 3; gy++) {
-        const x = (gx * size) / 4;
-        const y = (gy * size) / 3;
-        const tone = (gx + gy) % 3;
-        ctx.fillStyle =
-          tone === 0
-            ? 'rgba(116,142,70,0.52)'
-            : tone === 1
-              ? 'rgba(176,154,78,0.50)'
-              : 'rgba(64,96,50,0.48)';
-        ctx.fillRect(x + 2, y + 2, size / 4 - 4, size / 3 - 4);
-        ctx.strokeStyle = 'rgba(42,64,34,0.42)';
-        ctx.lineWidth = 3;
-        for (let row = y + 10; row < y + size / 3 - 6; row += 11) {
-          ctx.beginPath();
-          ctx.moveTo(x + 6, row);
-          ctx.lineTo(x + size / 4 - 6, row);
-          ctx.stroke();
-        }
-      }
-    }
-  }
-
-  if (style === 'wood') {
-    for (let y = 0; y < size; y += 42) {
-      ctx.fillStyle = 'rgba(62,38,20,0.45)';
-      ctx.fillRect(0, y, size, 3);
-      ctx.fillStyle = 'rgba(226,190,142,0.12)';
-      ctx.fillRect(0, y + 4, size, 2);
-      const offset = (y / 42) % 2 === 0 ? 0 : 64;
-      for (let x = offset; x < size; x += 128) {
-        ctx.fillStyle = 'rgba(62,38,20,0.38)';
-        ctx.fillRect(x, y, 2, 42);
-      }
-    }
-    ctx.strokeStyle = 'rgba(86,56,30,0.22)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 44; i++) {
-      const y = rnd() * size;
-      const x = rnd() * size;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.bezierCurveTo(x + 30, y + rnd() * 4, x + 60, y - rnd() * 4, x + 90, y);
-      ctx.stroke();
-    }
-  }
-
-  if (style === 'carpet') {
-    for (let y = 0; y < size; y += 4) {
-      for (let x = 0; x < size; x += 4) {
-        const n = rnd();
-        ctx.fillStyle = n > 0.5 ? 'rgba(255,248,235,0.035)' : 'rgba(20,16,12,0.05)';
-        ctx.fillRect(x, y, 3, 3);
-      }
-    }
-    ctx.fillStyle = 'rgba(92,78,62,0.18)';
-    ctx.fillRect(0, 0, size / 2, size / 2);
-    ctx.strokeStyle = 'rgba(60,48,36,0.35)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(20, 20, size - 40, size - 40);
-  }
-
-  return canvas;
-}
-
-function makeApronCanvas(): HTMLCanvasElement {
-  const size = 512;
-  const c = makeCanvas(size, size);
-  const ctx = c.getContext('2d')!;
-  const rnd = mulberry32(0xa970);
-  const img = ctx.createImageData(size, size);
-  for (let i = 0; i < size * size; i++) {
-    const n = (rnd() - 0.5) * 20;
-    img.data[i * 4] = 157 + n;
-    img.data[i * 4 + 1] = 160 + n;
-    img.data[i * 4 + 2] = 155 + n;
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  ctx.strokeStyle = 'rgba(70,74,72,0.5)';
-  ctx.lineWidth = 2;
-  for (let p = 0; p <= size; p += 128) {
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
-  }
-  // Safety border and apron bay lines.
-  ctx.strokeStyle = 'rgba(218,166,42,0.7)';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(10, 10, size - 20, size - 20);
-  return c;
-}
 
 function makeCorrugatedCanvas(color: string, seed: number): HTMLCanvasElement {
   const c = makeCanvas(256, 256);
@@ -479,213 +100,6 @@ function makeCorrugatedCanvas(color: string, seed: number): HTMLCanvasElement {
     grad.addColorStop(1, 'rgba(85,45,24,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, 2 + rnd() * 5, h);
-  }
-  return c;
-}
-
-function makeWallCanvas(color: string, seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const [r, g, b] = hexToRgb(color);
-  ctx.fillStyle = `rgb(${r},${g},${b})`;
-  ctx.fillRect(0, 0, 256, 256);
-  const rnd = mulberry32(seed);
-  // Ribbed cladding.
-  for (let x = 0; x < 256; x += 16) {
-    ctx.fillStyle = 'rgba(0,0,0,0.10)';
-    ctx.fillRect(x, 0, 2, 256);
-    ctx.fillStyle = 'rgba(255,255,255,0.05)';
-    ctx.fillRect(x + 3, 0, 4, 256);
-  }
-  // Dirt streaks below roof edge.
-  for (let i = 0; i < 30; i++) {
-    const x = rnd() * 256;
-    const h = 30 + rnd() * 120;
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, 'rgba(32,36,34,0.28)');
-    grad.addColorStop(1, 'rgba(32,36,34,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, 0, 2 + rnd() * 4, h);
-  }
-  // Concrete base band.
-  ctx.fillStyle = 'rgba(75,78,76,0.6)';
-  ctx.fillRect(0, 226, 256, 30);
-  return c;
-}
-
-function makeCityWallCanvas(seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const rnd = mulberry32(seed);
-  const img = ctx.createImageData(256, 256);
-  for (let i = 0; i < 256 * 256; i++) {
-    const n = (rnd() - 0.5) * 16;
-    img.data[i * 4] = 40 + n;
-    img.data[i * 4 + 1] = 47 + n;
-    img.data[i * 4 + 2] = 56 + n;
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  // Window grid: mostly dark glass with scattered blue and amber lit rooms.
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 6; col++) {
-      const x = 10 + col * 41;
-      const y = 12 + row * 30;
-      const lit = rnd();
-      if (lit > 0.72) ctx.fillStyle = 'rgba(246,196,112,0.75)';
-      else if (lit > 0.45) ctx.fillStyle = 'rgba(126,178,214,0.65)';
-      else ctx.fillStyle = 'rgba(18,24,32,0.85)';
-      ctx.fillRect(x, y, 28, 18);
-      ctx.strokeStyle = 'rgba(14,18,24,0.8)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, 28, 18);
-    }
-  }
-  // Vertical concrete piers and floor bands.
-  ctx.fillStyle = 'rgba(24,29,36,0.55)';
-  for (let col = 0; col <= 6; col++) ctx.fillRect(2 + col * 41, 0, 4, 256);
-  for (let row = 0; row <= 8; row++) ctx.fillRect(0, 2 + row * 30, 256, 3);
-  return c;
-}
-
-function makeRuinWallCanvas(seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const rnd = mulberry32(seed);
-  const img = ctx.createImageData(256, 256);
-  for (let i = 0; i < 256 * 256; i++) {
-    const n = (rnd() - 0.5) * 22;
-    img.data[i * 4] = 109 + n;
-    img.data[i * 4 + 1] = 101 + n;
-    img.data[i * 4 + 2] = 85 + n;
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  // Exposed brick courses.
-  ctx.strokeStyle = 'rgba(54,46,36,0.65)';
-  ctx.lineWidth = 2;
-  for (let row = 0; row <= 16; row++) {
-    const y = row * 16;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(256, y);
-    ctx.stroke();
-    const offset = row % 2 === 0 ? 0 : 18;
-    for (let x = offset; x < 256; x += 36) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, y + 16);
-      ctx.stroke();
-    }
-  }
-  // Weathering streaks and missing plaster patches.
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * 256;
-    const y = rnd() * 180;
-    const h = 20 + rnd() * 80;
-    const grad = ctx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, 'rgba(42,38,30,0.38)');
-    grad.addColorStop(1, 'rgba(42,38,30,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, 2 + rnd() * 6, h);
-  }
-  for (let i = 0; i < 10; i++) {
-    const x = rnd() * 256;
-    const y = rnd() * 256;
-    ctx.fillStyle = 'rgba(138,128,104,0.35)';
-    ctx.fillRect(x, y, 12 + rnd() * 26, 8 + rnd() * 18);
-  }
-  return c;
-}
-
-function makeSidingCanvas(base: string, seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const [r, g, b] = hexToRgb(base);
-  ctx.fillStyle = `rgb(${r},${g},${b})`;
-  ctx.fillRect(0, 0, 256, 256);
-  const rnd = mulberry32(seed);
-  for (let y = 0; y < 256; y += 16) {
-    ctx.fillStyle = 'rgba(40,32,24,0.28)';
-    ctx.fillRect(0, y, 256, 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fillRect(0, y + 2, 256, 2);
-  }
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * 256;
-    const y = rnd() * 120;
-    const h = 20 + rnd() * 110;
-    const grad = ctx.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(0, 'rgba(70,54,38,0.22)');
-    grad.addColorStop(1, 'rgba(70,54,38,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, 2 + rnd() * 3, h);
-  }
-  return c;
-}
-
-function makeShingleCanvas(seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const rnd = mulberry32(seed);
-  ctx.fillStyle = '#5f4334';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 16; row++) {
-    const y = row * 16;
-    const offset = row % 2 === 0 ? 0 : 16;
-    for (let x = -offset; x < 256; x += 32) {
-      const shade = 70 + Math.floor(rnd() * 42);
-      ctx.fillStyle = `rgb(${shade + 32},${shade + 4},${shade - 10})`;
-      ctx.fillRect(x + 1, y + 1, 30, 14);
-      ctx.strokeStyle = 'rgba(28,18,12,0.55)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x + 1, y + 1, 30, 14);
-    }
-  }
-  return c;
-}
-
-function makeRockCanvas(seed: number): HTMLCanvasElement {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d')!;
-  const rnd = mulberry32(seed);
-  const img = ctx.createImageData(256, 256);
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const i = (y * 256 + x) * 4;
-      const blotch =
-        Math.sin(x / 21 + Math.sin(y / 17) * 2.2) * 9 +
-        Math.sin(y / 13 + Math.cos(x / 27) * 1.8) * 7;
-      const n = (rnd() - 0.5) * 20 + blotch;
-      img.data[i] = Math.max(0, Math.min(255, 156 + n));
-      img.data[i + 1] = Math.max(0, Math.min(255, 102 + n * 0.78));
-      img.data[i + 2] = Math.max(0, Math.min(255, 72 + n * 0.58));
-      img.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  // Angular fractures and shadowed crevices.
-  for (let p = 0; p < 16; p++) {
-    let x = rnd() * 256;
-    let y = rnd() * 256;
-    ctx.strokeStyle = p % 3 === 0 ? 'rgba(226,186,146,0.28)' : 'rgba(72,42,28,0.38)';
-    ctx.lineWidth = 1 + rnd() * 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    const segments = 3 + Math.floor(rnd() * 3);
-    for (let s = 0; s < segments; s++) {
-      x += (rnd() - 0.5) * 46;
-      y += (rnd() - 0.5) * 46;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  // Mineral speckles.
-  for (let p = 0; p < 120; p++) {
-    const x = rnd() * 256;
-    const y = rnd() * 256;
-    ctx.fillStyle = rnd() > 0.5 ? 'rgba(236,204,168,0.35)' : 'rgba(86,52,34,0.32)';
-    ctx.fillRect(x, y, 1 + rnd() * 2, 1 + rnd() * 2);
   }
   return c;
 }
@@ -733,184 +147,16 @@ function canvasTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): THR
 // Map visual
 // ---------------------------------------------------------------------------
 
-interface MaterialSpec {
-  color?: string;
-  map?: THREE.Texture;
-  roughness?: number;
-  metalness?: number;
-  emissive?: string;
-  emissiveIntensity?: number;
-  transparent?: boolean;
-  opacity?: number;
-}
-
-function materialForTag(tag: string, color: string | undefined, textureCache: Map<string, THREE.Texture>, disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[]): THREE.MeshStandardMaterial {
-  let spec: MaterialSpec;
-  const cacheKey = `${tag}|${color ?? ''}`;
-  const getTexture = (kind: string, base: string, seed: number) => {
-    const key = `${kind}|${base}`;
-    let tex = textureCache.get(key);
-    if (!tex) {
-      const canvas =
-        kind === 'wall'
-          ? makeWallCanvas(base, seed)
-          : kind === 'city'
-            ? makeCityWallCanvas(seed)
-            : kind === 'ruin'
-              ? makeRuinWallCanvas(seed)
-              : kind === 'siding'
-                ? makeSidingCanvas(base, seed)
-                : kind === 'shingle'
-                  ? makeShingleCanvas(seed)
-                  : kind === 'rock'
-                    ? makeRockCanvas(seed)
-                    : makeCorrugatedCanvas(base, seed);
-      tex = canvasTexture(canvas, 1, 1);
-      textureCache.set(key, tex);
-      disposables.push(tex);
-    }
-    return tex;
-  };
-  switch (tag) {
-    case 'warehouse':
-      spec = { color: '#ffffff', map: getTexture('wall', '#78807d', 0x1122), roughness: 0.86, metalness: 0.12 };
-      break;
-    case 'hangar-frame':
-      spec = { color: '#e3a12d', roughness: 0.55, metalness: 0.35 };
-      break;
-    case 'container':
-      spec = { color: '#ffffff', map: getTexture('cont', color ?? '#3f6f7b', 0x2211), roughness: 0.6, metalness: 0.3 };
-      break;
-    case 'roof':
-      spec = { color: '#4a5559', roughness: 0.6, metalness: 0.45, transparent: true, opacity: 0.93 };
-      break;
-    case 'pipe-rack':
-      spec = { color: '#8a5237', roughness: 0.65, metalness: 0.45 };
-      break;
-    case 'column':
-    case 'pipe-support':
-    case 'gantry-leg':
-      spec = { color: '#4a5358', roughness: 0.6, metalness: 0.5 };
-      break;
-    case 'gantry-beam':
-      spec = { color: '#d18a25', roughness: 0.55, metalness: 0.35 };
-      break;
-    case 'bollard':
-      spec = { color: '#c8a333', roughness: 0.55, metalness: 0.3 };
-      break;
-    case 'floodlight':
-    case 'lamppost':
-      spec = { color: '#5b666b', roughness: 0.5, metalness: 0.55 };
-      break;
-    case 'stack':
-      spec = { color: '#767b79', roughness: 0.9, metalness: 0.05 };
-      break;
-    case 'ship-hull':
-      spec = { color: '#40332f', roughness: 0.65, metalness: 0.35 };
-      break;
-    case 'ship-bridge':
-      spec = { color: '#c4c8c5', roughness: 0.75, metalness: 0.12 };
-      break;
-    case 'city-building':
-      spec = { color: '#ffffff', map: getTexture('city', '#2c333c', 0x51c1), roughness: 0.78, metalness: 0.16 };
-      break;
-    case 'tree':
-      spec = { color: '#5c4a32', roughness: 0.9, metalness: 0.02 };
-      break;
-    case 'parking-slab':
-      spec = { color: '#6d7175', roughness: 0.85, metalness: 0.08 };
-      break;
-    case 'ruin-wall':
-      spec = { color: '#ffffff', map: getTexture('ruin', '#6d6555', 0x7a31), roughness: 0.92, metalness: 0.04 };
-      break;
-    case 'village-house':
-      spec = { color: '#ffffff', map: getTexture('siding', '#d9c9a8', 0x31a1), roughness: 0.88, metalness: 0.04 };
-      break;
-    case 'adobe-house':
-      spec = { color: '#d5a271', roughness: 0.93, metalness: 0.02 };
-      break;
-    case 'barn':
-      spec = { color: '#ffffff', map: getTexture('siding', '#8a3c2e', 0x41b3), roughness: 0.88, metalness: 0.04 };
-      break;
-    case 'radio-mast':
-      spec = { color: '#b54a3e', roughness: 0.55, metalness: 0.45 };
-      break;
-    case 'church':
-      spec = { color: '#e7dfcf', roughness: 0.9, metalness: 0.02 };
-      break;
-    case 'lighthouse':
-      spec = { color: '#e9e7df', roughness: 0.75, metalness: 0.08 };
-      break;
-    case 'windmill':
-      spec = { color: '#c7b89a', roughness: 0.85, metalness: 0.08 };
-      break;
-    case 'arch':
-      spec = { color: '#ffffff', map: getTexture('rock', '#9a6a4c', 0x51c3), roughness: 0.95, metalness: 0.02 };
-      break;
-    case 'roof-pitched':
-      spec = { color: '#ffffff', map: getTexture('shingle', '#5f4334', 0x41b2), roughness: 0.92, metalness: 0.04 };
-      break;
-    case 'house-wall':
-      spec = { color: '#e7dfd0', roughness: 0.93, metalness: 0.02 };
-      break;
-    case 'furniture':
-      spec = { color: color ?? '#775b43', roughness: 0.8, metalness: 0.08 };
-      break;
-    case 'ceiling':
-      spec = { color: '#f0eadc', roughness: 0.95, metalness: 0.02 };
-      break;
-    case 'rock':
-      spec = { color: '#ffffff', map: getTexture('rock', '#9a6a4c', 0x51c3), roughness: 0.95, metalness: 0.02 };
-      break;
-    case 'pyramid':
-      spec = { color: '#f0d2aa', map: getTexture('rock', '#9a6a4c', 0x51c3), roughness: 0.95, metalness: 0.02 };
-      break;
-    case 'wind-turbine':
-      spec = { color: '#e2e7e9', roughness: 0.5, metalness: 0.35 };
-      break;
-    case 'bridge':
-      spec = { color: '#8c8378', roughness: 0.85, metalness: 0.1 };
-      break;
-    case 'car':
-      spec = { color: color ?? '#b84a3c', roughness: 0.42, metalness: 0.45 };
-      break;
-    case 'hedge':
-      spec = { color: '#3f6b3c', roughness: 0.95, metalness: 0.02 };
-      break;
-    default:
-      spec = { color: color ?? '#7d878b', roughness: 0.75, metalness: 0.2 };
-  }
-  // Reuse materials by tag/color/opacity signature.
-  const materialKey = `${cacheKey}|${spec.roughness}|${spec.metalness}|${spec.opacity ?? 1}`;
-  const matCache = textureCache as unknown as Map<string, unknown>;
-  let mat = matCache.get(materialKey) as THREE.MeshStandardMaterial | undefined;
-  if (!mat || !(mat instanceof THREE.MeshStandardMaterial)) {
-    mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(spec.color ?? '#70797c'),
-      map: spec.map ?? null,
-      roughness: spec.roughness ?? 0.75,
-      metalness: spec.metalness ?? 0.2,
-      emissive: new THREE.Color(spec.emissive ?? '#000000'),
-      emissiveIntensity: spec.emissiveIntensity ?? 0,
-      transparent: spec.transparent ?? false,
-      opacity: spec.opacity ?? 1
-    });
-    matCache.set(materialKey, mat);
-    disposables.push(mat);
-  }
-  return mat;
-}
-
 function mergeBoxGroup(
   colliders: MapColliderDef[],
   disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[],
-  textureCache: Map<string, THREE.Texture>,
+  materials: MaterialLibrary,
   castShadow: boolean
 ): THREE.Group {
   const group = new THREE.Group();
   // Group by key: box colliders + cylinder colliders separately.
-  const boxGroups = new Map<string, { tag: string; color?: string; geoms: THREE.BufferGeometry[] }>();
-  const cylGroups = new Map<string, { tag: string; color?: string; geoms: THREE.BufferGeometry[] }>();
+  const boxGroups = new Map<string, { tag: MapTag; color?: string; geoms: THREE.BufferGeometry[] }>();
+  const cylGroups = new Map<string, { tag: MapTag; color?: string; geoms: THREE.BufferGeometry[] }>();
   let colIndex = 0;
   for (const col of colliders) {
     colIndex++;
@@ -948,7 +194,7 @@ function mergeBoxGroup(
     const merged = mergeGeometries(entry.geoms, false);
     for (const g of entry.geoms) g.dispose();
     if (!merged) continue;
-    const mat = materialForTag(entry.tag, entry.color, textureCache, disposables);
+    const mat = materials.materialForTag(entry.tag, entry.color);
     const mesh = new THREE.Mesh(merged, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -959,7 +205,7 @@ function mergeBoxGroup(
     const merged = mergeGeometries(entry.geoms, false);
     for (const g of entry.geoms) g.dispose();
     if (!merged) continue;
-    const mat = materialForTag(entry.tag, entry.color, textureCache, disposables);
+    const mat = materials.materialForTag(entry.tag, entry.color);
     const mesh = new THREE.Mesh(merged, mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -988,7 +234,7 @@ export class MapVisual {
   readonly sun: THREE.DirectionalLight;
   private pointLights: THREE.PointLight[] = [];
   private disposables: (THREE.Texture | THREE.Material | THREE.BufferGeometry)[] = [];
-  private textureCache = new Map<string, THREE.Texture>();
+  private materials: MaterialLibrary;
   private scene: THREE.Scene;
   private shadowSize: number;
   private shadowsEnabled: boolean;
@@ -1000,10 +246,18 @@ export class MapVisual {
   private ceilingGroup: THREE.Group | null = null;
   private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
 
-  constructor(scene: THREE.Scene, mapId: MapId, opts: { shadows: boolean; shadowMapSize: number }) {
+  constructor(
+    scene: THREE.Scene,
+    mapId: MapId,
+    opts: { shadows: boolean; shadowMapSize: number; maxAnisotropy: number; textureSize?: 128 | 256 | 512 }
+  ) {
     this.scene = scene;
     this.mapId = mapId;
     this.map = getMapDef(mapId);
+    this.materials = new MaterialLibrary({
+      maxAnisotropy: opts.maxAnisotropy,
+      textureSize: opts.textureSize ?? 256
+    });
     this.shadowsEnabled = opts.shadows;
     this.shadowSize = opts.shadowMapSize;
     const render = this.map.render;
@@ -1364,17 +618,6 @@ export class MapVisual {
       return;
     }
     const harborEdge = render.water?.kind === 'harbor' ? render.water.edgeZ : null;
-    const tex = this.track(
-      canvasTexture(makeGroundCanvas(render.groundStyle, GROUND_SEEDS[this.mapId]), 16, 14)
-    );
-    const mat = this.track(
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        color: render.groundStyle === 'harbor' ? '#d3e1e6' : '#ffffff',
-        roughness: render.groundStyle === 'harbor' ? 0.38 : render.groundStyle === 'park' ? 0.95 : 0.9,
-        metalness: render.groundStyle === 'harbor' ? 0.14 : 0.03
-      })
-    );
     let width: number;
     let depth: number;
     let centerZ: number;
@@ -1388,12 +631,6 @@ export class MapVisual {
       depth = (bounds.z + margin) * 2;
       centerZ = 0;
     }
-    const geo = this.track(new THREE.PlaneGeometry(width, depth));
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(0, -0.02, centerZ);
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
     const tileMeters =
       render.groundStyle === 'farm'
         ? 260
@@ -1404,16 +641,25 @@ export class MapVisual {
             : render.groundStyle === 'wood' || render.groundStyle === 'carpet'
               ? 3.2
               : 18;
-    tex.repeat.set(width / tileMeters, depth / tileMeters);
+    const surface = GROUND_SURFACES[render.groundStyle];
+    const mat = this.materials.surfaceMaterial(
+      surface.kind,
+      surface.color,
+      width / tileMeters,
+      depth / tileMeters
+    );
+    const geo = this.track(new THREE.PlaneGeometry(width, depth));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(0, -0.02, centerZ);
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
   }
 
   private buildApron(): void {
     const apron = this.map.apron;
     if (!apron) return;
-    const tex = this.track(canvasTexture(makeApronCanvas(), 10, 10));
-    const mat = this.track(
-      new THREE.MeshStandardMaterial({ map: tex, color: '#ffffff', roughness: 0.88, metalness: 0.02 })
-    );
+    const mat = this.materials.surfaceMaterial('concrete', '#d8dcda', 10, 10);
     const w = apron.maxX - apron.minX;
     const d = apron.maxZ - apron.minZ;
     const geo = this.track(new THREE.PlaneGeometry(w, d));
@@ -1631,11 +877,11 @@ export class MapVisual {
 
   private buildColliderVisuals(): void {
     const nonCeiling = this.map.colliders.filter((c) => c.tag !== 'ceiling');
-    const visual = mergeBoxGroup(nonCeiling, this.disposables, this.textureCache, this.shadowsEnabled);
+    const visual = mergeBoxGroup(nonCeiling, this.disposables, this.materials, this.shadowsEnabled);
     this.group.add(visual);
     const ceilings = this.map.colliders.filter((c) => c.tag === 'ceiling');
     if (ceilings.length > 0) {
-      this.ceilingGroup = mergeBoxGroup(ceilings, this.disposables, this.textureCache, this.shadowsEnabled);
+      this.ceilingGroup = mergeBoxGroup(ceilings, this.disposables, this.materials, this.shadowsEnabled);
       this.group.add(this.ceilingGroup);
     }
   }
@@ -2682,7 +1928,7 @@ export class MapVisual {
       const mat =
         entry.tag === 'glass'
           ? glassMat
-          : materialForTag(entry.tag, entry.color, this.textureCache, this.disposables);
+          : this.materials.materialForDetailTag(entry.tag, entry.color);
       const mesh = new THREE.Mesh(this.track(merged), mat);
       mesh.castShadow = entry.tag !== 'glass';
       mesh.receiveShadow = true;
@@ -2755,7 +2001,7 @@ export class MapVisual {
       else d.dispose();
     }
     this.disposables = [];
-    this.textureCache.clear();
+    this.materials.dispose();
   }
 }
 
