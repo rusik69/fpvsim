@@ -10,6 +10,7 @@ import { TERRAIN_RECIPES } from '../content/terrain';
 import { PLANE_LAYOUTS, type PlaneMapId } from '../content/planeLayouts';
 import { MaterialLibrary } from './MaterialLibrary';
 import type { SurfaceKind } from './textures';
+import { scaleBoxUv, tileMetersForTag } from './uvMath';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -121,6 +122,20 @@ function mergeBoxGroup(
         boxGroups.set(key, entry);
       }
       const g = new THREE.BoxGeometry(col.width, col.height, col.depth);
+      const uvAttr = g.getAttribute('uv') as THREE.BufferAttribute;
+      g.setAttribute(
+        'uv',
+        new THREE.BufferAttribute(
+          scaleBoxUv(
+            uvAttr.array as Float32Array,
+            col.width,
+            col.height,
+            col.depth,
+            tileMetersForTag(col.tag)
+          ),
+          2
+        )
+      );
       const yawRad = (-col.yaw * Math.PI) / 180;
       const m = new THREE.Matrix4().compose(
         new THREE.Vector3(col.x, col.y + col.height / 2, col.z),
