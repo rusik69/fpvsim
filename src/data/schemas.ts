@@ -290,10 +290,13 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 70, motors: 60, cues: 60, muted: false }
 };
 
-export const QUALITY_PRESETS: Record<Quality, { dprCap: number; shadows: boolean; antialias: boolean; shadowMapSize: number }> = {
-  low: { dprCap: 1, shadows: false, antialias: false, shadowMapSize: 1024 },
-  medium: { dprCap: 2, shadows: true, antialias: true, shadowMapSize: 2048 },
-  high: { dprCap: 2, shadows: true, antialias: true, shadowMapSize: 4096 }
+export const QUALITY_PRESETS: Record<
+  Quality,
+  { dprCap: number; shadows: boolean; antialias: boolean; shadowMapSize: number; textureSize: 128 | 256 | 512 }
+> = {
+  low: { dprCap: 1, shadows: false, antialias: false, shadowMapSize: 1024, textureSize: 128 },
+  medium: { dprCap: 2, shadows: true, antialias: true, shadowMapSize: 2048, textureSize: 256 },
+  high: { dprCap: 2, shadows: true, antialias: true, shadowMapSize: 4096, textureSize: 512 }
 };
 
 export const STORAGE_KEYS = {

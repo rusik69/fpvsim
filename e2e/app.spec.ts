@@ -785,6 +785,7 @@ test.describe('ROTORFIELD core flows', () => {
       await waitGameReady(page);
       await page.keyboard.press('F3');
       await expect(page.getByTestId('hud-debug')).toContainText('draw calls');
+      await expect(page.getByTestId('hud-debug')).toContainText('exposure');
       const debug = (await page.getByTestId('hud-debug').textContent()) ?? '';
       const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
       expect(calls, `${mapId} draw calls`).toBeLessThan(250);

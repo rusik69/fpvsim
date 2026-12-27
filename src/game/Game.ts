@@ -201,8 +201,11 @@ export class Game {
       this.mapVisual = new MapVisual(this.scene, this.request.mapId, {
         shadows: this.settings.video.shadows,
         shadowMapSize: shadowMapSizeFor(this.settings.video.quality),
-        maxAnisotropy: this.renderer?.capabilities.getMaxAnisotropy() ?? 4
+        maxAnisotropy: this.renderer?.capabilities.getMaxAnisotropy() ?? 4,
+        textureSize:
+          QUALITY_PRESETS[this.settings.video.quality]?.textureSize ?? 256
       });
+      this.applyExposure();
       const map = getMapDef(this.request.mapId);
       let fallbackWingId: AircraftId | null = null;
       if (map.planeOnly && this.droneSpec.kind !== 'wing') {
@@ -543,11 +546,18 @@ export class Game {
     }
   }
 
+  private applyExposure(): void {
+    if (!this.renderer || !this.mapVisual) return;
+    const lowScale = this.settings.video.quality === 'low' ? 0.94 : 1;
+    this.renderer.toneMappingExposure = Math.min(2.2, this.mapVisual.exposure * lowScale);
+  }
+
   private applyVideoSettings(): void {
     if (!this.renderer) return;
     const v = this.settings.video;
     this.renderer.shadowMap.enabled = v.shadows;
     this.mapVisual?.setShadows(v.shadows, shadowMapSizeFor(v.quality));
+    this.applyExposure();
     this.handleResize();
   }
 
@@ -1419,7 +1429,7 @@ export class Game {
     const t = this.run?.telemetry;
     const lines = [
       `ROTORFIELD debug (display only)`,
-      `fps ${this.fps.toFixed(0)} · frame ${(dt * 1000).toFixed(1)} ms · draw calls ${info?.calls ?? 0} · tris ${info?.triangles ?? 0}`,
+      `fps ${this.fps.toFixed(0)} · frame ${(dt * 1000).toFixed(1)} ms · draw calls ${info?.calls ?? 0} · tris ${info?.triangles ?? 0} · exposure ${(this.renderer?.toneMappingExposure ?? 0).toFixed(2)}`,
       `sim steps/frame ${this.lastSimSteps} · accumulator ${this.accumulator.toFixed(4)} s`,
       `pos ${s ? `${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}` : '-'} · speed ${this.run?.telemetry.speed.toFixed(2) ?? '-'} m/s`,
       `battery ${t ? `${t.batteryVoltageV.toFixed(1)}V ${t.batteryPercent.toFixed(0)}% ${t.flightTimeSec.toFixed(1)}s` : '-'}`,

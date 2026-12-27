@@ -197,6 +197,7 @@ function gableRoofGeometry(width: number, depth: number, rise: number): THREE.Bu
 export class MapVisual {
   readonly mapId: MapId;
   readonly map: MapDef;
+  readonly exposure: number;
   readonly group = new THREE.Group();
   readonly hemisphere: THREE.HemisphereLight;
   readonly sun: THREE.DirectionalLight;
@@ -222,6 +223,7 @@ export class MapVisual {
     this.scene = scene;
     this.mapId = mapId;
     this.map = getMapDef(mapId);
+    this.exposure = this.map.render.exposure ?? 1.08;
     this.materials = new MaterialLibrary({
       maxAnisotropy: opts.maxAnisotropy,
       textureSize: opts.textureSize ?? 256

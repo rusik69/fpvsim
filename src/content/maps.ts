@@ -133,6 +133,7 @@ export interface MapRenderSpec {
   shadowFollow?: boolean;
   cloudiness?: number;
   sunDisc?: boolean;
+  exposure?: number;
 }
 
 export interface MapDef {
