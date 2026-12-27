@@ -48,6 +48,10 @@ export function isButtonPressed(pad: GamepadLike, index: number): boolean {
   return Boolean(b.pressed) || rawButton(pad, index) >= 0.5;
 }
 
+export function readButtonStates(pad: GamepadLike): boolean[] {
+  return readButtons(pad);
+}
+
 function readAxes(pad: GamepadLike): number[] {
   const count = Math.max(0, pad.axes.length);
   const out = new Array<number>(count);
@@ -185,6 +189,20 @@ export class BooleanEdgeDetector {
 }
 
 export class ArmEdgeDetector extends BooleanEdgeDetector {}
+
+export function setAxisInverted(
+  profile: RadioProfile,
+  axisName: CalibrationAxisName,
+  inverted: boolean
+): RadioProfile {
+  return {
+    ...profile,
+    axes: {
+      ...profile.axes,
+      [axisName]: { ...profile.axes[axisName], inverted }
+    }
+  };
+}
 
 export function bindingSummary(profile: RadioProfile): string {
   const axisLabel = (name: string, c: AxisCalibration) => `${name} A${c.axis}${c.inverted ? ' inv' : ''}`;

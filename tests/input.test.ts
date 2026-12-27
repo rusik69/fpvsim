@@ -14,6 +14,7 @@ import {
   normalizeAxisSigned,
   normalizeAxisThrottle,
   removeDeadband,
+  setAxisInverted,
   validateProfileDistinctControls,
   type GamepadLike
 } from '../src/input/RadioProfile';
@@ -227,6 +228,32 @@ describe('ARM edge and mode bindings', () => {
     expect(nextFlightMode('acro')).toBe('horizon');
     expect(nextFlightMode('horizon')).toBe('angle');
     expect(nextFlightMode('angle')).toBe('acro');
+  });
+
+  it('reverses a saved profile axis without changing other axes or calibration bounds', () => {
+    const base = profileFixture();
+    const pad = makePad();
+    pad.axes[1] = 0.7;
+    pad.axes[0] = 0.6;
+    pad.axes[3] = 0.5;
+    const before = applyProfileToSticks(pad, base, 0);
+    expect(before.throttle).toBeGreaterThan(0.8);
+    expect(before.yaw).toBeCloseTo(0.6);
+    expect(before.roll).toBeCloseTo(0.5);
+
+    const edited = setAxisInverted(setAxisInverted(base, 'throttle', true), 'roll', true);
+    expect(base.axes.throttle.inverted).toBe(false);
+    expect(base.axes.roll.inverted).toBe(false);
+    expect(edited.axes.throttle).toEqual({ ...base.axes.throttle, inverted: true });
+    expect(edited.axes.roll).toEqual({ ...base.axes.roll, inverted: true });
+    expect(edited.axes.yaw).toEqual(base.axes.yaw);
+    expect(edited.arm).toEqual(base.arm);
+    expect(edited.mode).toEqual(base.mode);
+    const after = applyProfileToSticks(pad, edited, 0);
+    expect(after.throttle).toBeCloseTo(1 - before.throttle);
+    expect(after.roll).toBeCloseTo(-before.roll);
+    expect(after.yaw).toBeCloseTo(before.yaw);
+    expect(RadioProfileSchema.safeParse(edited).success).toBe(true);
   });
 
   it('rejects profiles that reuse controls or have short travel', () => {

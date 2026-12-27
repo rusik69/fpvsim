@@ -36,6 +36,8 @@ interface AppStore {
   settingsTab: SettingsTab;
   calibrationOpen: boolean;
   calibrationDeviceId: string | null;
+  profileEditorOpen: boolean;
+  profileEditorDeviceId: string | null;
   flightRequest: FlightRequest | null;
   flightNonce: number;
 
@@ -46,6 +48,8 @@ interface AppStore {
   closeSettings: () => void;
   openCalibration: (deviceId: string | null) => void;
   closeCalibration: () => void;
+  openProfileEditor: (deviceId: string) => void;
+  closeProfileEditor: () => void;
   updateSettings: (next: Settings) => WriteResult;
   saveProfile: (profile: RadioProfile) => WriteResult;
   resetProfile: (deviceId: string) => WriteResult;
@@ -75,6 +79,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   settingsTab: 'controls',
   calibrationOpen: false,
   calibrationDeviceId: null,
+  profileEditorOpen: false,
+  profileEditorDeviceId: null,
   flightRequest: null,
   flightNonce: 0,
 
@@ -96,7 +102,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setStorageWarning: (warning) => set({ storageWarning: warning }),
 
   goScreen: (screen) => {
-    set({ screen, settingsOpen: false, calibrationOpen: false });
+    set({
+      screen,
+      settingsOpen: false,
+      calibrationOpen: false,
+      profileEditorOpen: false,
+      profileEditorDeviceId: null
+    });
   },
 
   openSettings: (tab) => {
@@ -104,10 +116,26 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ settingsOpen: true, settingsTab: tab ?? state.settingsTab });
   },
 
-  closeSettings: () => set({ settingsOpen: false, calibrationOpen: false }),
+  closeSettings: () =>
+    set({
+      settingsOpen: false,
+      calibrationOpen: false,
+      profileEditorOpen: false,
+      profileEditorDeviceId: null
+    }),
 
-  openCalibration: (deviceId) => set({ calibrationOpen: true, calibrationDeviceId: deviceId }),
+  openCalibration: (deviceId) =>
+    set({
+      calibrationOpen: true,
+      calibrationDeviceId: deviceId,
+      profileEditorOpen: false,
+      profileEditorDeviceId: null
+    }),
   closeCalibration: () => set({ calibrationOpen: false, calibrationDeviceId: null }),
+
+  openProfileEditor: (deviceId) =>
+    set({ profileEditorOpen: true, profileEditorDeviceId: deviceId, calibrationOpen: false }),
+  closeProfileEditor: () => set({ profileEditorOpen: false, profileEditorDeviceId: null }),
 
   updateSettings: (next) => {
     const result = storage.writeSettings(next);
@@ -141,7 +169,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const profiles = state.profiles.filter((p) => p.deviceId !== deviceId);
     const result = storage.writeProfiles(profiles);
     if (!result.ok) set({ storageWarning: result.error });
-    set({ profiles });
+    set({
+      profiles,
+      profileEditorOpen:
+        state.profileEditorOpen && state.profileEditorDeviceId !== deviceId,
+      profileEditorDeviceId:
+        state.profileEditorOpen && state.profileEditorDeviceId !== deviceId
+          ? state.profileEditorDeviceId
+          : null
+    });
     return result;
   },
 
@@ -190,7 +226,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
       flightNonce: state.flightNonce + 1,
       settingsOpen: false,
       settingsTab: state.settingsTab,
-      calibrationOpen: false
+      calibrationOpen: false,
+      profileEditorOpen: false,
+      profileEditorDeviceId: null
     }));
   },
 

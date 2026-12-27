@@ -71,6 +71,7 @@ export function SettingsModal() {
   const updateSettings = useAppStore((s) => s.updateSettings);
   const profiles = useAppStore((s) => s.profiles);
   const openCalibration = useAppStore((s) => s.openCalibration);
+  const openProfileEditor = useAppStore((s) => s.openProfileEditor);
   const resetProfile = useAppStore((s) => s.resetProfile);
   const storageWarning = useAppStore((s) => s.storageWarning);
 
@@ -253,6 +254,21 @@ export function SettingsModal() {
               </button>
               <button
                 type="button"
+                className="btn"
+                disabled={!targetProfile}
+                title={
+                  !targetProfile
+                    ? 'Save a calibrated profile first'
+                    : 'Reverse axes or reassign ARM and flight-mode buttons'
+                }
+                onClick={() => {
+                  if (targetProfile) openProfileEditor(targetProfile.deviceId);
+                }}
+              >
+                Edit Profile
+              </button>
+              <button
+                type="button"
                 className="btn btn-danger"
                 disabled={!resetTargetProfile}
                 onClick={() => {
@@ -281,8 +297,9 @@ export function SettingsModal() {
                   </p>
                 ) : (
                   <p className="field-hint">
-                    Recalibrating replaces this profile. Cancelling, disconnecting mid-wizard or closing
-                    this dialog keeps the old profile.
+                    Edit Profile reverses individual axes or reassigns buttons without resweeping the
+                    sticks. Recalibrating replaces this profile; cancelling, disconnecting mid-wizard
+                    or closing this dialog keeps the old profile.
                   </p>
                 )}
               </div>

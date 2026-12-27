@@ -128,6 +128,97 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
+  test('edit profile reverses axes and reassigns ARM and mode buttons', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, { seedProfile: true, seedSettings: true });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByTestId('controller-pill').click();
+    await page.waitForSelector('.settings-modal');
+    await page.getByRole('button', { name: 'Edit Profile' }).click();
+    await page.waitForSelector('.profile-editor-modal');
+    await expect(page.getByTestId('profile-arm-binding')).toContainText('Switch axis A4');
+    await expect(page.getByTestId('profile-mode-binding')).toContainText('3-position switch A5');
+
+    // Cancel discards edits.
+    await page.getByLabel('Reverse Throttle').check();
+    await expect(page.getByTestId('axis-direction-throttle')).toHaveText('Axis A1 · Reversed');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.waitForSelector('.profile-editor-modal', { state: 'detached' });
+    await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
+    await expect(page.getByTestId('binding-summary')).not.toContainText('Throttle A1 inv');
+
+    await page.getByRole('button', { name: 'Edit Profile' }).click();
+    await page.waitForSelector('.profile-editor-modal');
+    await page.getByLabel('Reverse Throttle').check();
+    await page.getByLabel('Reverse Yaw').check();
+    await expect(page.getByTestId('axis-direction-throttle')).toHaveText('Axis A1 · Reversed');
+    await expect(page.getByTestId('axis-direction-yaw')).toHaveText('Axis A0 · Reversed');
+
+    // Assign ARM to button 2.
+    await page.getByRole('button', { name: 'Assign ARM button' }).click();
+    await expect(page.getByTestId('profile-capture')).toContainText('Press the ARM button now');
+    await waitRaf(page, 3);
+    await setPad(page, { buttons: { 2: { pressed: true, value: 1 } } });
+    await expect(page.getByTestId('profile-arm-binding')).toHaveText('Button 2');
+    await expect(page.getByTestId('profile-capture')).toHaveCount(0);
+    await setPad(page, { buttons: { 2: { pressed: false, value: 0 } } });
+
+    // Mode capture rejects the ARM button, then accepts button 3.
+    await page.getByRole('button', { name: 'Assign mode button' }).click();
+    await expect(page.getByTestId('profile-capture')).toContainText('Press the flight-mode cycle button now');
+    await waitRaf(page, 3);
+    await setPad(page, { buttons: { 2: { pressed: true, value: 1 } } });
+    await expect(page.getByTestId('profile-capture-error')).toContainText('already assigned to ARM');
+    await expect(page.getByTestId('profile-mode-binding')).toContainText('3-position switch A5');
+    await setPad(page, { buttons: { 2: { pressed: false, value: 0 } } });
+    await waitRaf(page, 3);
+    await setPad(page, { buttons: { 3: { pressed: true, value: 1 } } });
+    await expect(page.getByTestId('profile-mode-binding')).toHaveText(
+      'Button 3 cycles Acro → Horizon → Angle'
+    );
+    await setPad(page, { buttons: { 3: { pressed: false, value: 0 } } });
+    await page.getByRole('button', { name: 'Save Profile' }).click();
+    await page.waitForSelector('.profile-editor-modal', { state: 'detached' });
+
+    const summary = page.getByTestId('binding-summary');
+    await expect(summary).toContainText('Throttle A1 inv');
+    await expect(summary).toContainText('Yaw A0 inv');
+    await expect(summary).toContainText('ARM B2');
+    await expect(summary).toContainText('Mode cycle B3');
+    const stored = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]')
+    );
+    expect(stored[0].axes.throttle.inverted).toBe(true);
+    expect(stored[0].axes.yaw.inverted).toBe(true);
+    expect(stored[0].arm).toEqual({ kind: 'button', button: 2 });
+    expect(stored[0].mode).toEqual({ kind: 'button', button: 3 });
+
+    // Persisted reassignments work in flight: arm with button 2, cycle mode with button 3.
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByTestId('controller-pill')).toContainText('Controller ready');
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await setPad(page, { axes: { 1: 1 } });
+    await waitRaf(page, 3);
+    await expect(page.getByTestId('hud-throttle')).toHaveText('0%');
+    await setPad(page, { buttons: { 2: { pressed: true, value: 1 } } });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="hud-armed"] .hud-value')?.textContent === 'ARMED',
+      null,
+      { timeout: 8000 }
+    );
+    await setPad(page, { buttons: { 2: { pressed: false, value: 0 } } });
+    await setPad(page, { buttons: { 3: { pressed: true, value: 1 } } });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="hud-mode"]')?.textContent?.trim() === 'ACRO',
+      null,
+      { timeout: 5000 }
+    );
+    await setPad(page, { buttons: { 3: { pressed: false, value: 0 } } });
+    await assertCleanDiagnostics(diag);
+  });
+
   test('cancelling or disconnecting during recalibration keeps the old profile', async ({ page }) => {
     await installFakeRadio(page, { seedProfile: true, seedSettings: true });
     await page.goto('/', { waitUntil: 'networkidle' });

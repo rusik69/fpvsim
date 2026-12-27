@@ -40,6 +40,8 @@ beforeEach(() => {
     screen: 'menu',
     settingsOpen: false,
     calibrationOpen: false,
+    profileEditorOpen: false,
+    profileEditorDeviceId: null,
     flightRequest: null
   });
 });
@@ -92,6 +94,21 @@ describe('app data actions', () => {
     useAppStore.getState().resetProfile('pad-1');
     expect(useAppStore.getState().profiles).toHaveLength(0);
     expect(JSON.parse(mem.map.get(STORAGE_KEYS.profiles)!)).toEqual([]);
+  });
+
+  it('opens the profile editor and clears it when calibration, settings or profile changes', () => {
+    const s = useAppStore.getState();
+    s.openProfileEditor('pad-1');
+    expect(useAppStore.getState().profileEditorOpen).toBe(true);
+    expect(useAppStore.getState().profileEditorDeviceId).toBe('pad-1');
+    s.openCalibration('pad-1');
+    expect(useAppStore.getState().profileEditorOpen).toBe(false);
+    expect(useAppStore.getState().calibrationOpen).toBe(true);
+    s.closeCalibration();
+    s.openProfileEditor('pad-1');
+    s.closeSettings();
+    expect(useAppStore.getState().profileEditorOpen).toBe(false);
+    expect(useAppStore.getState().profileEditorDeviceId).toBeNull();
   });
 
   it('updates best total and best lap immediately and keeps the faster values', () => {
