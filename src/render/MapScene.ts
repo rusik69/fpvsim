@@ -36,6 +36,7 @@ import {
   type CloudStyle
 } from './Clouds';
 import { WEATHER_PRESETS } from '../content/weather';
+import { WeatherSystem } from './WeatherFX';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -229,6 +230,8 @@ export class MapVisual {
   private cloudMesh: THREE.Mesh | null = null;
   private cloudDeckTextures: THREE.Texture[] = [];
   private cloudShadowMesh: THREE.Mesh | null = null;
+  private weatherSystem: WeatherSystem | null = null;
+  private lastWeatherTick: number | null = null;
   private cloudDriftX = 0;
   private cloudDriftZ = 0;
   private cloudWrapRadius = 100;
@@ -308,6 +311,14 @@ export class MapVisual {
     this.buildThemeFeatures();
     this.buildCableLines();
     this.buildClouds();
+    if (!this.map.render.indoor) {
+      this.weatherSystem = new WeatherSystem(
+        this.map.terrain ?? null,
+        this.map.render.weather ?? { preset: 'calm', windDirDeg: 0 },
+        this.map.bounds
+      );
+      this.group.add(this.weatherSystem.group);
+    }
     this.buildFence();
     this.buildColliderVisuals();
     this.buildDecor();
@@ -975,6 +986,23 @@ export class MapVisual {
     }
     for (const surface of this.waterSurfaces) {
       surface.update(timeSec);
+    }
+    if (this.weatherSystem) {
+      const previousWeather = this.lastWeatherTick;
+      this.lastWeatherTick = timeSec;
+      if (previousWeather !== null) {
+        const weatherDt = Math.min(0.25, Math.max(0, timeSec - previousWeather));
+        if (weatherDt > 0) {
+          const presetName = this.map.render.weather?.preset ?? 'calm';
+          const windSpeed = WEATHER_PRESETS[presetName].windSpeedMps;
+          this.weatherSystem.update(
+            weatherDt,
+            this.lastSkyCamera,
+            this.windDirX * windSpeed,
+            this.windDirZ * windSpeed
+          );
+        }
+      }
     }
     if (this.cloudDeckTextures.length > 0 || this.cloudMesh || this.cloudShadowMesh) {
       const previous = this.lastCloudTick;
@@ -2412,6 +2440,10 @@ export class MapVisual {
 
   dispose(): void {
     this.scene.remove(this.group);
+    if (this.weatherSystem) {
+      this.weatherSystem.dispose();
+      this.weatherSystem = null;
+    }
     this.atmosphere?.dispose();
     this.atmosphere = null;
     for (const patch of this.terrainPatches) patch.dispose();
