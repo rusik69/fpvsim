@@ -58,7 +58,9 @@ export const TAG_MATERIAL_SPECS: Record<MapTag, TagMaterialSpec> = {
   arch: { kind: 'rock', roughness: 0.95, metalness: 0.02, color: '#ffffff' },
   barn: { kind: 'siding', roughness: 0.88, metalness: 0.04, color: '#9f4736' },
   'adobe-house': { kind: 'plaster', roughness: 0.93, metalness: 0.02, color: '#d5a271' },
-  'radio-mast': { kind: 'painted-metal', roughness: 0.55, metalness: 0.45, color: '#b54a3e' }
+  'radio-mast': { kind: 'painted-metal', roughness: 0.55, metalness: 0.45, color: '#b54a3e' },
+  chalet: { kind: 'siding', roughness: 0.88, metalness: 0.04, color: '#e5d3b1' },
+  pylon: { kind: 'painted-metal', roughness: 0.55, metalness: 0.45, color: '#7d878c' }
 };
 
 export interface MaterialLibraryOptions {

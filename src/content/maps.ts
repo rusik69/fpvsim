@@ -42,7 +42,9 @@ export type MapTag =
   | 'arch'
   | 'barn'
   | 'adobe-house'
-  | 'radio-mast';
+  | 'radio-mast'
+  | 'chalet'
+  | 'pylon';
 
 export interface BoxColliderDef {
   kind: 'box';
@@ -108,6 +110,12 @@ export interface MapRenderSpec {
     | { kind: 'pond'; x: number; z: number; width: number; depth: number }
     | { kind: 'harbor'; edgeZ: number };
   paths?: { x: number; z: number; width: number; depth: number; yaw: number; color: string }[];
+  cableLines?: {
+    from: [number, number];
+    to: [number, number];
+    towerCount: number;
+    heightM: number;
+  }[];
   pointLights?: { x: number; y: number; z: number; color: string; intensity: number; distance: number }[];
   decor:
     | 'industrial'
@@ -1240,6 +1248,46 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
       out.push(cyl(`granite-crag-${placed}`, cx, cz, radius, height, 'rock'));
       placed++;
     }
+    out.push(
+      box('granite-hotel', 360, 3080, 24, 14, 9, 'chalet'),
+      box('granite-hut-1', -1350, 300, 7, 6, 4, 'chalet'),
+      box('granite-hut-2', 450, 1400, 7, 6, 4, 'chalet'),
+      box('granite-hut-3', -250, -2200, 6, 5, 4, 'chalet'),
+      box('granite-cable-base', 0, 3300, 10, 8, 5, 'chalet'),
+      box('granite-cable-top', -250, -1250, 10, 8, 5, 'chalet'),
+      cyl('granite-windsock-pole', 120, 3600, 0.22, 8, 'column'),
+      cyl('granite-radio-mast', -300, 3000, 0.8, 45, 'radio-mast')
+    );
+    for (let k = 1; k <= 6; k++) {
+      const f = k / 7;
+      out.push(
+        cyl(
+          `granite-pylon-${k}`,
+          -250 * f,
+          3300 + (-1250 - 3300) * f,
+          0.8,
+          28,
+          'pylon'
+        )
+      );
+    }
+    const carColors = ['#b84a3c', '#3f6fa3', '#d1b24a', '#5c6a70', '#d7d9d6', '#3f7a58'];
+    const carOffsets: [number, number][] = [
+      [-24, 12],
+      [24, 12],
+      [-24, -12],
+      [24, -12],
+      [-36, 0],
+      [36, 0]
+    ];
+    carOffsets.forEach(([dx, dz], i) => {
+      out.push(
+        box(`granite-car-${i}`, 240 + dx, 3150 + dz, 4, 2, 1.5, 'car', {
+          yaw: i % 2 === 0 ? 0 : 90,
+          color: carColors[i]
+        })
+      );
+    });
   }
   if (id === 'alpine-fjord') {
     out.push(
@@ -1833,6 +1881,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       shadowFollow: true,
       cloudiness: 0.55,
       sunDisc: true,
+      cableLines: [{ from: [0, 3300], to: [-250, -1250], towerCount: 6, heightM: 28 }],
       paths: [
         { x: 0, z: 3150, width: 10, depth: 520, yaw: 0, color: '#8f7f64' },
         { x: -140, z: 2770, width: 9, depth: 260, yaw: 35, color: '#8f7f64' },

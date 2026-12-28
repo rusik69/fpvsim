@@ -286,11 +286,38 @@ describe('Rapier static collision queries', () => {
     expect(map.planeOnly).toBe(true);
     expect(map.colliders.length).toBeGreaterThan(0);
     expect(map.colliders.filter((c) => c.id.startsWith('granite-crag-'))).toHaveLength(12);
+    const hotel = map.colliders.find((c) => c.id === 'granite-hotel');
+    expect(hotel?.kind).toBe('box');
+    if (hotel?.kind === 'box') {
+      expect(hotel.tag).toBe('chalet');
+      expect(hotel.width).toBe(24);
+      expect(hotel.depth).toBe(14);
+      expect(hotel.height).toBe(9);
+    }
+    expect(map.colliders.filter((c) => c.id.startsWith('granite-hut-'))).toHaveLength(3);
+    expect(map.colliders.filter((c) => c.id.startsWith('granite-pylon-'))).toHaveLength(6);
+    expect(map.colliders.filter((c) => c.id.startsWith('granite-car-'))).toHaveLength(6);
+    expect(map.colliders.some((c) => c.id === 'granite-cable-base')).toBe(true);
+    expect(map.colliders.some((c) => c.id === 'granite-cable-top')).toBe(true);
+    expect(map.render.cableLines).toHaveLength(1);
+    expect(map.render.cableLines![0].from).toEqual([0, 3300]);
+    expect(map.render.cableLines![0].to).toEqual([-250, -1250]);
+    expect(map.render.cableLines![0].towerCount).toBe(6);
+    expect(map.render.cableLines![0].heightM).toBe(28);
     const terrain = map.terrain!;
     expect(terrain.heightAt(map.spawn.x, map.spawn.z)).toBeCloseTo(360, 1);
     expect(Number.isFinite(terrain.heightAt(250, -950))).toBe(true);
     const col = new RunCollisionWorld('granite-ridge');
     expect(col.sweepSphere(0, 420, 3600, 0, 420, 3500, DRONE_RADIUS)).toBe(false);
+    if (hotel?.kind === 'box') {
+      const hy = hotel.y + 4.5;
+      expect(col.sweepSphere(hotel.x - 20, hy, hotel.z, hotel.x + 20, hy, hotel.z, DRONE_RADIUS)).toBe(
+        true
+      );
+      expect(
+        col.sweepSphere(hotel.x, hy, hotel.z + 12, hotel.x, hy, hotel.z + 28, DRONE_RADIUS)
+      ).toBe(false);
+    }
     col.dispose();
   });
 

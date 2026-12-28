@@ -283,6 +283,7 @@ export class MapVisual {
     this.buildPad(this.map.spawn.x, this.map.spawn.z);
     this.buildWaterAndQuay();
     this.buildThemeFeatures();
+    this.buildCableLines();
     this.buildClouds();
     this.buildFence();
     this.buildColliderVisuals();
@@ -657,6 +658,51 @@ export class MapVisual {
       m.rotation.x = -Math.PI / 2;
       m.position.set(-110 + i * 26, -0.32, quayEdge - 8 - (i % 5) * 8);
       this.group.add(m);
+    }
+  }
+
+  private buildCableLines(): void {
+    const lines = this.map.render.cableLines;
+    if (!lines) return;
+    for (const cable of lines) {
+      const base = this.map.colliders.find((c) => c.id === 'granite-cable-base');
+      const top = this.map.colliders.find((c) => c.id === 'granite-cable-top');
+      const pylons = this.map.colliders
+        .filter((c) => c.id.startsWith('granite-pylon-'))
+        .sort((a, b) => {
+          const da = Math.hypot(a.x - cable.from[0], a.z - cable.from[1]);
+          const db = Math.hypot(b.x - cable.from[0], b.z - cable.from[1]);
+          return da - db;
+        });
+      const nodes: MapColliderDef[] = [
+        ...(base ? [base] : []),
+        ...pylons,
+        ...(top ? [top] : [])
+      ];
+      if (nodes.length < 2) continue;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i];
+        const b = nodes[i + 1];
+        const ay = a.y + a.height;
+        const by = b.y + b.height;
+        const steps = 6;
+        for (let k = i === 0 ? 0 : 1; k <= steps; k++) {
+          const t = k / steps;
+          const sag = 1.4 * Math.sin(Math.PI * t);
+          pts.push(
+            new THREE.Vector3(
+              a.x + (b.x - a.x) * t,
+              ay + (by - ay) * t - sag,
+              a.z + (b.z - a.z) * t
+            )
+          );
+        }
+      }
+      if (pts.length < 2) continue;
+      const geo = this.track(new THREE.BufferGeometry().setFromPoints(pts));
+      const mat = this.materials.createLineMaterial({ color: '#2f3539' });
+      this.group.add(new THREE.Line(geo, mat));
     }
   }
 
@@ -1037,6 +1083,36 @@ export class MapVisual {
         }
         const door = localPoint(col, -col.width * 0.2, col.depth / 2 + 0.04);
         addBoxTo('furniture', '#4a3526', door.x, col.y, door.z, 1.25, 2.1, 0.16, rot);
+      }
+    }
+
+    // Modern chalets: gabled roofs, balconies, railings, glazing and doors.
+    for (const col of this.map.colliders) {
+      if (col.kind !== 'box' || col.tag !== 'chalet') continue;
+      const rot = (-col.yaw * Math.PI) / 180;
+      const rise = Math.min(4.2, Math.max(1.2, Math.min(col.width, col.depth) * 0.32));
+      const roof = gableRoofGeometry(col.width + 1.1, col.depth + 1.1, rise);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(col.x, col.y + col.height, col.z),
+        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot),
+        new THREE.Vector3(1, 1, 1)
+      );
+      roof.applyMatrix4(m);
+      bucketFor('roof-pitched').geoms.push(roof);
+      const balY = col.y + col.height * 0.52;
+      const front = localPoint(col, 0, col.depth / 2 + 0.55);
+      addBoxTo('furniture', '#6d4f36', front.x, balY, front.z, col.width * 0.82, 0.16, 1.0, rot);
+      for (const side of [-1, 1]) {
+        const post = localPoint(col, side * col.width * 0.38, col.depth / 2 + 0.95);
+        addBoxTo('furniture', '#5c4230', post.x, balY + 0.16, post.z, 0.12, 0.9, 0.12, rot);
+      }
+      const rail = localPoint(col, 0, col.depth / 2 + 0.95);
+      addBoxTo('furniture', '#5c4230', rail.x, balY + 1.0, rail.z, col.width * 0.8, 0.09, 0.09, rot);
+      if (col.height >= 5) {
+        const win = localPoint(col, col.width * 0.22, col.depth / 2 + 0.03);
+        addBoxTo('glass', undefined, win.x, col.y + col.height * 0.25, win.z, 1.2, 1.3, 0.12, rot);
+        const door = localPoint(col, -col.width * 0.22, col.depth / 2 + 0.04);
+        addBoxTo('furniture', '#4a3526', door.x, col.y, door.z, 1.2, 2.1, 0.16, rot);
       }
     }
 
@@ -1454,6 +1530,8 @@ export class MapVisual {
           addBoxTo('furniture', '#6d5a42', px, 0, pz, 0.16, 2.4, 0.16);
           addBoxTo('sign', '#e8e1ce', px, 2.0, pz, 1.5, 1.0, 0.12, yawRad);
         }
+        addBoxTo('sign', '#e46f2c', 120.7, 7.1, 3600, 1.3, 0.3, 0.1, 0.35);
+        addBoxTo('sign', '#f2f4ef', 120.7, 6.78, 3600, 0.95, 0.26, 0.1, 0.35);
         groundDecor = false;
       } else if (decor === 'canyon-coast') {
         groundDecor = true;
