@@ -281,6 +281,22 @@ describe('Rapier static collision queries', () => {
     col.dispose();
   });
 
+  it('dresses Foundry Yard outer band with deterministic clutter and hero landmarks', () => {
+    const map = getMapDef('foundry-yard');
+    const dressed = map.colliders.filter((c) => c.id.startsWith('foundry-yard-dress-'));
+    expect(dressed.length).toBeGreaterThan(40);
+    expect(map.colliders.some((c) => c.id.startsWith('fy-watchtower'))).toBe(true);
+    expect(map.colliders.filter((c) => c.id.startsWith('fy-crane-')).length).toBeGreaterThanOrEqual(2);
+    const col = new RunCollisionWorld('foundry-yard');
+    const tower = map.colliders.find((c) => c.id === 'fy-watchtower-cabin');
+    if (tower) {
+      expect(
+        col.sweepSphere(tower.x - 10, tower.y + 2, tower.z, tower.x + 10, tower.y + 2, tower.z, DRONE_RADIUS)
+      ).toBe(true);
+    }
+    col.dispose();
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

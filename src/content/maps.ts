@@ -7,11 +7,13 @@ import {
   abandonedShell,
   archWay,
   box,
+  crane,
   cyl,
   hangar,
   openPavilion,
   spanBridge,
   wallWithOpenings,
+  watchtower,
   type BoxColliderDef,
   type CylinderColliderDef,
   type MapColliderDef,
@@ -185,7 +187,9 @@ const foundryColliders: MapColliderDef[] = [
   ...abandonedShell('fy-abb-e2', 148, 82, 28, 22, 8),
   ...openPavilion('fy-shed-sw', -154, -122, 32, 24, 10, 3, 2),
   ...archWay('fy-arch-n', 82, -126, 26, 8, 20, 16, 14),
-  ...containerRows('fy-fill-e', [160], [118, 134], 90, ['#bf5a2f', '#2f7584', '#d2a52c'])
+  ...containerRows('fy-fill-e', [160], [118, 134], 90, ['#bf5a2f', '#2f7584', '#d2a52c']),
+  ...watchtower('fy-watchtower', -172, 128, 30),
+  ...crane('fy-crane', 168, -132, 90)
 ];
 
 const harborColliders: MapColliderDef[] = [

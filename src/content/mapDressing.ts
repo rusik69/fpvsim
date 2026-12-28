@@ -61,7 +61,24 @@ export interface DressingPlan {
   kinds: Partial<Record<DressingKind, number>>;
 }
 
-export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {};
+export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
+  'foundry-yard': {
+    seed: 4101,
+    keepout: { x: 75, z: 65 },
+    kinds: {
+      warehouse: 2,
+      shed: 3,
+      container: 18,
+      crate: 24,
+      barrel: 16,
+      car: 6,
+      fence: 8,
+      tree: 12,
+      rock: 8,
+      pole: 10
+    }
+  }
+};
 
 const KIND_RADIUS: Record<DressingKind, number> = {
   house: 6,
