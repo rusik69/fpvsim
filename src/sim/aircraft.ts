@@ -15,6 +15,24 @@ export interface SimInput {
   rawThrottle?: number;
 }
 
+export interface FlightEnvironment {
+  windX: number;
+  windY: number;
+  windZ: number;
+  turbulenceX: number;
+  turbulenceY: number;
+  turbulenceZ: number;
+}
+
+export const CALM_ENVIRONMENT: FlightEnvironment = {
+  windX: 0,
+  windY: 0,
+  windZ: 0,
+  turbulenceX: 0,
+  turbulenceY: 0,
+  turbulenceZ: 0
+};
+
 export interface AircraftState {
   position: Vec3;
   velocity: Vec3;
