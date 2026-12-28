@@ -107,6 +107,39 @@ export function createCloudCluster(style: CloudStyle, seed: number): THREE.Buffe
   return merged;
 }
 
+export function wrapSigned(value: number, radius: number): number {
+  const r = Math.abs(radius);
+  if (!Number.isFinite(value) || r <= 0) return 0;
+  const span = r * 2;
+  return ((((value + r) % span) + span) % span) - r;
+}
+
+export function wrapUnitOffset(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return ((value % 1) + 1) % 1;
+}
+
+export function advanceCloudOffset(
+  x: number,
+  z: number,
+  windX: number,
+  windZ: number,
+  dt: number,
+  speed: number,
+  wrapRadius: number
+): { x: number; z: number; textureX: number; textureZ: number } {
+  const len = Math.hypot(windX, windZ);
+  const dirX = len > 1e-6 ? windX / len : 0;
+  const dirZ = len > 1e-6 ? windZ / len : 0;
+  const step = Math.max(0, dt) * speed;
+  return {
+    x: wrapSigned(x + dirX * step, wrapRadius),
+    z: wrapSigned(z + dirZ * step, wrapRadius),
+    textureX: wrapUnitOffset(dirX * step * 0.0008),
+    textureZ: wrapUnitOffset(dirZ * step * 0.0008)
+  };
+}
+
 export function createCloudDeckMaterial(texture: THREE.Texture): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     map: texture,

@@ -28,9 +28,11 @@ import { pylonCrossarms, ruinRubbleOffsets, siloDetailSpec } from './decorMath';
 import { buildGroundPaths } from './GroundPaths';
 import { scatterDensity, treeStyleFor } from './scatterMath';
 import {
+  advanceCloudOffset,
   buildCloudTexture,
   createCloudCluster,
   createCloudDeckMaterial,
+  wrapUnitOffset,
   type CloudStyle
 } from './Clouds';
 
@@ -224,6 +226,16 @@ export class MapVisual {
   private lastSkyTime = 0;
   private lastSkyCamera = new THREE.Vector3();
   private cloudMesh: THREE.Mesh | null = null;
+  private cloudDeckTextures: THREE.Texture[] = [];
+  private cloudShadowMesh: THREE.Mesh | null = null;
+  private cloudDriftX = 0;
+  private cloudDriftZ = 0;
+  private cloudWrapRadius = 100;
+  private cloudOffsetX = 0;
+  private cloudOffsetZ = 0;
+  private lastCloudTick: number | null = null;
+  private windDirX = 0.8;
+  private windDirZ = 0.6;
   private sunDisc: THREE.Mesh | null = null;
   private sunDirection = new THREE.Vector3(0, 1, 0);
   private ceilingGroup: THREE.Group | null = null;
@@ -483,6 +495,8 @@ export class MapVisual {
     const deckTexture2 = this.track(buildCloudTexture(seedBase + 831, 256));
     deckTexture.repeat.set(deckDark ? 2.5 : 3, deckDark ? 2.5 : 3);
     deckTexture2.repeat.set(4, 4);
+    this.cloudDeckTextures.push(deckTexture, deckTexture2);
+    this.cloudWrapRadius = plane ? 1200 : Math.max(70, bounds.x * 0.45);
     const deckColor = style === 'storm' ? '#4a5661' : style === 'overcast' ? '#7d8b96' : '#ffffff';
     const deckWidth = bounds.x * (deckDark ? 3.1 : 2.6);
     const deckDepth = bounds.z * (deckDark ? 3.1 : 2.6);
@@ -516,6 +530,44 @@ export class MapVisual {
     if (deckDark) {
       addDeck(deckTexture2, plane ? -260 : -80, 1.32, deckOpacity * 0.9, 0.55);
     }
+    this.buildCloudShadow(seedBase);
+  }
+
+  private buildCloudShadow(seedBase: number): void {
+    const cloudiness = this.map.render.cloudiness ?? 0;
+    if (cloudiness <= 0 || this.map.render.indoor) return;
+    const terrain = this.map.terrain ?? null;
+    const bounds = this.map.bounds;
+    const plane = this.map.planeOnly === true;
+    const segs = plane ? 32 : 18;
+    const geo = new THREE.PlaneGeometry(bounds.x * 2.1, bounds.z * 2.1, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      pos.setY(i, terrain ? terrain.heightAt(x, z) + 0.3 : 0.3);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    const texture = this.track(buildCloudTexture(seedBase + 1777, 256));
+    texture.repeat.set(plane ? 3 : 2, plane ? 3 : 2);
+    this.cloudDeckTextures.push(texture);
+    const material = new THREE.MeshBasicMaterial({
+      map: texture,
+      color: '#121a20',
+      transparent: true,
+      opacity: 0.12 + cloudiness * 0.15,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    material.name = 'cloud-shadow';
+    const mesh = new THREE.Mesh(this.track(geo), this.track(material));
+    mesh.name = 'cloud-shadow';
+    mesh.renderOrder = 3;
+    mesh.frustumCulled = false;
+    this.cloudShadowMesh = mesh;
+    this.group.add(mesh);
   }
 
   private buildSky(): void {
@@ -863,6 +915,17 @@ export class MapVisual {
     }
   }
 
+  setWind(windX: number, windZ: number): void {
+    const len = Math.hypot(windX, windZ);
+    if (len < 1e-4) {
+      this.windDirX = 0;
+      this.windDirZ = 0;
+    } else {
+      this.windDirX = windX / len;
+      this.windDirZ = windZ / len;
+    }
+  }
+
   /** Keep the sky dome centred on the viewpoint so it never clips at the far plane. */
   setViewpoint(x: number, y: number, z: number): void {
     this.lastSkyCamera.set(x, y, z);
@@ -918,8 +981,35 @@ export class MapVisual {
     for (const surface of this.waterSurfaces) {
       surface.update(timeSec);
     }
-    if (this.cloudMesh) {
-      this.cloudMesh.position.x = Math.sin(timeSec * 0.012) * 140;
+    if (this.cloudDeckTextures.length > 0 || this.cloudMesh || this.cloudShadowMesh) {
+      const previous = this.lastCloudTick;
+      this.lastCloudTick = timeSec;
+      if (previous !== null) {
+        const dt = Math.min(0.25, Math.max(0, timeSec - previous));
+        if (dt > 0) {
+          const speed = this.map.planeOnly ? 32 : 6;
+          const advanced = advanceCloudOffset(
+            this.cloudDriftX,
+            this.cloudDriftZ,
+            this.windDirX,
+            this.windDirZ,
+            dt,
+            speed,
+            this.cloudWrapRadius
+          );
+          this.cloudOffsetX = wrapUnitOffset(this.cloudOffsetX + advanced.textureX);
+          this.cloudOffsetZ = wrapUnitOffset(this.cloudOffsetZ + advanced.textureZ);
+          this.cloudDriftX = advanced.x;
+          this.cloudDriftZ = advanced.z;
+          if (this.cloudMesh) {
+            this.cloudMesh.position.x = advanced.x;
+            this.cloudMesh.position.z = advanced.z;
+          }
+          for (const texture of this.cloudDeckTextures) {
+            texture.offset.set(this.cloudOffsetX, this.cloudOffsetZ);
+          }
+        }
+      }
     }
   }
 

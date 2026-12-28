@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLOUD_PUFF_RANGES,
+  advanceCloudOffset,
   buildCloudTexture,
   cloudPuffCount,
   createCloudCluster,
-  createCloudDeckMaterial
+  createCloudDeckMaterial,
+  wrapSigned,
+  wrapUnitOffset
 } from '../src/render/Clouds';
 
 describe('cloud generators', () => {
@@ -77,6 +80,26 @@ describe('cloud generators', () => {
       geo.dispose();
       again.dispose();
     }
+  });
+
+  it('advances cloud offsets deterministically and wraps them at the radius', () => {
+    expect(wrapSigned(15, 10)).toBeCloseTo(-5, 6);
+    expect(wrapSigned(-15, 10)).toBeCloseTo(5, 6);
+    expect(wrapUnitOffset(1.25)).toBeCloseTo(0.25, 6);
+    expect(wrapUnitOffset(-0.25)).toBeCloseTo(0.75, 6);
+    const still = advanceCloudOffset(2, 3, 0, 0, 1, 6, 10);
+    expect(still.x).toBe(2);
+    expect(still.z).toBe(3);
+    const east = advanceCloudOffset(8, 0, 1, 0, 1, 6, 10);
+    expect(east.x).toBeCloseTo(-6, 6);
+    expect(east.z).toBe(0);
+    expect(east.textureX).toBeGreaterThan(0);
+    const again = advanceCloudOffset(8, 0, 1, 0, 1, 6, 10);
+    expect(again).toEqual(east);
+    const north = advanceCloudOffset(0, 0, 0, -2, 2, 3, 5);
+    expect(north.x).toBe(0);
+    expect(north.z).toBeCloseTo(4, 6);
+    expect(wrapSigned(5, 5)).toBeCloseTo(-5, 6);
   });
 
   it('creates a transparent double-sided cloud deck material', () => {
