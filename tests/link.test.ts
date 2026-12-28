@@ -109,6 +109,43 @@ describe('LinkModel', () => {
     expect(link.state.occluderHits).toBe(0);
   });
 
+  it('attenuates link quality and reports obstruction behind obstacles', () => {
+    const link = new LinkModel(300);
+    link.setHome(0, 0, 0);
+    link.update(0, 20, 2, 0, flatTerrain(), true);
+    const clearQuality = link.state.quality;
+    expect(link.state.occluderHits).toBe(0);
+    expect(link.state.obstruction).toBe(0);
+    expect(link.state.lineOfSight).toBe(true);
+    const rssiClear = link.state.rssiDbm;
+
+    const wall: LinkOccluder = {
+      kind: 'box',
+      x: 10,
+      y: 0,
+      z: 0,
+      width: 2,
+      depth: 8,
+      height: 8,
+      yaw: 0
+    };
+    link.setOccluders([wall]);
+    link.update(0, 20, 2, 0, flatTerrain(), true);
+    expect(link.state.occluderHits).toBe(1);
+    expect(link.state.obstruction).toBeCloseTo(0.45, 6);
+    expect(link.state.obstruction).toBeGreaterThan(0.4);
+    expect(link.state.quality).toBeCloseTo(clearQuality * 0.55, 6);
+    expect(link.state.quality).toBeLessThan(clearQuality * 0.6);
+    expect(link.state.rssiDbm).toBeLessThan(rssiClear);
+    expect(link.state.lineOfSight).toBe(false);
+
+    link.setOccluders([wall, { ...wall, x: 14 }]);
+    link.update(0, 20, 2, 0, flatTerrain(), true);
+    expect(link.state.occluderHits).toBe(2);
+    expect(link.state.obstruction).toBeCloseTo(0.55, 6);
+    expect(link.state.quality).toBeCloseTo(clearQuality * 0.45, 6);
+  });
+
   it('follows range changes and resets', () => {
     const link = new LinkModel(100);
     link.setHome(0, 0, 0);

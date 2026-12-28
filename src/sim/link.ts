@@ -258,7 +258,13 @@ export class LinkModel {
       }
     }
 
-    const quality = Math.max(0, Math.min(1, rangeQuality * (lineOfSight ? 1 : 0.5)));
+    const terrainBlocked = !lineOfSight;
+    const terrainFactor = terrainBlocked ? 0.5 : 1;
+    const obstacleFactor =
+      occluderHits === 0 ? 1 : Math.max(0.2, 0.55 - 0.1 * (occluderHits - 1));
+    const quality = Math.max(0, Math.min(1, rangeQuality * terrainFactor * obstacleFactor));
+    const obstruction = 1 - terrainFactor * obstacleFactor;
+    const lineBlocked = terrainBlocked || occluderHits > 0;
     const rssiDbm = quality > 0 ? -35 - 75 * Math.pow(1 - quality, 1.35) : -120;
     const status: LinkStatus =
       quality <= 0.02
@@ -274,10 +280,10 @@ export class LinkModel {
     this.state.quality = quality;
     this.state.rssiDbm = rssiDbm;
     this.state.distanceM = distanceM;
-    this.state.lineOfSight = lineOfSight;
-    this.state.terrainBlocked = !lineOfSight;
+    this.state.lineOfSight = !lineBlocked;
+    this.state.terrainBlocked = terrainBlocked;
     this.state.occluderHits = occluderHits;
-    this.state.obstruction = 0;
+    this.state.obstruction = obstruction;
     this.state.status = status;
   }
 }
