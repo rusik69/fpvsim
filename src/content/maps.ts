@@ -310,7 +310,9 @@ const metroPlazaColliders: MapColliderDef[] = [
   ...openPavilion('mp-pav-sw', -150, 112, 30, 24, 11, 3, 2),
   ...hangar({ id: 'mp-hall-nw', x: -150, z: -114, width: 30, depth: 24, height: 11, tunnel: 'x', doorWidth: 12, doorHeight: 6 }),
   ...archWay('mp-arch-n', 0, 132, 32, 8, 24, 20, 16),
-  ...abandonedShell('mp-abb-e2', 150, 30, 26, 20, 9)
+  ...abandonedShell('mp-abb-e2', 150, 30, 26, 20, 9),
+  ...watchtower('mp-watchtower-1', -178, 138, 0),
+  ...watchtower('mp-watchtower-2', 172, -142, 90)
 ];
 
 const CEDAR_TREES: [number, number][] = [

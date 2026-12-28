@@ -94,6 +94,22 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       rock: 5,
       pole: 10
     }
+  },
+  'metro-plaza': {
+    seed: 4303,
+    keepout: { x: 70, z: 65 },
+    kinds: {
+      cityBlock: 8,
+      house: 4,
+      shed: 2,
+      crate: 16,
+      barrel: 10,
+      car: 10,
+      tree: 18,
+      hedge: 12,
+      pole: 14,
+      sign: 6
+    }
   }
 };
 
