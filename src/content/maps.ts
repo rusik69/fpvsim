@@ -17,6 +17,7 @@ import {
   type MapColliderDef,
   type MapTag
 } from './structureKit';
+import { buildMapDressing, DETAIL_PLANS } from './mapDressing';
 
 export interface MapRenderSpec {
   groundStyle:
@@ -777,26 +778,75 @@ const tinyFlatColliders: MapColliderDef[] = [
   )
 ];
 
+function dressColliders(
+  id: MapId,
+  base: MapColliderDef[],
+  terrain: TerrainSampler | null
+): MapColliderDef[] {
+  const plan = DETAIL_PLANS[id];
+  if (!plan) return base;
+  return [...base, ...buildMapDressing(id, terrain, base, plan)];
+}
 const foundryTerrain = createTerrain('foundry-yard', foundryColliders);
-const foundryCollidersLifted = liftColliders(foundryColliders, foundryTerrain);
+const foundryCollidersLifted = dressColliders(
+  'foundry-yard',
+  liftColliders(foundryColliders, foundryTerrain),
+  foundryTerrain
+);
 const harborTerrain = createTerrain('harbor-terminal', harborColliders);
-const harborCollidersLifted = liftColliders(harborColliders, harborTerrain);
+const harborCollidersLifted = dressColliders(
+  'harbor-terminal',
+  liftColliders(harborColliders, harborTerrain),
+  harborTerrain
+);
 const metroPlazaTerrain = createTerrain('metro-plaza', metroPlazaColliders);
-const metroPlazaCollidersLifted = liftColliders(metroPlazaColliders, metroPlazaTerrain);
+const metroPlazaCollidersLifted = dressColliders(
+  'metro-plaza',
+  liftColliders(metroPlazaColliders, metroPlazaTerrain),
+  metroPlazaTerrain
+);
 const cedarParkTerrain = createTerrain('cedar-park', cedarParkColliders);
-const cedarParkCollidersLifted = liftColliders(cedarParkColliders, cedarParkTerrain);
+const cedarParkCollidersLifted = dressColliders(
+  'cedar-park',
+  liftColliders(cedarParkColliders, cedarParkTerrain),
+  cedarParkTerrain
+);
 const freightDepotTerrain = createTerrain('freight-depot', freightDepotColliders);
-const freightDepotCollidersLifted = liftColliders(freightDepotColliders, freightDepotTerrain);
+const freightDepotCollidersLifted = dressColliders(
+  'freight-depot',
+  liftColliders(freightDepotColliders, freightDepotTerrain),
+  freightDepotTerrain
+);
 const parkingDeckTerrain = createTerrain('parking-deck', parkingDeckColliders);
-const parkingDeckCollidersLifted = liftColliders(parkingDeckColliders, parkingDeckTerrain);
+const parkingDeckCollidersLifted = dressColliders(
+  'parking-deck',
+  liftColliders(parkingDeckColliders, parkingDeckTerrain),
+  parkingDeckTerrain
+);
 const ruinWorksTerrain = createTerrain('ruin-works', ruinWorksColliders);
-const ruinWorksCollidersLifted = liftColliders(ruinWorksColliders, ruinWorksTerrain);
+const ruinWorksCollidersLifted = dressColliders(
+  'ruin-works',
+  liftColliders(ruinWorksColliders, ruinWorksTerrain),
+  ruinWorksTerrain
+);
 const alpineValleyTerrain = createTerrain('alpine-valley', alpineValleyColliders);
-const alpineValleyCollidersLifted = liftColliders(alpineValleyColliders, alpineValleyTerrain);
+const alpineValleyCollidersLifted = dressColliders(
+  'alpine-valley',
+  liftColliders(alpineValleyColliders, alpineValleyTerrain),
+  alpineValleyTerrain
+);
 const desertMesaTerrain = createTerrain('desert-mesa', desertMesaColliders);
-const desertMesaCollidersLifted = liftColliders(desertMesaColliders, desertMesaTerrain);
+const desertMesaCollidersLifted = dressColliders(
+  'desert-mesa',
+  liftColliders(desertMesaColliders, desertMesaTerrain),
+  desertMesaTerrain
+);
 const villageTerrain = createTerrain('suburb-village', villageColliders);
-const villageCollidersLifted = liftColliders(villageColliders, villageTerrain);
+const villageCollidersLifted = dressColliders(
+  'suburb-village',
+  liftColliders(villageColliders, villageTerrain),
+  villageTerrain
+);
 
 function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
   const layout = PLANE_LAYOUTS[id];
