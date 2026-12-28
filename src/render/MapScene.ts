@@ -14,6 +14,7 @@ import { scaleBoxUv, tileMetersForTag } from './uvMath';
 import {
   chunkGrid,
   createTerrainMaterial,
+  SURFACE_COLORS,
   terrainMeshGrid,
   terrainTileMeters,
   terrainWorldUv
@@ -40,22 +41,6 @@ function mulberry32(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-const SURFACE_COLORS: Record<TerrainSurface, string> = {
-  grass: '#5b7b48',
-  forest: '#3d5c38',
-  rock: '#7c766b',
-  snow: '#e4ebee',
-  sand: '#c6a772',
-  'red-rock': '#9f5b3e',
-  canyon: '#b16d45',
-  farm: '#7f8f4d',
-  asphalt: '#6d7270',
-  urban: '#686d70',
-  dirt: '#8d7659',
-  water: '#2a5663',
-  indoor: '#777772'
-};
 
 const GROUND_SURFACES: Record<MapRenderSpec['groundStyle'], { kind: SurfaceKind; color: string }> = {
   industrial: { kind: 'concrete', color: '#dfe2e0' },

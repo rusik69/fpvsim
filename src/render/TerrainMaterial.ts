@@ -1,5 +1,22 @@
 import * as THREE from 'three';
 import type { MaterialLibrary } from './MaterialLibrary';
+import type { TerrainSurface } from '../sim/terrain';
+
+export const SURFACE_COLORS: Record<TerrainSurface, string> = {
+  grass: '#5b7b48',
+  forest: '#3d5c38',
+  rock: '#7c766b',
+  snow: '#e4ebee',
+  sand: '#c6a772',
+  'red-rock': '#9f5b3e',
+  canyon: '#b16d45',
+  farm: '#7f8f4d',
+  asphalt: '#6d7270',
+  urban: '#686d70',
+  dirt: '#8d7659',
+  water: '#2a5663',
+  indoor: '#777772'
+};
 
 export function terrainTileMeters(planeOnly: boolean): number {
   return planeOnly ? 60 : 12;

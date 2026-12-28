@@ -18,6 +18,15 @@ export interface TerrainDetailSpec {
   warp: number;
 }
 
+export interface TerrainPatchRegion {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  cellSize: number;
+  offsetY: number;
+}
+
 export interface HillFeature {
   kind: 'hill' | 'basin' | 'plateau' | 'crater' | 'berm';
   x: number;
@@ -134,6 +143,7 @@ export interface TerrainRecipe {
   base: number;
   macro: NoiseSpec;
   detail?: TerrainDetailSpec;
+  detailRegion?: TerrainPatchRegion;
   features: TerrainFeature[];
   pads: RecipePad[];
   waters?: TerrainWater[];
