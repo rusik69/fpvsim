@@ -13,6 +13,8 @@ import {
   type DroneClass
 } from '../src/content/aircraft';
 import { AIRCRAFT_IDS, WING_IDS } from '../src/data/constants';
+import { CALM_ENVIRONMENT, createAircraftModel } from '../src/sim/aircraft';
+import { DEFAULT_FLIGHT_TUNING } from '../src/sim/flight';
 import { AircraftIdSchema, DEFAULT_SETTINGS } from '../src/data/schemas';
 
 describe('aircraft catalog', () => {
@@ -39,6 +41,29 @@ describe('aircraft catalog', () => {
     const orderIndices = AIRCRAFT_LIST.map((a) => AIRCRAFT_CLASS_ORDER.indexOf(a.class));
     expect(orderIndices).toEqual([...orderIndices].sort((a, b) => a - b));
     expect(WING_LIST.map((w) => w.id)).toEqual([...WING_IDS]);
+  });
+
+  it('defaults aircraft stepping to calm air with identical results to explicit CALM_ENVIRONMENT', () => {
+    expect(CALM_ENVIRONMENT).toEqual({
+      windX: 0,
+      windY: 0,
+      windZ: 0,
+      turbulenceX: 0,
+      turbulenceY: 0,
+      turbulenceZ: 0
+    });
+    const input = { throttle: 0.6, roll: 0.2, pitch: -0.1, yaw: 0.3 };
+    for (const spec of [getDefaultAircraftSpec(), WING_LIST[0]]) {
+      const legacy = createAircraftModel(spec);
+      const explicit = createAircraftModel(spec);
+      legacy.reset(0, 0, 0, spec.groundClearanceM);
+      explicit.reset(0, 0, 0, spec.groundClearanceM);
+      for (let i = 0; i < 240; i++) {
+        legacy.step(input, 'angle', DEFAULT_FLIGHT_TUNING, 1 / 120, 0.9);
+        explicit.step(input, 'angle', DEFAULT_FLIGHT_TUNING, 1 / 120, 0.9, CALM_ENVIRONMENT);
+      }
+      expect(legacy.state).toEqual(explicit.state);
+    }
   });
 
   it('derives finite positive multirotor physics values from the catalog formulas', () => {

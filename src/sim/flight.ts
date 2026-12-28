@@ -1,6 +1,6 @@
 import type { FlightMode, FlightTuning } from '../data/schemas';
 import { getDefaultMultirotorSpec, type AircraftSpec, type MultirotorSpec } from '../content/aircraft';
-import type { AircraftModel, AircraftState, GroundImpact, SimInput } from './aircraft';
+import { CALM_ENVIRONMENT, type AircraftModel, type AircraftState, type FlightEnvironment, type GroundImpact, type SimInput } from './aircraft';
 export type { SimInput, DroneState, AircraftState } from './aircraft';
 import {
   clamp,
@@ -250,7 +250,14 @@ export class FlightModel implements AircraftModel {
     out.z = (ez / vLen) * mag;
   }
 
-  step(input: SimInput, mode: FlightMode, tuning: FlightTuning, dt: number, powerScale = 1): void {
+  step(
+    input: SimInput,
+    mode: FlightMode,
+    tuning: FlightTuning,
+    dt: number,
+    powerScale = 1,
+    _env: FlightEnvironment = CALM_ENVIRONMENT
+  ): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     const spec = this.spec;

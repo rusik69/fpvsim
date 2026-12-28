@@ -59,7 +59,14 @@ export interface AircraftModel {
   alphaRad: number;
   stalled: boolean;
   launched: boolean;
-  step(input: SimInput, mode: FlightMode, tuning: FlightTuning, dt: number, powerScale?: number): void;
+  step(
+    input: SimInput,
+    mode: FlightMode,
+    tuning: FlightTuning,
+    dt: number,
+    powerScale?: number,
+    env?: FlightEnvironment
+  ): void;
   reset(x: number, z: number, yawDeg: number, y?: number): void;
   setQuaternion(q: Quat): void;
   currentTotalThrust(): number;

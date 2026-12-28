@@ -1,6 +1,6 @@
 import type { FlightMode, FlightTuning } from '../data/schemas';
 import type { WingSpec } from '../content/aircraft';
-import type { AircraftModel, AircraftState, GroundImpact, SimInput } from './aircraft';
+import { CALM_ENVIRONMENT, type AircraftModel, type AircraftState, type FlightEnvironment, type GroundImpact, type SimInput } from './aircraft';
 import { GRAVITY, gyroscopicTorque } from './flight';
 import {
   applyExpo,
@@ -175,7 +175,14 @@ export class WingFlightModel implements AircraftModel {
     this.angleRate.z = clamp((ez / vLen) * mag, -rollCap, rollCap);
   }
 
-  step(input: SimInput, mode: FlightMode, tuning: FlightTuning, dt: number, powerScale = 1): void {
+  step(
+    input: SimInput,
+    mode: FlightMode,
+    tuning: FlightTuning,
+    dt: number,
+    powerScale = 1,
+    _env: FlightEnvironment = CALM_ENVIRONMENT
+  ): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     const spec = this.spec;
