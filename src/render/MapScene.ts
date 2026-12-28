@@ -20,6 +20,7 @@ import {
   terrainWorldUv
 } from './TerrainMaterial';
 import { createWaterSurface, type WaterSurface } from './Water';
+import { createAtmosphereSky, type AtmosphereSky } from './Atmosphere';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -202,6 +203,9 @@ export class MapVisual {
   private shadowsEnabled: boolean;
   private skyRadius = 560;
   private skyMesh: THREE.Mesh | null = null;
+  private atmosphere: AtmosphereSky | null = null;
+  private lastSkyTime = 0;
+  private lastSkyCamera = new THREE.Vector3();
   private cloudMesh: THREE.Mesh | null = null;
   private sunDisc: THREE.Mesh | null = null;
   private sunDirection = new THREE.Vector3(0, 1, 0);
@@ -442,39 +446,10 @@ export class MapVisual {
   private buildSky(): void {
     const render = this.map.render;
     const radius = this.skyRadius;
-    const geo = this.track(new THREE.SphereGeometry(radius, 32, 20));
-    const pos = geo.getAttribute('position');
-    const colors = new Float32Array(pos.count * 3);
-    const zenith = new THREE.Color(render.skyTop);
-    const upper = new THREE.Color(render.skyUpper);
-    const horizon = new THREE.Color(render.skyHorizon);
-    const lower = new THREE.Color(render.skyLower);
-    const tmp = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const h = pos.getY(i) / radius;
-      if (h <= 0) {
-        tmp.copy(horizon).lerp(lower, Math.min(1, -h * 4));
-      } else {
-        tmp.copy(horizon).lerp(upper, Math.min(1, h / 0.22));
-        tmp.lerp(zenith, Math.min(1, Math.max(0, (h - 0.18) / 0.6)));
-      }
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mat = this.materials.createBasicMaterial({
-      vertexColors: true,
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-      toneMapped: false
-    });
-    const sky = new THREE.Mesh(geo, mat);
-    sky.frustumCulled = false;
-    sky.renderOrder = -10;
-    this.skyMesh = sky;
-    this.group.add(sky);
+    const atmosphere = createAtmosphereSky(render, radius);
+    this.atmosphere = atmosphere;
+    this.skyMesh = atmosphere.mesh;
+    this.group.add(atmosphere.mesh);
     if (render.sunDisc) {
       const discRadius = radius * (this.map.planeOnly ? 0.03 : 0.042);
       const discGeo = this.track(new THREE.CircleGeometry(discRadius, 40));
@@ -805,7 +780,8 @@ export class MapVisual {
 
   /** Keep the sky dome centred on the viewpoint so it never clips at the far plane. */
   setViewpoint(x: number, y: number, z: number): void {
-    if (this.skyMesh) this.skyMesh.position.set(x, y, z);
+    this.lastSkyCamera.set(x, y, z);
+    if (this.atmosphere) this.atmosphere.update(this.lastSkyTime, this.lastSkyCamera);
     if (this.sunDisc) {
       this.sunDisc.position.set(
         x + this.sunDirection.x * this.skyRadius * 0.92,
@@ -830,6 +806,8 @@ export class MapVisual {
   }
 
   tick(timeSec: number): void {
+    this.lastSkyTime = timeSec;
+    this.atmosphere?.update(timeSec, this.lastSkyCamera);
     for (const rotor of this.windRotors) {
       rotor.group.rotation.z = rotor.phase + timeSec * rotor.speed;
     }
@@ -1897,6 +1875,8 @@ export class MapVisual {
 
   dispose(): void {
     this.scene.remove(this.group);
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     for (const surface of this.waterSurfaces) surface.dispose();
     this.waterSurfaces = [];
     for (const point of this.pointLights) {
