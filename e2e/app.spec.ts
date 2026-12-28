@@ -564,6 +564,9 @@ test.describe('ROTORFIELD core flows', () => {
     await setRange('#flight-roll-rate', '900');
     await page.locator('#weather-wind').uncheck();
     await page.locator('#weather-turbulence').uncheck();
+    await page.getByRole('tab', { name: 'Video' }).click();
+    await expect(page.getByTestId('video-signal-mode')).toHaveValue('digital');
+    await page.getByTestId('video-signal-mode').selectOption('ntsc');
     await page.getByRole('tab', { name: 'Audio' }).click();
     await setRange('#audio-master', '55');
     await page.waitForFunction(() => {
@@ -572,7 +575,8 @@ test.describe('ROTORFIELD core flows', () => {
         s.flight?.rollPitchRate === 900 &&
         s.audio?.master === 55 &&
         s.weather?.wind === false &&
-        s.weather?.turbulence === false
+        s.weather?.turbulence === false &&
+        s.video?.signalMode === 'ntsc'
       );
     });
     await page.reload({ waitUntil: 'networkidle' });
@@ -582,11 +586,15 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.locator('#flight-roll-rate')).toHaveValue('900');
     await expect(page.locator('#weather-wind')).not.toBeChecked();
     await expect(page.locator('#weather-turbulence')).not.toBeChecked();
+    await page.getByRole('tab', { name: 'Video' }).click();
+    await expect(page.getByTestId('video-signal-mode')).toHaveValue('ntsc');
     await page.getByRole('button', { name: 'Reset Settings' }).click();
     await page.getByRole('tab', { name: 'Flight' }).click();
     await expect(page.locator('#flight-roll-rate')).toHaveValue('800');
     await expect(page.locator('#weather-wind')).toBeChecked();
     await expect(page.locator('#weather-turbulence')).toBeChecked();
+    await page.getByRole('tab', { name: 'Video' }).click();
+    await expect(page.getByTestId('video-signal-mode')).toHaveValue('digital');
     await page.getByRole('tab', { name: 'Controls' }).click();
     await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
     const profileCount = await page.evaluate(() => JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]').length);

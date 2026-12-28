@@ -42,7 +42,7 @@ export const LOW_SETTINGS = {
     aircraftId: 'geprc-vapor-d5'
   },
   camera: { mode: 'fpv', fov: 90, tilt: 25, chaseDistance: 3 },
-  video: { quality: 'low', renderScale: 50, shadows: false, antialias: false, dprCap: 1 },
+  video: { signalMode: 'digital', quality: 'low', renderScale: 50, shadows: false, antialias: false, dprCap: 1 },
   display: { hudHints: true, sticks: true, gateMarker: true, osd: true },
   audio: { master: 70, motors: 60, cues: 60, muted: false }
 };

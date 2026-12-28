@@ -532,8 +532,25 @@ export function SettingsModal() {
                 onChange={(e) => setVideo({ renderScale: Number(e.target.value) })}
               />
             </Field>
+            <Field
+              label="Signal mode"
+              htmlFor="video-signal-mode"
+              hint="Digital is a clean HD link. NTSC analog adds scanlines, chroma bleed and weak-signal noise."
+            >
+              <select
+                id="video-signal-mode"
+                data-testid="video-signal-mode"
+                value={settings.video.signalMode}
+                onChange={(e) =>
+                  setVideo({ signalMode: e.target.value as Settings['video']['signalMode'] })
+                }
+              >
+                <option value="digital">Digital — clean HD link</option>
+                <option value="ntsc">NTSC analog — low quality</option>
+              </select>
+            </Field>
             <Toggle id="video-shadows" label="Shadows" checked={settings.video.shadows} onChange={(v) => setVideo({ shadows: v })} />
-            <p className="field-hint">No post-processing is used. WebGL2 is required.</p>
+            <p className="field-hint">Signal processing applies live. WebGL2 is required.</p>
           </div>
         ) : null}
 

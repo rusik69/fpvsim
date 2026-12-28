@@ -285,6 +285,7 @@ export class Game {
       this.drone = createAircraftVisual(this.droneSpec);
       this.scene.add(this.drone.group);
       this.hud = new Hud(this.container);
+      this.applySignalMode();
       if (this.request.kind === 'school') {
         this.setupLessonPanel();
       }
@@ -340,6 +341,7 @@ export class Game {
         this.recreateRenderer();
       }
     }
+    this.applySignalMode();
     if (prev.camera.mode !== settings.camera.mode) {
       this.camSnapPending = true;
       this.mapVisual?.setCameraMode(settings.camera.mode);
@@ -544,7 +546,7 @@ export class Game {
     try {
       this.signalPipeline?.dispose();
       this.signalPipeline = new SignalPipeline(this.renderer);
-      this.signalPipeline.setMode('digital');
+      this.signalPipeline.setMode(this.settings.video.signalMode ?? 'digital');
       this.signalPipeline.setSize(
         this.viewportWidth,
         this.viewportHeight,
@@ -575,6 +577,13 @@ export class Game {
       const message = err instanceof Error ? err.message : String(err);
       this.callbacks.onFatal?.(`WebGL2 renderer could not be recreated. ${message}`, 'webgl');
     }
+  }
+
+  private applySignalMode(): void {
+    const mode = this.settings.video.signalMode ?? 'digital';
+    this.container.dataset.signalMode = mode;
+    if (this.hud) this.hud.root.dataset.signalMode = mode;
+    this.signalPipeline?.setMode(mode);
   }
 
   private applyExposure(): void {

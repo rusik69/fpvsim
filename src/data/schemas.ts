@@ -227,6 +227,8 @@ export type LessonProgress = z.infer<typeof LessonProgressSchema>;
 export const SchoolProgressSchema = z.record(LessonIdSchema, LessonProgressSchema);
 
 export const QualitySchema = z.enum(['low', 'medium', 'high']);
+export const SignalModeSchema = z.enum(['digital', 'ntsc']);
+export type SignalModeSetting = z.infer<typeof SignalModeSchema>;
 export type Quality = z.infer<typeof QualitySchema>;
 export const CameraModeSchema = z.enum(['fpv', 'chase', 'ground', 'overview']);
 export type CameraMode = z.infer<typeof CameraModeSchema>;
@@ -260,6 +262,7 @@ export const SettingsSchema = z.object({
     chaseDistance: FINITE.min(1).max(8)
   }),
   video: z.object({
+    signalMode: SignalModeSchema.default('digital'),
     quality: QualitySchema,
     renderScale: FINITE.min(50).max(125),
     shadows: z.boolean(),
@@ -294,7 +297,14 @@ export const DEFAULT_SETTINGS: Settings = {
     aircraftId: DEFAULT_AIRCRAFT_ID
   },
   camera: { mode: 'fpv', fov: 90, tilt: 25, chaseDistance: 3 },
-  video: { quality: 'medium', renderScale: 100, shadows: true, antialias: true, dprCap: 2 },
+  video: {
+    signalMode: 'digital',
+    quality: 'medium',
+    renderScale: 100,
+    shadows: true,
+    antialias: true,
+    dprCap: 2
+  },
   display: { hudHints: true, sticks: true, gateMarker: true, osd: true },
   audio: { master: 70, motors: 60, cues: 60, muted: false }
 };

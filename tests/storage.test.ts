@@ -71,14 +71,18 @@ describe('SafeStorage', () => {
     expect(s.warning).toContain('Settings');
   });
 
-  it('defaults weather settings for legacy stored settings', () => {
+  it('defaults weather and signal mode settings for legacy stored settings', () => {
     const backend = new FakeStorage();
-    const legacy = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, unknown>;
+    const legacy = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, unknown> & {
+      video: Record<string, unknown>;
+    };
     delete legacy.weather;
+    delete legacy.video.signalMode;
     backend.map.set(STORAGE_KEYS.settings, JSON.stringify(legacy));
     const s = new SafeStorage(backend);
     const read = s.readSettings();
     expect(read.weather).toEqual({ wind: true, turbulence: true });
+    expect(read.video.signalMode).toBe('digital');
     expect(s.warning).toBeNull();
   });
 
