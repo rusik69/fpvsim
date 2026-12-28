@@ -311,6 +311,9 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByTestId('hud-prompt')).toHaveText('Arm with throttle low');
     const altAfter = parseFloat(await hudText(page, 'hud-altitude'));
     expect(altAfter).toBeLessThan(0.05);
+    await page.keyboard.press('F3');
+    await expect(page.getByTestId('hud-debug')).toContainText('link q=');
+    await expect(page.getByTestId('hud-debug')).toContainText('signal=digital');
     await assertCleanDiagnostics(diag);
   });
 
