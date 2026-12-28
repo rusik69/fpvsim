@@ -175,6 +175,23 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       rock: 20,
       pole: 6
     }
+  },
+  'alpine-valley': {
+    seed: 4808,
+    keepout: { x: 370, z: 290 },
+    kinds: {
+      chalet: 10,
+      barn: 5,
+      shed: 3,
+      silo: 4,
+      fence: 12,
+      crate: 12,
+      barrel: 8,
+      car: 4,
+      tree: 90,
+      rock: 24,
+      pole: 8
+    }
   }
 };
 
