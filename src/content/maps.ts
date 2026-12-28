@@ -6,6 +6,7 @@ import { PLANE_LAYOUTS, villageHouseSpecs, type PlaneMapId } from './planeLayout
 import {
   abandonedShell,
   archWay,
+  barn,
   box,
   crane,
   cyl,
@@ -1045,6 +1046,12 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
       box('riverlands-bridge-rail-a', -920, 494.2, 380, 0.5, 1.2, 'bridge', { y: 16.4 }),
       box('riverlands-bridge-rail-b', -920, 505.8, 380, 0.5, 1.2, 'bridge', { y: 16.4 })
     );
+    layout.villages.slice(0, 4).forEach((v, i) => {
+      out.push(
+        ...silo(`riverlands-farmstead-${i}-silo`, v.x + 42, v.z + 28, 0),
+        ...barn(`riverlands-farmstead-${i}-barn`, v.x - 48, v.z - 28, 90)
+      );
+    });
   }
   return out;
 }

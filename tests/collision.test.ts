@@ -377,6 +377,17 @@ describe('Rapier static collision queries', () => {
     expect(map.colliders.some((c) => Math.abs(c.x - 2300) < 20 && Math.abs(c.z + 2300) < 20 && c.id.includes('pavilion'))).toBe(true);
   });
 
+  it('adds Riverlands villages, forests and farmsteads', () => {
+    const map = getMapDef('riverlands');
+    const terrain = map.terrain!;
+    expect(terrain.waterAt(2800, 2500)).toBeNull();
+    expect(terrain.waterAt(-2900, -2200)).toBeNull();
+    expect(map.colliders.filter((c) => c.id.includes('riverlands-farmstead-') && c.id.endsWith('-silo-body')).length).toBe(4);
+    expect(map.colliders.filter((c) => c.id.includes('riverlands-farmstead-') && c.id.endsWith('-barn-body')).length).toBe(4);
+    expect(map.colliders.some((c) => Math.abs(c.x - 2800) < 20 && Math.abs(c.z - 2500) < 20 && c.id.includes('pavilion'))).toBe(true);
+    expect(map.colliders.some((c) => Math.abs(c.x + 2900) < 20 && Math.abs(c.z + 2200) < 20 && c.id.includes('pavilion'))).toBe(true);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

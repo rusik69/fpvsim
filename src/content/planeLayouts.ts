@@ -97,13 +97,17 @@ export const PLANE_LAYOUTS: Record<PlaneMapId, PlaneLayout> = {
       { x: 940, z: -940, radius: 200, count: 14, style: 'farm' },
       { x: 1120, z: 940, radius: 190, count: 12, style: 'farm' },
       { x: 2360, z: -220, radius: 220, count: 14, style: 'farm' },
-      { x: -2440, z: 520, radius: 240, count: 16, style: 'farm' }
+      { x: -2440, z: 520, radius: 240, count: 16, style: 'farm' },
+      { x: 2800, z: 2500, radius: 180, count: 12, style: 'farm' },
+      { x: -2900, z: -2200, radius: 170, count: 11, style: 'farm' }
     ],
     forests: [
       { x: 1940, z: 1680, radius: 660, count: 86, minHeight: 15, maxHeight: 27 },
       { x: -2680, z: -1680, radius: 780, count: 100, minHeight: 15, maxHeight: 29 },
       { x: 640, z: -2460, radius: 700, count: 82, minHeight: 14, maxHeight: 26 },
-      { x: -1860, z: 2240, radius: 600, count: 68, minHeight: 14, maxHeight: 25 }
+      { x: -1860, z: 2240, radius: 600, count: 68, minHeight: 14, maxHeight: 25 },
+      { x: 2600, z: -2500, radius: 800, count: 110, minHeight: 15, maxHeight: 28 },
+      { x: -2600, z: 2600, radius: 750, count: 100, minHeight: 15, maxHeight: 27 }
     ],
     landmarks: [
       { kind: 'turbine', x: 3060, z: -1480, height: 90 },
