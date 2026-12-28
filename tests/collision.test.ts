@@ -366,6 +366,17 @@ describe('Rapier static collision queries', () => {
     expect(map.colliders.some((c) => Math.abs(c.x - 2100) < 20 && Math.abs(c.z - 2800) < 20 && c.id.includes('pavilion'))).toBe(true);
   });
 
+  it('adds Canyon Coast villages, bridge and rock field without water conflicts', () => {
+    const map = getMapDef('canyon-coast');
+    const terrain = map.terrain!;
+    expect(map.colliders.filter((c) => c.id.startsWith('canyon-crag-')).length).toBe(20);
+    expect(map.colliders.some((c) => c.id === 'canyon-coast-bridge-2-deck')).toBe(true);
+    expect(terrain.waterAt(-1228, -2400)).toBeNull();
+    expect(terrain.waterAt(-972, -2400)).toBeNull();
+    expect(map.colliders.some((c) => Math.abs(c.x + 2600) < 20 && Math.abs(c.z - 2400) < 20 && c.id.includes('pavilion'))).toBe(true);
+    expect(map.colliders.some((c) => Math.abs(c.x - 2300) < 20 && Math.abs(c.z + 2300) < 20 && c.id.includes('pavilion'))).toBe(true);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

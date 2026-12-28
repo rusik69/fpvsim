@@ -78,7 +78,9 @@ export const PLANE_LAYOUTS: Record<PlaneMapId, PlaneLayout> = {
     villages: [
       { x: 1160, z: 720, radius: 210, count: 12, style: 'adobe' },
       { x: -1360, z: 1040, radius: 190, count: 10, style: 'adobe' },
-      { x: 1680, z: -820, radius: 200, count: 10, style: 'adobe' }
+      { x: 1680, z: -820, radius: 200, count: 10, style: 'adobe' },
+      { x: -2600, z: 2400, radius: 170, count: 10, style: 'adobe' },
+      { x: 2300, z: -2300, radius: 160, count: 9, style: 'adobe' }
     ],
     forests: [],
     landmarks: [

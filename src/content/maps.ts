@@ -1017,8 +1017,28 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
     out.push(
       box('canyon-coast-bridge', -1080, 0, 400, 14, 1.5, 'bridge', { y: 26 }),
       box('canyon-coast-bridge-rail-a', -1080, -6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 }),
-      box('canyon-coast-bridge-rail-b', -1080, 6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 })
+      box('canyon-coast-bridge-rail-b', -1080, 6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 }),
+      ...spanBridge('canyon-coast-bridge-2', -1100, -2400, 260, 14, 24, 1.5, 24)
     );
+    let cragSeed = 0x4343;
+    const cragRnd = (): number => {
+      cragSeed = (Math.imul(cragSeed, 1664525) + 1013904223) >>> 0;
+      return cragSeed / 4294967296;
+    };
+    let placed = 0;
+    let tries = 0;
+    while (placed < 20 && tries < 800) {
+      tries++;
+      const cx = -3400 + cragRnd() * 6800;
+      const cz = -3600 + cragRnd() * 5100;
+      if (Math.abs(cx) < 450 && Math.abs(cz) < 1200) continue;
+      if (layout.villages.some((v) => Math.hypot(cx - v.x, cz - v.z) <= v.radius + 100)) continue;
+      if (Math.abs(cx + 1100) < 180 && Math.abs(cz + 2400) < 60) continue;
+      const radius = 10 + cragRnd() * 12;
+      const height = 30 + cragRnd() * 55;
+      out.push(cyl(`canyon-crag-${placed}`, cx, cz, radius, height, 'rock'));
+      placed++;
+    }
   } else if (id === 'riverlands') {
     out.push(
       box('riverlands-bridge', -920, 500, 380, 12, 1.4, 'bridge', { y: 15 }),
