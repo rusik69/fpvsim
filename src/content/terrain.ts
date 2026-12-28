@@ -538,10 +538,12 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   riverlands: {
     base: 20,
     macro: { amp: 5.5, wavelength: 1300, octaves: 2 },
+    detail: { amp: 16, wavelength: 520, octaves: 4, ridged: false, warp: 0.3 },
     features: [
       { kind: 'hill', x: -3500, z: 0, rx: 600, rz: 2600, height: 65 },
       { kind: 'hill', x: 3500, z: 0, rx: 600, rz: 2600, height: 60 },
-      { kind: 'hill', x: 0, z: -4400, rx: 3000, rz: 500, height: 45 }
+      { kind: 'hill', x: 0, z: -4400, rx: 3000, rz: 500, height: 45 },
+      { kind: 'hill', x: 2800, z: 3200, rx: 700, rz: 400, height: 38 }
     ],
     pads: [
       planeAirfieldPad('riverlands'),
