@@ -77,6 +77,23 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       rock: 8,
       pole: 10
     }
+  },
+  'harbor-terminal': {
+    seed: 4202,
+    keepout: { x: 70, z: 65 },
+    kinds: {
+      warehouse: 2,
+      shed: 2,
+      crane: 2,
+      container: 20,
+      crate: 18,
+      barrel: 14,
+      car: 4,
+      fence: 6,
+      tree: 8,
+      rock: 5,
+      pole: 10
+    }
   }
 };
 

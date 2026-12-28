@@ -276,7 +276,9 @@ const harborColliders: MapColliderDef[] = [
   ...openPavilion('ht-shed-sw', -158, -30, 28, 22, 10, 3, 2),
   ...openPavilion('ht-shed-se', 112, 130, 26, 20, 10, 2, 2),
   ...archWay('ht-arch-w', -142, 132, 30, 8, 22, 20, 15),
-  ...containerRows('ht-fill-e', [152, 155.2], [32, 46, 60], 90, ['#2f7a7a', '#a44d2c', '#375d77', '#c08b2e'])
+  ...containerRows('ht-fill-e', [152, 155.2], [32, 46, 60], 90, ['#2f7a7a', '#a44d2c', '#375d77', '#c08b2e']),
+  ...crane('ht-cargo-crane-1', -168, 112, 0),
+  ...crane('ht-cargo-crane-2', 158, 118, 90)
 ];
 
 const metroPlazaColliders: MapColliderDef[] = [

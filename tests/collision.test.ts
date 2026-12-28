@@ -297,6 +297,18 @@ describe('Rapier static collision queries', () => {
     col.dispose();
   });
 
+  it('dresses Harbor Terminal without placing colliders in water', () => {
+    const map = getMapDef('harbor-terminal');
+    const terrain = map.terrain!;
+    const dressed = map.colliders.filter((c) => c.id.startsWith('harbor-terminal-dress-'));
+    expect(dressed.length).toBeGreaterThan(20);
+    for (const col of dressed) {
+      expect(terrain.waterAt(col.x, col.z)).toBeNull();
+    }
+    expect(map.colliders.some((c) => c.id.startsWith('ht-cargo-crane-1-'))).toBe(true);
+    expect(map.colliders.some((c) => c.id.startsWith('ht-cargo-crane-2-'))).toBe(true);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);
