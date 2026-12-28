@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { QUALITY_PRESETS } from '../src/data/schemas';
 import { MAP_DEFS } from '../src/content/maps';
+import {
+  shadowCameraRange,
+  shadowTexelSize,
+  snapToShadowTexel
+} from '../src/render/shadowMath';
 
 describe('renderer quality coupling', () => {
   it('maps quality presets to texture sizes and shadow budgets', () => {
@@ -12,6 +17,25 @@ describe('renderer quality coupling', () => {
     expect(QUALITY_PRESETS.high.shadowMapSize).toBeGreaterThan(
       QUALITY_PRESETS.medium.shadowMapSize
     );
+  });
+
+  it('snaps shadow targets to the texel grid and tightens the camera range', () => {
+    const texel = shadowTexelSize(110, 2048);
+    expect(texel).toBeCloseTo(220 / 2048, 8);
+    const snapped = snapToShadowTexel(12.345, 110, 2048);
+    expect(Math.abs(snapped - 12.345)).toBeLessThanOrEqual(texel / 2 + 1e-9);
+    expect(snapped / texel).toBeCloseTo(Math.round(snapped / texel), 6);
+    const neg = snapToShadowTexel(-7.7, 100, 100);
+    expect(neg / 2).toBeCloseTo(Math.round(neg / 2), 6);
+
+    const range = shadowCameraRange({ x: 140, z: 120 }, 180, 110);
+    expect(range.near).toBeGreaterThanOrEqual(1);
+    expect(range.near).toBeGreaterThan(10);
+    expect(range.far).toBeGreaterThan(range.near);
+    expect(range.far).toBeLessThan(180 + 110 * 2);
+    const plane = shadowCameraRange({ x: 5000, z: 5000 }, 700, 420);
+    expect(plane.near).toBeGreaterThanOrEqual(1);
+    expect(plane.far).toBeLessThan(700 + 420 * 2);
   });
 
   it('exposes a default exposure of 1.08 on maps without an override', () => {

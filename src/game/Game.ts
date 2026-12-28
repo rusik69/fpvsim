@@ -556,6 +556,8 @@ export class Game {
     if (!this.renderer) return;
     const v = this.settings.video;
     this.renderer.shadowMap.enabled = v.shadows;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.needsUpdate = true;
     this.mapVisual?.setShadows(v.shadows, shadowMapSizeFor(v.quality));
     this.applyExposure();
     this.handleResize();

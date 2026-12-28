@@ -21,6 +21,7 @@ import {
 } from './TerrainMaterial';
 import { createWaterSurface, type WaterSurface } from './Water';
 import { createAtmosphereSky, type AtmosphereSky } from './Atmosphere';
+import { shadowCameraRange, snapToShadowTexel } from './shadowMath';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -200,6 +201,7 @@ export class MapVisual {
   readonly materials: MaterialLibrary;
   private scene: THREE.Scene;
   private shadowSize: number;
+  private shadowExtent = 110;
   private shadowsEnabled: boolean;
   private skyRadius = 560;
   private skyMesh: THREE.Mesh | null = null;
@@ -249,9 +251,11 @@ export class MapVisual {
     this.sun.shadow.camera.right = extent;
     this.sun.shadow.camera.top = extent;
     this.sun.shadow.camera.bottom = -extent;
-    this.sun.shadow.camera.near = 10;
+    this.shadowExtent = extent;
     const sunDistance = Math.hypot(render.sunPos[0], render.sunPos[1], render.sunPos[2]);
-    this.sun.shadow.camera.far = render.shadowFollow ? sunDistance + extent * 2 : extent * 3;
+    const shadowRange = shadowCameraRange(this.map.bounds, sunDistance, extent);
+    this.sun.shadow.camera.near = shadowRange.near;
+    this.sun.shadow.camera.far = shadowRange.far;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.035;
     this.skyRadius = Math.max(560, render.skyRadius ?? render.fogFar * 1.8);
@@ -794,9 +798,11 @@ export class MapVisual {
 
   setShadowFocus(x: number, y: number, z: number): void {
     if (!this.map.render.shadowFollow) return;
+    const snapX = snapToShadowTexel(x, this.shadowExtent, this.shadowSize);
+    const snapZ = snapToShadowTexel(z, this.shadowExtent, this.shadowSize);
     const [sx, sy, sz] = this.map.render.sunPos;
-    this.sun.position.set(x + sx, y + sy, z + sz);
-    this.sun.target.position.set(x, y, z);
+    this.sun.position.set(snapX + sx, y + sy, snapZ + sz);
+    this.sun.target.position.set(snapX, y, snapZ);
     this.sun.target.updateMatrixWorld();
   }
 
