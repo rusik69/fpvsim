@@ -57,7 +57,23 @@ export interface DuneFeature {
   angle?: number;
 }
 
-export type TerrainFeature = HillFeature | RidgeFeature | CanyonFeature | DuneFeature;
+export interface MountainFeature {
+  kind: 'mountain';
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+  height: number;
+  sharpness: number;
+  erosion: number;
+}
+
+export type TerrainFeature =
+  | HillFeature
+  | RidgeFeature
+  | CanyonFeature
+  | DuneFeature
+  | MountainFeature;
 
 export interface WaterEllipse {
   kind: 'ellipse';
@@ -451,6 +467,34 @@ function hashString(value: string): number {
   return h >>> 0;
 }
 
+export function terrainSeed(mapId: MapId): number {
+  return hashString(mapId);
+}
+
+export function mountainFeatureHeight(
+  feature: MountainFeature,
+  x: number,
+  z: number,
+  seed: number,
+  featureIndex: number
+): number {
+  const dx = (x - feature.x) / feature.rx;
+  const dz = (z - feature.z) / feature.rz;
+  const d = Math.hypot(dx, dz);
+  if (d >= 1) return 0;
+  const profile = Math.pow(1 - d, feature.sharpness);
+  const ridge =
+    ridgedFbm2(
+      x / (feature.rx * 0.22),
+      z / (feature.rz * 0.22),
+      seed + featureIndex * 101,
+      3
+    ) *
+      2 -
+    1;
+  return Math.max(0, feature.height * profile * (1 + feature.erosion * ridge));
+}
+
 function hash2(ix: number, iz: number, seed: number): number {
   let h = Math.imul(ix | 0, 374761393) + Math.imul(iz | 0, 668265263) + Math.imul(seed | 0, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -629,6 +673,8 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
         const along = (x - f.x) * ca + (z - f.z) * sa;
         const wave = 0.5 + 0.5 * Math.sin((along / f.wavelength) * Math.PI * 2);
         h += f.height * smoothFalloff(r2) * wave;
+      } else if (f.kind === 'mountain') {
+        h += mountainFeatureHeight(f, x, z, seed, i);
       }
     }
     return h;

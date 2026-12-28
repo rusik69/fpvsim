@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_DEFS } from '../src/content/maps';
-import { createTerrain, TERRAIN_RECIPES } from '../src/content/terrain';
+import {
+  createTerrain,
+  mountainFeatureHeight,
+  TERRAIN_RECIPES,
+  terrainSeed,
+  type MountainFeature
+} from '../src/content/terrain';
+import { ridgedFbm2 } from '../src/render/textureMath';
 import { MAP_IDS } from '../src/data/schemas';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
@@ -116,6 +123,56 @@ describe('terrain detail', () => {
     } finally {
       if (original === undefined) delete recipe.detail;
       else recipe.detail = original;
+    }
+  });
+});
+
+describe('mountain features', () => {
+  it('adds a ridged radial peak with exact center height and zero beyond radius', () => {
+    const original = TERRAIN_RECIPES['foundry-yard'];
+    const feature: MountainFeature = {
+      kind: 'mountain',
+      x: 10,
+      z: -20,
+      rx: 100,
+      rz: 80,
+      height: 80,
+      sharpness: 1.5,
+      erosion: 0.3
+    };
+    try {
+      TERRAIN_RECIPES['foundry-yard'] = {
+        base: 0,
+        macro: { amp: 0, wavelength: 100, octaves: 1 },
+        features: [feature],
+        pads: [],
+        surface: { default: 'rock' }
+      };
+      const sampler = createTerrain('foundry-yard', [])!;
+      const seed = terrainSeed('foundry-yard');
+      const ridge =
+        ridgedFbm2(
+          feature.x / (feature.rx * 0.22),
+          feature.z / (feature.rz * 0.22),
+          seed,
+          3
+        ) *
+          2 -
+        1;
+      const expectedCenter = feature.height * (1 + feature.erosion * ridge);
+      expect(mountainFeatureHeight(feature, feature.x, feature.z, seed, 0)).toBeCloseTo(
+        expectedCenter,
+        8
+      );
+      expect(sampler.heightAt(feature.x, feature.z)).toBeCloseTo(expectedCenter, 6);
+      expect(sampler.heightAt(feature.x + 120, feature.z)).toBeCloseTo(0, 9);
+      expect(sampler.heightAt(feature.x + 100, feature.z)).toBeCloseTo(0, 9);
+      const inside = sampler.heightAt(feature.x + 99.9, feature.z);
+      const outside = sampler.heightAt(feature.x + 100.1, feature.z);
+      expect(Number.isFinite(inside)).toBe(true);
+      expect(Math.abs(inside - outside)).toBeLessThan(0.05);
+    } finally {
+      TERRAIN_RECIPES['foundry-yard'] = original;
     }
   });
 });
