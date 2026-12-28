@@ -376,10 +376,31 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'desert-mesa': {
     base: 2,
     macro: { amp: 2.5, wavelength: 150, octaves: 3 },
+    detail: { amp: 2.2, wavelength: 90, octaves: 4, ridged: true, warp: 0.3 },
     features: [
       { kind: 'hill', x: -660, z: 100, rx: 150, rz: 360, height: 18 },
       { kind: 'hill', x: 660, z: -50, rx: 130, rz: 420, height: 20 },
-      { kind: 'berm', x: 0, z: 535, rx: 560, rz: 70, height: 14 }
+      { kind: 'berm', x: 0, z: 535, rx: 560, rz: 70, height: 14 },
+      {
+        kind: 'mountain',
+        x: -520,
+        z: -420,
+        rx: 120,
+        rz: 150,
+        height: 65,
+        sharpness: 1.8,
+        erosion: 0.5
+      },
+      {
+        kind: 'mountain',
+        x: 560,
+        z: 360,
+        rx: 130,
+        rz: 140,
+        height: 70,
+        sharpness: 1.8,
+        erosion: 0.5
+      }
     ],
     pads: [{ kind: 'rect', minX: -45, maxX: 45, minZ: -290, maxZ: 20, y: 2, blend: 16, priority: 0 }],
     surface: { default: 'sand', rockSlopeRad: 0.47, rockSurface: 'red-rock' }
