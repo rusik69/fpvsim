@@ -300,11 +300,13 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'freight-depot': {
     base: 0,
     macro: { amp: 0.7, wavelength: 85, octaves: 2 },
+    detail: { amp: 0.65, wavelength: 38, octaves: 3, ridged: true, warp: 0.22 },
     features: [
       { kind: 'ridge', points: [[-172, -100], [-172, 0], [-172, 100]], width: 13, height: 7 },
       { kind: 'ridge', points: [[172, -100], [172, 0], [172, 100]], width: 13, height: 6 },
       { kind: 'berm', x: 0, z: 136, rx: 130, rz: 10, height: 5 },
-      { kind: 'berm', x: -60, z: -135, rx: 35, rz: 9, height: 4 }
+      { kind: 'berm', x: -60, z: -135, rx: 35, rz: 9, height: 4 },
+      { kind: 'berm', x: 120, z: -115, rx: 45, rz: 10, height: 4 }
     ],
     pads: [{ kind: 'ellipse', x: 0, z: 0, rx: 5.5, rz: 5.5, blend: 8, priority: 0 }],
     surface: { default: 'asphalt', rockSlopeRad: 0.62, rockSurface: 'dirt' }
