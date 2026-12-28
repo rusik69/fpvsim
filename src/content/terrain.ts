@@ -585,7 +585,7 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
   const surfaceRules = recipe.surface;
   const rockSlopeRad = surfaceRules.rockSlopeRad ?? 0.5585;
   const rockSurface = surfaceRules.rockSurface ?? 'rock';
-  const macroEps = Math.max(1, recipe.macro.wavelength * 0.01);
+  const slopeEps = 0.5;
 
   const rawElevation = (x: number, z: number): number => {
     let h = recipe.base + macroNoise(x, z, recipe.macro, seed);
@@ -860,13 +860,14 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
   };
 
   const slopeRadAt = (x: number, z: number): number => {
-    const dx = (heightAt(x + macroEps, z) - heightAt(x - macroEps, z)) / (2 * macroEps);
-    const dz = (heightAt(x, z + macroEps) - heightAt(x, z - macroEps)) / (2 * macroEps);
+    const dx = (heightAt(x + slopeEps, z) - heightAt(x - slopeEps, z)) / (2 * slopeEps);
+    const dz = (heightAt(x, z + slopeEps) - heightAt(x, z - slopeEps)) / (2 * slopeEps);
     const slope = Math.atan(Math.hypot(dx, dz));
     return slope < 0 ? 0 : slope > Math.PI / 2 ? Math.PI / 2 : slope;
   };
 
-  const inBeachBand = (x: number, z: number, band: number): boolean => {
+  const inBeachBand = (x: number, z: number, band: number, h: number): boolean => {
+    const elevationOk = (level: number): boolean => h >= level && h - level <= band;
     for (let i = 0; i < waters.length; i++) {
       const w = waters[i];
       if (w.kind === 'ellipse') {
@@ -875,7 +876,7 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
         const d = Math.sqrt(dx * dx + dz * dz);
         if (d > 1) {
           const dist = (d - 1) * Math.min(w.rx, w.rz);
-          if (dist <= band) return true;
+          if (dist <= band && elevationOk(w.level)) return true;
         }
       } else if (w.kind === 'polyline') {
         const pts = w.points;
@@ -884,13 +885,25 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
           const az = pts[p][1];
           const bx = pts[p + 1][0];
           const bz = pts[p + 1][1];
-          const dist = Math.sqrt(segmentDistanceSq(x, z, ax, az, bx, bz));
-          const half = (pts[p][3] + (pts[p + 1][3] - pts[p][3])) * 0.25;
-          if (dist > half && dist <= half + band) return true;
+          const dx = bx - ax;
+          const dz = bz - az;
+          const len2 = dx * dx + dz * dz;
+          let t = 0;
+          if (len2 > 1e-12) {
+            t = ((x - ax) * dx + (z - az) * dz) / len2;
+            if (t < 0) t = 0;
+            else if (t > 1) t = 1;
+          }
+          const qx = ax + dx * t - x;
+          const qz = az + dz * t - z;
+          const dist = Math.hypot(qx, qz);
+          const width = pts[p][3] + (pts[p + 1][3] - pts[p][3]) * t;
+          const half = width * 0.5;
+          const level = pts[p][2] + (pts[p + 1][2] - pts[p][2]) * t;
+          if (dist > half && dist <= half + band && elevationOk(level)) return true;
         }
       } else if (w.edgeZ < 0 && z >= w.edgeZ && z <= w.edgeZ + band) {
-        // Generic coastline band north of a harbor edge.
-        return true;
+        if (elevationOk(w.level)) return true;
       }
     }
     return false;
@@ -899,17 +912,23 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
   const surfaceAt = (x: number, z: number): TerrainSurface => {
     if (waterAt(x, z) !== null) return 'water';
     const h = heightAt(x, z);
-    if (surfaceRules.snowline !== undefined && h >= surfaceRules.snowline) return 'snow';
+    const slope = slopeRadAt(x, z);
+    if (surfaceRules.snowline !== undefined && h >= surfaceRules.snowline && slope <= 0.58) {
+      return 'snow';
+    }
     if (surfaceRules.farms) {
       for (let i = 0; i < surfaceRules.farms.length; i++) {
         const farm = surfaceRules.farms[i];
         if (pointInPolygon(x, z, farm.polygon)) return farm.surface;
       }
     }
-    if (surfaceRules.beachBand !== undefined && inBeachBand(x, z, surfaceRules.beachBand)) {
+    if (
+      surfaceRules.beachBand !== undefined &&
+      inBeachBand(x, z, surfaceRules.beachBand, h)
+    ) {
       return 'sand';
     }
-    if (slopeRadAt(x, z) >= rockSlopeRad) return rockSurface;
+    if (slope >= rockSlopeRad) return rockSurface;
     return surfaceRules.default;
   };
 

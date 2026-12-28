@@ -177,6 +177,54 @@ describe('mountain features', () => {
   });
 });
 
+describe('terrain surface rules', () => {
+  it('classifies steep faces as rock, flat high shelves as snow and low shores as sand', () => {
+    const original = TERRAIN_RECIPES['foundry-yard'];
+    try {
+      TERRAIN_RECIPES['foundry-yard'] = {
+        base: 102,
+        macro: { amp: 0, wavelength: 100, octaves: 1 },
+        features: [
+          { kind: 'hill', x: -200, z: -200, rx: 60, rz: 60, height: 120, sharpness: 1 },
+          {
+            kind: 'mountain',
+            x: 0,
+            z: 0,
+            rx: 40,
+            rz: 40,
+            height: 120,
+            sharpness: 1.2,
+            erosion: 0
+          }
+        ],
+        pads: [],
+        waters: [{ kind: 'ellipse', x: 300, z: 300, rx: 50, rz: 50, level: 100, bedDepth: 5 }],
+        surface: {
+          default: 'grass',
+          rockSlopeRad: 0.52,
+          rockSurface: 'rock',
+          snowline: 150,
+          beachBand: 10
+        }
+      };
+      const sampler = createTerrain('foundry-yard', [])!;
+      expect(sampler.heightAt(-200, -200)).toBeGreaterThan(150);
+      expect(sampler.slopeRadAt(-200, -200)).toBeLessThan(0.58);
+      expect(sampler.surfaceAt(-200, -200)).toBe('snow');
+
+      expect(sampler.heightAt(20, 0)).toBeGreaterThan(150);
+      expect(sampler.slopeRadAt(20, 0)).toBeGreaterThan(0.58);
+      expect(sampler.surfaceAt(20, 0)).toBe('rock');
+
+      expect(sampler.waterAt(352, 300)).toBeNull();
+      expect(sampler.heightAt(352, 300)).toBeCloseTo(102, 5);
+      expect(sampler.surfaceAt(352, 300)).toBe('sand');
+    } finally {
+      TERRAIN_RECIPES['foundry-yard'] = original;
+    }
+  });
+});
+
 describe('tiny whoop collisions', () => {
   it('bounces off geometry without resetting or disarming', () => {
     const whoop = getAircraftSpec('betafpv-meteor75-pro-2-o4');
