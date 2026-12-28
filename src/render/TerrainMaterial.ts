@@ -17,6 +17,39 @@ export interface TerrainMeshGrid {
   segZ: number;
 }
 
+export interface PlaneChunkGrid {
+  totalW: number;
+  totalD: number;
+  chunks: number;
+  cells: number;
+  chunkW: number;
+  chunkD: number;
+  spacingX: number;
+  spacingZ: number;
+}
+
+export function chunkGrid(
+  bounds: { x: number; z: number },
+  margin: number,
+  chunks = 6,
+  cells = 32
+): PlaneChunkGrid {
+  const count = Math.max(1, chunks | 0);
+  const cellsPer = Math.max(1, cells | 0);
+  const totalW = (bounds.x + margin) * 2;
+  const totalD = (bounds.z + margin) * 2;
+  return {
+    totalW,
+    totalD,
+    chunks: count,
+    cells: cellsPer,
+    chunkW: totalW / count,
+    chunkD: totalD / count,
+    spacingX: totalW / (count * cellsPer),
+    spacingZ: totalD / (count * cellsPer)
+  };
+}
+
 export function terrainMeshGrid(
   bounds: { x: number; z: number },
   margin: number,

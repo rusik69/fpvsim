@@ -12,6 +12,7 @@ import { MaterialLibrary } from './MaterialLibrary';
 import type { SurfaceKind } from './textures';
 import { scaleBoxUv, tileMetersForTag } from './uvMath';
 import {
+  chunkGrid,
   createTerrainMaterial,
   terrainMeshGrid,
   terrainTileMeters,
@@ -290,17 +291,10 @@ export class MapVisual {
   private buildPlaneTerrain(terrain: TerrainSampler): void {
     const bounds = this.map.bounds;
     const margin = 350;
-    const totalW = (bounds.x + margin) * 2;
-    const totalD = (bounds.z + margin) * 2;
-    const chunks = 6;
-    const cells = 12;
-    const chunkW = totalW / chunks;
-    const chunkD = totalD / chunks;
-    const mat = this.materials.createStandardMaterial({
-      vertexColors: true,
-      roughness: 0.95,
-      metalness: 0.02
-    });
+    const grid = chunkGrid(bounds, margin, 6, 32);
+    const { totalW, totalD, chunks, cells, chunkW, chunkD } = grid;
+    const tileMeters = terrainTileMeters(true);
+    const mat = createTerrainMaterial(this.materials, { tileMeters });
     const color = new THREE.Color();
     for (let ix = 0; ix < chunks; ix++) {
       for (let iz = 0; iz < chunks; iz++) {
@@ -310,6 +304,7 @@ export class MapVisual {
         geo.rotateX(-Math.PI / 2);
         geo.translate(cx, 0, cz);
         const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+        const uvAttr = geo.getAttribute('uv') as THREE.BufferAttribute;
         const colors = new Float32Array(pos.count * 3);
         for (let i = 0; i < pos.count; i++) {
           const x = pos.getX(i);
@@ -317,6 +312,8 @@ export class MapVisual {
           const surface = terrain.surfaceAt(x, z);
           const y = terrain.heightAt(x, z);
           pos.setY(i, y - 0.05);
+          const [u, v] = terrainWorldUv(x, z, tileMeters);
+          uvAttr.setXY(i, u, v);
           color.set(SURFACE_COLORS[surface]);
           const shade = 0.92 + 0.08 * Math.sin(x * 0.0041 + z * 0.0033) + 0.03 * Math.sin(z * 0.013);
           colors[i * 3] = color.r * shade;
@@ -326,6 +323,7 @@ export class MapVisual {
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
         const mesh = new THREE.Mesh(geo, mat);
+        mesh.receiveShadow = true;
         this.group.add(mesh);
       }
     }

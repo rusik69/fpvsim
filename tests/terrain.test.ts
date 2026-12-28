@@ -8,7 +8,7 @@ import {
   type MountainFeature
 } from '../src/content/terrain';
 import { ridgedFbm2 } from '../src/render/textureMath';
-import { terrainMeshGrid } from '../src/render/TerrainMaterial';
+import { chunkGrid, terrainMeshGrid } from '../src/render/TerrainMaterial';
 import { MAP_IDS } from '../src/data/schemas';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
@@ -242,6 +242,23 @@ describe('terrain mesh grid', () => {
     const tiny = terrainMeshGrid({ x: 0.1, z: 0.1 }, 0, 3, { x: 240, z: 190 });
     expect(tiny.segX).toBe(1);
     expect(tiny.segZ).toBe(1);
+  });
+});
+
+describe('plane chunk grid', () => {
+  it('covers plane bounds with 6x6 chunks of 32 cells and ~56 m spacing', () => {
+    const grid = chunkGrid({ x: 5000, z: 5000 }, 350, 6, 32);
+    expect(grid.totalW).toBe(10700);
+    expect(grid.totalD).toBe(10700);
+    expect(grid.chunks).toBe(6);
+    expect(grid.cells).toBe(32);
+    expect(grid.chunkW).toBeCloseTo(10700 / 6, 6);
+    expect(grid.chunkD).toBeCloseTo(10700 / 6, 6);
+    expect(grid.chunks * grid.chunkW).toBeCloseTo(grid.totalW, 6);
+    expect(grid.chunks * grid.chunkD).toBeCloseTo(grid.totalD, 6);
+    expect(grid.spacingX).toBeCloseTo(10700 / (6 * 32), 6);
+    expect(grid.spacingZ).toBeCloseTo(10700 / (6 * 32), 6);
+    expect(grid.spacingX).toBeLessThan(60);
   });
 });
 
