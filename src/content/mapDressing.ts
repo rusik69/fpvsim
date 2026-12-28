@@ -209,6 +209,24 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       pole: 6,
       sign: 4
     }
+  },
+  'suburb-village': {
+    seed: 5010,
+    keepout: { x: 250, z: 200 },
+    kinds: {
+      house: 20,
+      barn: 3,
+      shed: 4,
+      fence: 14,
+      crate: 8,
+      barrel: 6,
+      car: 14,
+      tree: 80,
+      hedge: 24,
+      rock: 8,
+      pole: 10,
+      sign: 4
+    }
   }
 };
 

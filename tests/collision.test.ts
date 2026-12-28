@@ -347,6 +347,14 @@ describe('Rapier static collision queries', () => {
     expect(map.colliders.some((c) => c.id.startsWith('desert-mesa-dress-waterTower-'))).toBe(true);
   });
 
+  it('dresses Maple Village with houses, hedges and road signs', () => {
+    const map = getMapDef('suburb-village');
+    const dressed = map.colliders.filter((c) => c.id.startsWith('suburb-village-dress-'));
+    expect(dressed.length).toBeGreaterThan(80);
+    expect(map.colliders.some((c) => c.id.startsWith('suburb-village-dress-house-'))).toBe(true);
+    expect(map.colliders.some((c) => c.id.startsWith('suburb-village-dress-sign-'))).toBe(true);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);
