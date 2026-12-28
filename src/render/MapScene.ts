@@ -24,6 +24,7 @@ import { createWaterSurface, type WaterSurface } from './Water';
 import { createAtmosphereSky, type AtmosphereSky } from './Atmosphere';
 import { shadowCameraRange, snapToShadowTexel } from './shadowMath';
 import { buildTerrainPatch, type TerrainPatchMesh } from './TerrainPatch';
+import { pylonCrossarms, ruinRubbleOffsets, siloDetailSpec } from './decorMath';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -1100,6 +1101,7 @@ export class MapVisual {
       );
       roof.applyMatrix4(m);
       bucketFor('roof-pitched').geoms.push(roof);
+      addBoxTo('furniture', '#7d766b', col.x, col.y, col.z, col.width * 1.01, 0.7, col.depth * 1.01, rot);
       const balY = col.y + col.height * 0.52;
       const front = localPoint(col, 0, col.depth / 2 + 0.55);
       addBoxTo('furniture', '#6d4f36', front.x, balY, front.z, col.width * 0.82, 0.16, 1.0, rot);
@@ -1112,8 +1114,140 @@ export class MapVisual {
       if (col.height >= 5) {
         const win = localPoint(col, col.width * 0.22, col.depth / 2 + 0.03);
         addBoxTo('glass', undefined, win.x, col.y + col.height * 0.25, win.z, 1.2, 1.3, 0.12, rot);
+        for (const side of [-1, 1]) {
+          const shutter = localPoint(col, col.width * 0.22 + side * 1.05, col.depth / 2 + 0.05);
+          addBoxTo('furniture', '#3f5a45', shutter.x, col.y + col.height * 0.25, shutter.z, 0.42, 1.3, 0.08, rot);
+        }
         const door = localPoint(col, -col.width * 0.22, col.depth / 2 + 0.04);
         addBoxTo('furniture', '#4a3526', door.x, col.y, door.z, 1.2, 2.1, 0.16, rot);
+      }
+    }
+
+    // Architectural detail for structureKit tags, merged into material buckets.
+    groundDecor = false;
+    for (const col of this.map.colliders) {
+      const rot = col.kind === 'box' ? (-col.yaw * Math.PI) / 180 : 0;
+      if (col.kind === 'cylinder' && col.tag === 'silo') {
+        const spec = siloDetailSpec(col.radius);
+        addCylTo('painted-metal', '#8d979a', col.x, col.y + col.height, col.z, spec.capRadius, spec.capHeight, 12);
+        addCylTo('silo', undefined, col.x, col.y + col.height + spec.capHeight, col.z, spec.finRadius, spec.finHeight, 10);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          addBoxTo(
+            'painted-metal',
+            '#8d979a',
+            col.x + Math.cos(a) * col.radius * 0.98,
+            col.y,
+            col.z + Math.sin(a) * col.radius * 0.98,
+            0.14,
+            col.height,
+            0.14
+          );
+        }
+      } else if (col.kind === 'cylinder' && col.tag === 'water-tower') {
+        addCylTo('painted-metal', '#7d878c', col.x, col.y - 0.25, col.z, col.radius * 1.04, 0.35, 12);
+        addCylTo('painted-metal', '#7d878c', col.x, col.y + col.height, col.z, col.radius * 0.88, 0.55, 12);
+        addCylTo('painted-metal', '#7d878c', col.x, col.y - 0.3, col.z, 1.9, 0.2, 12);
+      } else if (col.kind === 'box' && col.tag === 'watchtower') {
+        if (col.height > 9) {
+          addBoxTo('watchtower', '#c4b391', col.x, col.y + col.height * 0.35, col.z, 0.62, 0.16, 0.62, rot);
+        } else if (col.height <= 1) {
+          addBoxTo('watchtower', '#7c6147', col.x, col.y + col.height, col.z, col.width + 0.8, 0.18, col.depth + 0.8, rot);
+        } else {
+          const hw = col.width / 2 - 0.15;
+          const hd = col.depth / 2 - 0.15;
+          const railPts: [number, number][] = [
+            [-hw, -hd],
+            [hw, -hd],
+            [-hw, hd],
+            [hw, hd],
+            [0, -hd],
+            [0, hd],
+            [-hw, 0],
+            [hw, 0]
+          ];
+          for (const [lx, lz] of railPts) {
+            const p = localPoint(col, lx, lz);
+            addBoxTo('furniture', '#6d5a42', p.x, col.y + col.height, p.z, 0.12, 0.9, 0.12, rot);
+          }
+          const rf = localPoint(col, 0, hd);
+          addBoxTo('furniture', '#6d5a42', rf.x, col.y + col.height + 0.86, rf.z, col.width - 0.2, 0.08, 0.08, rot);
+          const rb = localPoint(col, 0, -hd);
+          addBoxTo('furniture', '#6d5a42', rb.x, col.y + col.height + 0.86, rb.z, col.width - 0.2, 0.08, 0.08, rot);
+          const rl = localPoint(col, -hw, 0);
+          addBoxTo('furniture', '#6d5a42', rl.x, col.y + col.height + 0.86, rl.z, 0.08, 0.08, col.depth - 0.2, rot);
+          const rr = localPoint(col, hw, 0);
+          addBoxTo('furniture', '#6d5a42', rr.x, col.y + col.height + 0.86, rr.z, 0.08, 0.08, col.depth - 0.2, rot);
+        }
+      } else if (col.kind === 'box' && col.tag === 'crane') {
+        if (col.height > 20) {
+          const cab = localPoint(col, col.width / 2 - 3.2, 0);
+          addBoxTo('painted-metal', '#4a5358', cab.x, col.y - 2.2, cab.z, 2.4, 2.0, 2.0, rot);
+          for (const side of [-1, 1]) {
+            const tip = localPoint(col, side * (col.width / 2 - 1.5), 0);
+            addBoxTo('cable', '#30363a', tip.x, col.y - 5.5, tip.z, 0.12, 5.5, 0.12, rot);
+            addBoxTo('painted-metal', '#4a5358', tip.x, col.y - 6.1, tip.z, 0.7, 0.6, 0.7, rot);
+          }
+          const arm = localPoint(col, -col.width / 2 + 2, 0);
+          addBoxTo('painted-metal', '#4a5358', arm.x, col.y + col.height, arm.z, 3.5, 0.8, 2.4, rot);
+        }
+      } else if (col.kind === 'cylinder' && col.tag === 'pylon') {
+        for (const arm of pylonCrossarms(col.height)) {
+          addBoxTo('painted-metal', '#6f7a7f', col.x, col.y + arm.y, col.z, arm.span, 0.16, 0.16);
+        }
+        for (const [sx, sz] of [
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1]
+        ]) {
+          addBoxTo(
+            'painted-metal',
+            '#6f7a7f',
+            col.x + sx * col.radius * 0.62,
+            col.y,
+            col.z + sz * col.radius * 0.62,
+            0.12,
+            col.height,
+            0.12
+          );
+        }
+      } else if (col.kind === 'cylinder' && col.tag === 'lamppost') {
+        const g = new THREE.BoxGeometry(col.radius * 2.6, 0.22, col.radius * 2.6);
+        g.translate(col.x, col.y + col.height + 0.11, col.z);
+        lampGeoms.push(g);
+      } else if (col.kind === 'box' && col.tag === 'crate') {
+        addBoxTo('crate', undefined, col.x, col.y + col.height, col.z, col.width * 0.95, 0.08, 0.16, rot);
+        addBoxTo('crate', undefined, col.x, col.y + col.height, col.z, 0.16, 0.08, col.depth * 0.95, rot);
+      } else if (col.kind === 'cylinder' && col.tag === 'barrel') {
+        addCylTo('painted-metal', '#6f5a3f', col.x, col.y + col.height, col.z, col.radius * 1.02, 0.08, 10);
+        addCylTo('painted-metal', '#6f5a3f', col.x, col.y + col.height * 0.22, col.z, col.radius * 1.035, 0.08, 10);
+        addCylTo('painted-metal', '#6f5a3f', col.x, col.y + col.height * 0.72, col.z, col.radius * 1.035, 0.08, 10);
+      } else if (col.kind === 'box' && col.tag === 'fence') {
+        for (const side of [-1, 1]) {
+          const p = localPoint(col, side * (col.width / 2 - 0.1), 0);
+          addBoxTo('furniture', '#6d5a42', p.x, col.y, p.z, 0.14, col.height + 0.18, 0.14, rot);
+        }
+        addBoxTo('furniture', '#6d5a42', col.x, col.y + col.height * 0.55, col.z, col.width, 0.09, 0.07, rot);
+      } else if (col.kind === 'box' && col.tag === 'sign') {
+        addBoxTo('furniture', '#5c4a34', col.x, col.y, col.z, 0.12, col.height + 0.35, 0.12, rot);
+      } else if (col.kind === 'box' && col.tag === 'ruin-wall' && col.height > 4) {
+        const offs = ruinRubbleOffsets(col.id);
+        offs.forEach(([ox, oz], i) => {
+          addCylTo(
+            'rock',
+            undefined,
+            col.x + ox * (col.width * 0.3 + 0.6),
+            col.y,
+            col.z + oz * (col.depth * 0.3 + 0.6),
+            0.35 + i * 0.12,
+            0.35 + i * 0.1,
+            6
+          );
+        });
+        const hsh = col.id.length + col.id.charCodeAt(0);
+        const bx = ((hsh % 5) - 2) * 0.8;
+        addBoxTo('ruin-wall', undefined, col.x + bx, col.y + col.height, col.z, 1.1, 0.7, col.depth * 0.85, rot);
       }
     }
 
