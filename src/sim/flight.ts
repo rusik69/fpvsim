@@ -164,6 +164,8 @@ export class FlightModel implements AircraftModel {
   private guardMotors: [number, number, number, number] = [0, 0, 0, 0];
   private acroIntegral: Vec3 = { x: 0, y: 0, z: 0 };
   private lastRateMode: FlightMode | null = null;
+  private lastStepThrottle = 0;
+  private yawKickTorque = 0;
 
   constructor(spec: MultirotorSpec = getDefaultMultirotorSpec()) {
     this.spec = spec;
@@ -184,6 +186,8 @@ export class FlightModel implements AircraftModel {
   reset(x: number, z: number, yawDeg: number, y?: number): void {
     this.clearRateIntegrator();
     this.lastRateMode = null;
+    this.lastStepThrottle = 0;
+    this.yawKickTorque = 0;
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     this.activePowerScale = 1;
@@ -291,6 +295,12 @@ export class FlightModel implements AircraftModel {
     const scale = clamp(powerScale, 0, 1);
     this.activePowerScale = scale;
     const throttle = clamp(input.throttle, 0, 1);
+    const throttleStep = throttle - this.lastStepThrottle;
+    this.lastStepThrottle = throttle;
+    this.yawKickTorque =
+      Math.abs(throttleStep) > 0.5
+        ? -Math.sign(throttleStep) * spec.yawTorqueCoeff * spec.maxThrustPerMotorN * 0.5
+        : 0;
     const rawRoll = clamp(input.rawRoll ?? input.roll, -1, 1);
     const rawPitch = clamp(input.rawPitch ?? input.pitch, -1, 1);
     const rawYaw = clamp(input.rawYaw ?? input.yaw, -1, 1);
@@ -404,7 +414,8 @@ export class FlightModel implements AircraftModel {
       this.motorTarget[i] = Math.sqrt(clamped);
     }
 
-    const alpha = 1 - Math.exp(-dt / spec.motorTauS);
+    const inertiaSpoolScale = 1 + 1.2 * Math.min(1, spec.inertia.x / 0.006);
+    const alpha = 1 - Math.exp(-dt / (spec.motorTauS * inertiaSpoolScale));
     for (let i = 0; i < 4; i++) {
       s.motors[i] += (this.motorTarget[i] - s.motors[i]) * alpha;
     }
@@ -455,7 +466,7 @@ export class FlightModel implements AircraftModel {
 
     // Rotational dynamics.
     s.angularVelocity.x = wx + ((torqueX + dragTx + this.gyroTorque.x) / inertia.x) * dt;
-    s.angularVelocity.y = wy + ((torqueY + dragTy + this.gyroTorque.y) / inertia.y) * dt;
+    s.angularVelocity.y = wy + ((torqueY + this.yawKickTorque + dragTy + this.gyroTorque.y) / inertia.y) * dt;
     s.angularVelocity.z = wz + ((torqueZ + dragTz + this.gyroTorque.z) / inertia.z) * dt;
     const newOmegaMag = Math.hypot(s.angularVelocity.x, s.angularVelocity.y, s.angularVelocity.z);
     if (newOmegaMag > MAX_ANGULAR_SPEED) {

@@ -165,6 +165,69 @@ describe('flight model', () => {
     expect(Math.abs(reversed)).toBeLessThan(0.05 * cmd);
   });
 
+  it('applies a deterministic yaw kick on throttle steps above 0.5', () => {
+    const kick = new FlightModel();
+    kick.reset(0, 0, 0, 10);
+    spoolToHover(kick);
+    kick.step({ ...ZERO, throttle: 0.8 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+    const repeat = new FlightModel();
+    repeat.reset(0, 0, 0, 10);
+    spoolToHover(repeat);
+    repeat.step({ ...ZERO, throttle: 0.8 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+    expect(kick.state.angularVelocity.y).toBeCloseTo(repeat.state.angularVelocity.y, 12);
+    expect(Math.abs(kick.state.angularVelocity.y)).toBeGreaterThan(0.01);
+
+    const smooth = new FlightModel();
+    smooth.reset(0, 0, 0, 10);
+    spoolToHover(smooth);
+    for (const throttle of [0.2, 0.4, 0.6, 0.8]) {
+      smooth.step({ ...ZERO, throttle }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+    }
+    expect(Math.abs(smooth.state.angularVelocity.y)).toBeLessThan(Math.abs(kick.state.angularVelocity.y));
+  });
+
+  it('coasts longer on a 5-inch than a whoop after releasing from 50% roll rate, and stays finite', () => {
+    const cmd = (DEFAULT_FLIGHT_TUNING.rollPitchRate * (1 + DEFAULT_FLIGHT_TUNING.superRate)) * (Math.PI / 180);
+    const coastFromHalfRate = (spec: MultirotorSpec): number => {
+      const model = new FlightModel(spec);
+      model.reset(0, 0, 0, 10);
+      spoolToHover(model);
+      let elapsed = 0;
+      while (elapsed < 1 && -model.state.angularVelocity.z < 0.5 * cmd) {
+        model.step({ ...ZERO, throttle: 0.6, roll: 1 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+        elapsed += FIXED_DT;
+      }
+      const releaseRate = -model.state.angularVelocity.z;
+      for (let i = 1; i <= 240; i++) {
+        model.step({ ...ZERO, throttle: 0.6 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+        if (-model.state.angularVelocity.z < 0.25 * releaseRate) return i * FIXED_DT;
+      }
+      return Infinity;
+    };
+    const whoop = coastFromHalfRate(multirotor('betafpv-meteor75-pro-2-o4'));
+    const fiveInch = coastFromHalfRate(multirotor('geprc-vapor-d5'));
+    expect(whoop).toBeGreaterThan(0);
+    expect(fiveInch).toBeGreaterThan(0);
+    expect(fiveInch).toBeGreaterThanOrEqual(whoop * 1.3);
+
+    for (const spec of MULTIROTOR_LIST) {
+      const model = new FlightModel(spec);
+      model.reset(0, 0, 0, 10);
+      spoolToHover(model);
+      for (let i = 0; i < 40; i++) {
+        model.step({ ...ZERO, throttle: 0.6, roll: 1 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      }
+      for (let i = 0; i < 40; i++) {
+        model.step({ ...ZERO, throttle: 0.6 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      }
+      const s = model.state;
+      expect(Number.isFinite(s.angularVelocity.x)).toBe(true);
+      expect(Number.isFinite(s.angularVelocity.y)).toBe(true);
+      expect(Number.isFinite(s.angularVelocity.z)).toBe(true);
+      expect(Math.hypot(s.angularVelocity.x, s.angularVelocity.y, s.angularVelocity.z)).toBeLessThanOrEqual(60);
+    }
+  });
+
   it('has consistent axis signs: roll right, pitch forward, yaw right, throttle up', () => {
     const roll = new FlightModel();
     roll.reset(0, 0, 0, 10);
@@ -466,8 +529,8 @@ describe('flight model', () => {
     full.reset(0, 0, 0, 10);
     const half = new FlightModel(SPEC);
     half.reset(0, 0, 0, 10);
-    runPower(full, { ...ZERO, throttle: 1 }, 'angle', 0.4, 1);
-    runPower(half, { ...ZERO, throttle: 1 }, 'angle', 0.4, 0.5);
+    runPower(full, { ...ZERO, throttle: 1 }, 'angle', 0.8, 1);
+    runPower(half, { ...ZERO, throttle: 1 }, 'angle', 0.8, 0.5);
     expect(full.currentTotalThrust()).toBeCloseTo(SPEC.maxThrustN, 2);
     expect(half.currentTotalThrust()).toBeCloseTo(SPEC.maxThrustN * 0.5, 2);
     expect(half.currentTotalThrust()).toBeCloseTo(full.currentTotalThrust() * 0.5, 2);
