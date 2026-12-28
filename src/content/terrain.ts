@@ -489,6 +489,7 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'canyon-coast': {
     base: 46,
     macro: { amp: 9, wavelength: 1100, octaves: 3 },
+    detail: { amp: 26, wavelength: 600, octaves: 5, ridged: true, warp: 0.35 },
     features: [
       { kind: 'hill', x: -3300, z: 0, rx: 650, rz: 3200, height: 190 },
       { kind: 'hill', x: 3400, z: -200, rx: 650, rz: 3600, height: 220 },
@@ -505,6 +506,26 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
         ],
         width: 180,
         depth: 5
+      },
+      {
+        kind: 'mountain',
+        x: -3000,
+        z: 0,
+        rx: 600,
+        rz: 2600,
+        height: 260,
+        sharpness: 1.6,
+        erosion: 0.45
+      },
+      {
+        kind: 'mountain',
+        x: 3600,
+        z: -1000,
+        rx: 500,
+        rz: 1800,
+        height: 240,
+        sharpness: 1.6,
+        erosion: 0.4
       }
     ],
     pads: [
