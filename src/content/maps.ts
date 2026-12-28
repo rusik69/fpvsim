@@ -11,6 +11,7 @@ import {
   cyl,
   hangar,
   openPavilion,
+  silo,
   spanBridge,
   wallWithOpenings,
   watchtower,
@@ -435,7 +436,10 @@ const ruinWorksColliders: MapColliderDef[] = [
   ...openPavilion('rw-shed-sw', -150, 105, 30, 24, 11, 3, 2),
   ...openPavilion('rw-shed-s', 55, 116, 32, 22, 10, 3, 2),
   ...hangar({ id: 'rw-hall-n', x: -30, z: -120, width: 30, depth: 22, height: 9, tunnel: 'z', doorWidth: 12, doorHeight: 6, roof: false }),
-  ...archWay('rw-arch-w', -155, 0, 28, 8, 22, 18, 15)
+  ...archWay('rw-arch-w', -155, 0, 28, 8, 22, 18, 15),
+  ...silo('rw-silo-1', -180, 132, 0),
+  ...silo('rw-silo-2', 180, 132, 0),
+  ...silo('rw-silo-3', -180, -132, 0)
 ];
 
 function steppedPyramid(

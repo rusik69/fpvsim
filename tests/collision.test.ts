@@ -329,6 +329,13 @@ describe('Rapier static collision queries', () => {
     }
   });
 
+  it('dresses Ruin Works with silos and outer rubble', () => {
+    const map = getMapDef('ruin-works');
+    const dressed = map.colliders.filter((c) => c.id.startsWith('ruin-works-dress-'));
+    expect(dressed.length).toBeGreaterThan(40);
+    expect(map.colliders.filter((c) => c.id.startsWith('rw-silo-')).length).toBeGreaterThanOrEqual(3);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

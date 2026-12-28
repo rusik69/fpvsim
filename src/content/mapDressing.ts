@@ -159,6 +159,22 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       rock: 5,
       pole: 8
     }
+  },
+  'ruin-works': {
+    seed: 4707,
+    keepout: { x: 70, z: 60 },
+    kinds: {
+      ruinShell: 4,
+      warehouse: 2,
+      shed: 2,
+      crate: 14,
+      barrel: 10,
+      car: 4,
+      fence: 8,
+      tree: 16,
+      rock: 20,
+      pole: 6
+    }
   }
 };
 
