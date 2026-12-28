@@ -327,12 +327,14 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'ruin-works': {
     base: 0,
     macro: { amp: 1.2, wavelength: 80, octaves: 2 },
+    detail: { amp: 0.95, wavelength: 30, octaves: 4, ridged: true, warp: 0.32 },
     features: [
       { kind: 'hill', x: 118, z: -98, rx: 36, rz: 32, height: 9 },
       { kind: 'hill', x: -130, z: 88, rx: 36, rz: 30, height: 9 },
       { kind: 'hill', x: -140, z: -70, rx: 28, rz: 32, height: 6 },
       { kind: 'crater', x: -30, z: -12, rx: 13, rz: 10, height: -2.4, sharpness: 0.8 },
-      { kind: 'crater', x: 25, z: 25, rx: 12, rz: 10, height: -2.0, sharpness: 0.8 }
+      { kind: 'crater', x: 25, z: 25, rx: 12, rz: 10, height: -2.0, sharpness: 0.8 },
+      { kind: 'hill', x: 60, z: -135, rx: 45, rz: 20, height: 5 }
     ],
     pads: [{ kind: 'ellipse', x: 0, z: 0, rx: 5.5, rz: 5.5, blend: 8, priority: 0 }],
     surface: { default: 'dirt', rockSlopeRad: 0.6, rockSurface: 'rock' }
