@@ -261,6 +261,62 @@ describe('flight model', () => {
     expect(acro.lateral).toBeGreaterThan(0.8);
   });
 
+  it('applies bounded body turbulence torques with opposite signs and zero for calm air', () => {
+    const makeModel = () => {
+      const model = new FlightModel(SPEC);
+      model.reset(0, 0, 0, 60);
+      return model;
+    };
+    const turbulence = { ...CALM_ENVIRONMENT, windX: 4, turbulenceX: 0.6, turbulenceY: -0.3, turbulenceZ: 0.8 };
+    const opposite = {
+      ...CALM_ENVIRONMENT,
+      windX: 4,
+      turbulenceX: -0.6,
+      turbulenceY: 0.3,
+      turbulenceZ: -0.8
+    };
+    const calm = makeModel();
+    const perturbed = makeModel();
+    const flipped = makeModel();
+    calm.step(ZERO, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, CALM_ENVIRONMENT);
+    perturbed.step(ZERO, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, turbulence);
+    flipped.step(ZERO, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, opposite);
+    const dx = perturbed.state.angularVelocity.x - calm.state.angularVelocity.x;
+    const dy = perturbed.state.angularVelocity.y - calm.state.angularVelocity.y;
+    const dz = perturbed.state.angularVelocity.z - calm.state.angularVelocity.z;
+    expect(dx).toBeGreaterThan(0);
+    expect(dy).toBeLessThan(0);
+    expect(dz).toBeGreaterThan(0);
+    const bound = 0.8 * 0.18 * FIXED_DT * 1.05;
+    expect(Math.abs(dx)).toBeLessThanOrEqual(bound);
+    expect(Math.abs(dy)).toBeLessThanOrEqual(bound);
+    expect(Math.abs(dz)).toBeLessThanOrEqual(bound);
+    expect(perturbed.state.angularVelocity.x - calm.state.angularVelocity.x).toBeCloseTo(
+      -(flipped.state.angularVelocity.x - calm.state.angularVelocity.x),
+      12
+    );
+    expect(perturbed.state.angularVelocity.z - calm.state.angularVelocity.z).toBeCloseTo(
+      -(flipped.state.angularVelocity.z - calm.state.angularVelocity.z),
+      12
+    );
+    expect(flipped.state.angularVelocity.y - calm.state.angularVelocity.y).toBeCloseTo(
+      -(dy),
+      12
+    );
+
+    const gusted = new FlightModel(SPEC);
+    gusted.reset(0, 0, 0, 100);
+    spoolToHover(gusted);
+    for (let i = 0; i < 240; i++) {
+      gusted.step({ ...ZERO, throttle: HOVER_T }, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, turbulence);
+    }
+    expect(gusted.state.position.x).toBeGreaterThan(0.5);
+    expect(Math.abs(gusted.state.angularVelocity.x)).toBeLessThan(5);
+    expect(Math.abs(gusted.state.angularVelocity.y)).toBeLessThan(5);
+    expect(Math.abs(gusted.state.angularVelocity.z)).toBeLessThan(5);
+    expect(Number.isFinite(gusted.state.position.y)).toBe(true);
+  });
+
   it('has consistent axis signs: roll right, pitch forward, yaw right, throttle up', () => {
     const roll = new FlightModel();
     roll.reset(0, 0, 0, 10);

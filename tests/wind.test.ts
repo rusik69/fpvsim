@@ -40,6 +40,27 @@ describe('WindField', () => {
     expect(Math.abs(sa.windX)).toBeLessThan(1e-6);
   });
 
+  it('bounds turbulence by preset noise envelope per component and magnitude', () => {
+    for (const preset of ['calm', 'breezy', 'alpine', 'storm'] as const) {
+      const presetDef = WEATHER_PRESETS[preset];
+      const field = new WindField({ preset, windDirDeg: 45 }, 99);
+      const sample = out();
+      let maxMagnitude = 0;
+      for (let i = 0; i < 500; i++) {
+        field.sample(i * 2.7 - 400, 20 + (i % 50), i * -1.9, i * 0.05, null, sample);
+        expect(Math.abs(sample.turbulenceX)).toBeLessThanOrEqual(presetDef.turbulenceMps + 1e-9);
+        expect(Math.abs(sample.turbulenceY)).toBeLessThanOrEqual(presetDef.turbulenceMps + 1e-9);
+        expect(Math.abs(sample.turbulenceZ)).toBeLessThanOrEqual(presetDef.turbulenceMps + 1e-9);
+        maxMagnitude = Math.max(
+          maxMagnitude,
+          Math.hypot(sample.turbulenceX, sample.turbulenceY, sample.turbulenceZ)
+        );
+        expect(Number.isFinite(maxMagnitude)).toBe(true);
+      }
+      expect(maxMagnitude).toBeLessThanOrEqual(Math.sqrt(3) * presetDef.turbulenceMps + 1e-9);
+    }
+  });
+
   it('applies altitude shear and stays finite over many samples', () => {
     const field = new WindField({ preset: 'alpine', windDirDeg: 0 }, 7);
     const low = out();

@@ -27,6 +27,7 @@ export const ACRO_DRAG_FEEDFORWARD = 0.2;
 export const ANGLE_RATE_GAIN = 20;
 export const ANGLE_DRAG_FEEDFORWARD = 1.0;
 export const ACRO_RATE_INTEGRAL_LIMIT = 0.75;
+export const TURBULENCE_ANGULAR_GAIN = 0.18;
 export const RATE_GAIN = ANGLE_RATE_GAIN;
 export const ATTITUDE_GAIN = 10;
 export const ATTITUDE_RATE_CAP = (600 * Math.PI) / 180;
@@ -465,9 +466,19 @@ export class FlightModel implements AircraftModel {
     const preClampHorizontal = Math.hypot(s.velocity.x, s.velocity.z);
 
     // Rotational dynamics.
-    s.angularVelocity.x = wx + ((torqueX + dragTx + this.gyroTorque.x) / inertia.x) * dt;
-    s.angularVelocity.y = wy + ((torqueY + this.yawKickTorque + dragTy + this.gyroTorque.y) / inertia.y) * dt;
-    s.angularVelocity.z = wz + ((torqueZ + dragTz + this.gyroTorque.z) / inertia.z) * dt;
+    s.angularVelocity.x =
+      wx +
+      ((torqueX + dragTx + this.gyroTorque.x) / inertia.x + env.turbulenceX * TURBULENCE_ANGULAR_GAIN) *
+        dt;
+    s.angularVelocity.y =
+      wy +
+      ((torqueY + this.yawKickTorque + dragTy + this.gyroTorque.y) / inertia.y +
+        env.turbulenceY * TURBULENCE_ANGULAR_GAIN) *
+        dt;
+    s.angularVelocity.z =
+      wz +
+      ((torqueZ + dragTz + this.gyroTorque.z) / inertia.z + env.turbulenceZ * TURBULENCE_ANGULAR_GAIN) *
+        dt;
     const newOmegaMag = Math.hypot(s.angularVelocity.x, s.angularVelocity.y, s.angularVelocity.z);
     if (newOmegaMag > MAX_ANGULAR_SPEED) {
       const k = MAX_ANGULAR_SPEED / newOmegaMag;
