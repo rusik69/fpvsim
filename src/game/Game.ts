@@ -1417,11 +1417,14 @@ export class Game {
     const raceLike = kind === 'race' || kind === 'test';
     const batteryEmpty =
       this.run.battery.isEmpty && !this.run.armed && this.run.crashFadeRemaining <= 0;
-    if (this.hintMessage && this.run.simTime < this.hintUntil && !this.paused && !this.resultFrozen) {
+    if (this.resultFrozen) {
+      prompt = '';
+    } else if (t.failsafe && this.run.armed) {
+      prompt = 'NO LINK — FAILSAFE';
+      tone = 'warning';
+    } else if (this.hintMessage && this.run.simTime < this.hintUntil && !this.paused && !this.resultFrozen) {
       prompt = this.hintMessage;
       tone = 'warning';
-    } else if (this.resultFrozen) {
-      prompt = '';
     } else if (batteryEmpty) {
       prompt = 'Battery empty — press R to reset';
       tone = 'warning';
@@ -1509,7 +1512,7 @@ export class Game {
       `aircraft ${this.droneSpec.name} (${this.droneSpec.id}) · ${this.droneSpec.kind} · ${this.droneSpec.massKg.toFixed(2)} kg · ${this.droneSpec.maxThrustN} N`,
       `airspeed ${t ? t.airspeed.toFixed(1) : '-'} m/s · α ${t ? t.alphaDeg.toFixed(1) : '-'}° · stalled ${t ? t.stalled : false} · launched ${t ? t.launched : false}`,
       `radio ${this.radio.status} · profile ${this.radioProfile?.deviceId ?? 'none'} · audio ${this.audio.hasContext ? 'on' : 'off'}`,
-      `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused}`
+      `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused} · failsafe ${t?.failsafe ?? false}`
     ];
     this.hud.setDebugText(lines.join('\n'), true);
   }

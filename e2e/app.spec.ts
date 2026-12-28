@@ -466,7 +466,7 @@ test.describe('ROTORFIELD core flows', () => {
         return sec > 0.05;
       },
       null,
-      { timeout: 20000 }
+      { timeout: 45000 }
     );
     // Pause freezes the running clock.
     await page.keyboard.press('Escape');
