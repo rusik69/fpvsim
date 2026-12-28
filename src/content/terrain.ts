@@ -233,11 +233,13 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'foundry-yard': {
     base: 0,
     macro: { amp: 0.8, wavelength: 80, octaves: 2 },
+    detail: { amp: 0.8, wavelength: 34, octaves: 3, ridged: true, warp: 0.25 },
     features: [
       { kind: 'ridge', points: [[-174, -105], [-174, 0], [-174, 105]], width: 16, height: 13 },
       { kind: 'berm', x: 0, z: -140, rx: 155, rz: 11, height: 7 },
       { kind: 'ridge', points: [[174, -95], [174, 0], [174, 95]], width: 12, height: 6 },
-      { kind: 'berm', x: 0, z: 141, rx: 145, rz: 10, height: 5 }
+      { kind: 'berm', x: 0, z: 141, rx: 145, rz: 10, height: 5 },
+      { kind: 'berm', x: 0, z: 118, rx: 105, rz: 8, height: 3.5 }
     ],
     pads: [
       { kind: 'rect', minX: -60, maxX: 60, minZ: -46, maxZ: 56, y: 0, blend: 16, priority: 0 },
