@@ -6,8 +6,9 @@ import {
   getDefaultMultirotorSpec,
   type AircraftSpec
 } from '../content/aircraft';
-import { type SimInput } from '../sim/aircraft';
+import { CALM_ENVIRONMENT, type FlightEnvironment, type SimInput } from '../sim/aircraft';
 import { createAircraftModel, type AircraftModel } from '../sim/aircraft';
+import { WindField } from '../sim/wind';
 import { BatteryModel, type BatteryWarning } from '../sim/battery';
 import { LessonRuntime } from './LessonRuntime';
 import { gateApertureCenterY, gateScale } from '../content/gates';
@@ -49,6 +50,16 @@ export interface RunConfig {
   collision?: CollisionSweep | null;
   previousBest?: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
   drone?: AircraftSpec;
+  environment?: { wind?: boolean; turbulence?: boolean };
+}
+
+function hashMapId(id: string): number {
+  let hash = 2166136261 >>> 0;
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
 
 export type RunEvent =
@@ -220,6 +231,10 @@ export class Run {
   private previousBest: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
   private bounds: { x: number; z: number };
   private readonly terrain: TerrainSampler | null;
+  private readonly windField: WindField;
+  private readonly windEnabled: boolean;
+  private readonly turbulenceEnabled: boolean;
+  private readonly environmentSample: FlightEnvironment = { ...CALM_ENVIRONMENT };
   private routeGates: GateObject[] = [];
   private readonly gateScratch: GateCrossing = { passed: false, distance: 0, localX: 0, localY: 0 };
 
@@ -237,6 +252,12 @@ export class Run {
     this.battery = new BatteryModel(this.drone);
     const map = getMapDef(config.mapId);
     this.terrain = map.terrain ?? null;
+    this.windField = new WindField(
+      map.render.weather ?? { preset: 'calm' as const, windDirDeg: 0 },
+      hashMapId(config.mapId)
+    );
+    this.windEnabled = config.environment?.wind === true;
+    this.turbulenceEnabled = config.environment?.turbulence === true;
     this.flight.groundAt = (x, z) => this.groundElevationAt(x, z);
     let spawn = config.spawn ? { ...config.spawn } : { ...map.spawn };
     this.bounds = MAP_BOUNDS[config.mapId];
@@ -368,6 +389,12 @@ export class Run {
 
   private resetToSpawn(): void {
     const y = this.groundElevationAt(this.spawn.x, this.spawn.z) + this.drone.groundClearanceM;
+    this.environmentSample.windX = 0;
+    this.environmentSample.windY = 0;
+    this.environmentSample.windZ = 0;
+    this.environmentSample.turbulenceX = 0;
+    this.environmentSample.turbulenceY = 0;
+    this.environmentSample.turbulenceZ = 0;
     this.flight.reset(this.spawn.x, this.spawn.z, this.spawn.yaw, y);
     this.battery.reset();
     this.link.reset();
@@ -601,8 +628,16 @@ export class Run {
     const inputLocked = this.crashFadeRemaining > 0 || !this.armed || failsafe;
     const effectiveInput = inputLocked ? ZERO_INPUT : input;
     const effectiveMode = this.lessonLockedMode ?? mode;
+    this.sampleEnvironment(prevX, prevY, prevZ);
 
-    this.flight.step(effectiveInput, effectiveMode, tuning, dt, this.battery.powerScale);
+    this.flight.step(
+      effectiveInput,
+      effectiveMode,
+      tuning,
+      dt,
+      this.battery.powerScale,
+      this.environmentSample
+    );
     this.battery.step(
       dt,
       this.flight.state.motors,
@@ -778,6 +813,30 @@ export class Run {
     return this.tryArm(throttle);
   }
 
+  private sampleEnvironment(x: number, y: number, z: number): void {
+    const e = this.environmentSample;
+    if (!this.windEnabled && !this.turbulenceEnabled) {
+      e.windX = 0;
+      e.windY = 0;
+      e.windZ = 0;
+      e.turbulenceX = 0;
+      e.turbulenceY = 0;
+      e.turbulenceZ = 0;
+      return;
+    }
+    this.windField.sample(x, y, z, this.simTime, this.terrain, e);
+    if (!this.windEnabled) {
+      e.windX = 0;
+      e.windY = 0;
+      e.windZ = 0;
+    }
+    if (!this.turbulenceEnabled) {
+      e.turbulenceX = 0;
+      e.turbulenceY = 0;
+      e.turbulenceZ = 0;
+    }
+  }
+
   private updateTelemetry(mode: FlightMode): void {
     const s = this.flight.state;
     const t = this.telemetry;
@@ -839,6 +898,16 @@ export class Run {
     t.linkOccluderHits = l.occluderHits;
     t.linkDistanceRatio = Math.min(1, l.distanceM / this.link.range);
     t.failsafe = l.status === 'lost';
+    const e = this.environmentSample;
+    t.windX = e.windX;
+    t.windY = e.windY;
+    t.windZ = e.windZ;
+    t.windSpeedMps = Math.hypot(e.windX, e.windZ);
+    t.windDirDeg =
+      t.windSpeedMps > 1e-6
+        ? ((Math.atan2(e.windX, -e.windZ) * 180) / Math.PI + 360) % 360
+        : 0;
+    t.turbulenceMps = Math.hypot(e.turbulenceX, e.turbulenceY, e.turbulenceZ);
   }
 
   private lastThrottle = 0;

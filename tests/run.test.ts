@@ -416,4 +416,47 @@ describe('race lifecycle and ordered gates', () => {
     stepSecs(run, 1.0);
     expect(run.raceElapsed - before).toBeCloseTo(1.0, 5);
   });
+
+  it('samples deterministic wind and turbulence only when enabled', () => {
+    const calm = new Run({ kind: 'free', mapId: 'foundry-yard' });
+    stepSecs(calm, 1);
+    expect(calm.telemetry.windX).toBe(0);
+    expect(calm.telemetry.windZ).toBe(0);
+    expect(calm.telemetry.windSpeedMps).toBe(0);
+    expect(calm.telemetry.turbulenceMps).toBe(0);
+
+    const windA = new Run({ kind: 'free', mapId: 'foundry-yard', environment: { wind: true } });
+    const windB = new Run({ kind: 'free', mapId: 'foundry-yard', environment: { wind: true } });
+    stepSecs(windA, 1);
+    stepSecs(windB, 1);
+    expect(windA.telemetry.windSpeedMps).toBeGreaterThan(0.5);
+    expect(windA.telemetry.windSpeedMps).toBeCloseTo(windB.telemetry.windSpeedMps, 9);
+    expect(windA.telemetry.windX).toBeCloseTo(windB.telemetry.windX, 9);
+    expect(windA.telemetry.windZ).toBeCloseTo(windB.telemetry.windZ, 9);
+    expect(Math.hypot(windA.telemetry.windX, windA.telemetry.windZ)).toBeCloseTo(
+      windA.telemetry.windSpeedMps,
+      9
+    );
+    expect(windA.telemetry.windDirDeg).toBeGreaterThanOrEqual(0);
+    expect(windA.telemetry.windDirDeg).toBeLessThan(360);
+    expect(windA.telemetry.turbulenceMps).toBe(0);
+
+    const turbulence = new Run({
+      kind: 'free',
+      mapId: 'foundry-yard',
+      environment: { turbulence: true }
+    });
+    stepSecs(turbulence, 1);
+    expect(turbulence.telemetry.windSpeedMps).toBe(0);
+    expect(turbulence.telemetry.turbulenceMps).toBeGreaterThan(0);
+
+    const both = new Run({
+      kind: 'free',
+      mapId: 'foundry-yard',
+      environment: { wind: true, turbulence: true }
+    });
+    stepSecs(both, 1);
+    expect(both.telemetry.windSpeedMps).toBeGreaterThan(0.5);
+    expect(both.telemetry.turbulenceMps).toBeGreaterThan(0);
+  });
 });

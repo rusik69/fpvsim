@@ -13,7 +13,6 @@ import type {
 import { QUALITY_PRESETS } from '../data/schemas';
 import { LIMITS, MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
-import { windVector } from '../content/weather';
 import { SignalPipeline } from '../render/SignalPipeline';
 import { gateApertureCenterY } from '../content/gates';
 import {
@@ -228,7 +227,11 @@ export class Game {
         track: this.request.track,
         lessonId: this.request.lessonId,
         previousBest,
-        drone: this.droneSpec
+        drone: this.droneSpec,
+        environment: {
+          wind: this.settings.weather.wind,
+          turbulence: this.settings.weather.turbulence
+        }
       });
 
       if (this.request.track) {
@@ -1313,13 +1316,7 @@ export class Game {
     this.camSnapPending = false;
     const camPos = this.cameraRig.camera.position;
     this.mapVisual.setViewpoint(camPos.x, camPos.y, camPos.z);
-    const mapWeather = getMapDef(this.request.mapId).render.weather ?? {
-      preset: 'calm' as const,
-      windDirDeg: 0
-    };
-    const windDir = windVector(mapWeather.windDirDeg);
-    const windOn = this.settings.weather.wind;
-    this.mapVisual.setWind(windOn ? windDir.x : 0, windOn ? windDir.z : 0);
+    this.mapVisual.setWind(this.run.telemetry.windX, this.run.telemetry.windZ);
     const shadowDirty = this.mapVisual.setShadowFocus(
       this.renderPos.x,
       this.renderPos.y,
