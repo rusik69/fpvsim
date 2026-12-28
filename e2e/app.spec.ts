@@ -346,6 +346,47 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
+  test('signal mode NTSC applies analog HUD styling, keeps video loss hidden at spawn, and persists', async ({
+    page
+  }) => {
+    const diag = attachDiagnostics(page);
+    await installFakeRadio(page, {
+      seedProfile: true,
+      seedSettings: true,
+      settings: { ...LOW_SETTINGS, controls: { activeDeviceId: PAD_ID } }
+    });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Settings/ }).click();
+    await page.waitForSelector('.settings-modal');
+    await page.getByRole('tab', { name: 'Video' }).click();
+    await expect(page.getByTestId('video-signal-mode')).toHaveValue('digital');
+    await page.getByTestId('video-signal-mode').selectOption('ntsc');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.settings-modal', { state: 'detached' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await expect(page.locator('.game-host')).toHaveAttribute('data-signal-mode', 'ntsc');
+    await expect(page.locator('.hud-root')).toHaveAttribute('data-signal-mode', 'ntsc');
+    await expect(page.getByTestId('video-loss')).toBeHidden();
+    await page.screenshot({ path: 'test-results/signal-ntsc.png' });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Settings/ }).click();
+    await page.waitForSelector('.settings-modal');
+    await page.getByRole('tab', { name: 'Video' }).click();
+    await expect(page.getByTestId('video-signal-mode')).toHaveValue('ntsc');
+    await page.getByTestId('video-signal-mode').selectOption('digital');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.settings-modal', { state: 'detached' });
+    await page.getByRole('button', { name: /Free Flight/ }).click();
+    await page.getByTestId('start-free-foundry-yard').click();
+    await waitGameReady(page);
+    await expect(page.locator('.game-host')).toHaveAttribute('data-signal-mode', 'digital');
+    await expect(page.locator('.hud-root')).toHaveAttribute('data-signal-mode', 'digital');
+    await expect(page.getByTestId('video-loss')).toBeHidden();
+    await assertCleanDiagnostics(diag);
+  });
+
   test('new maps and races appear and load', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
