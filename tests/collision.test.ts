@@ -309,6 +309,17 @@ describe('Rapier static collision queries', () => {
     expect(map.colliders.some((c) => c.id.startsWith('ht-cargo-crane-2-'))).toBe(true);
   });
 
+  it('dresses Cedar Park without colliders in the pond', () => {
+    const map = getMapDef('cedar-park');
+    const terrain = map.terrain!;
+    const dressed = map.colliders.filter((c) => c.id.startsWith('cedar-park-dress-'));
+    expect(dressed.length).toBeGreaterThan(50);
+    for (const col of dressed) {
+      expect(terrain.waterAt(col.x, col.z)).toBeNull();
+    }
+    expect(terrain.waterAt(-40, -55)).not.toBeNull();
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

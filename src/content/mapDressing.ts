@@ -110,6 +110,22 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       pole: 14,
       sign: 6
     }
+  },
+  'cedar-park': {
+    seed: 4404,
+    keepout: { x: 70, z: 60 },
+    kinds: {
+      pavilion: 4,
+      shed: 2,
+      crate: 8,
+      barrel: 6,
+      car: 4,
+      fence: 8,
+      tree: 80,
+      rock: 14,
+      pole: 8,
+      hedge: 12
+    }
   }
 };
 
