@@ -83,6 +83,7 @@ export class Hud {
   private fpvAltitude: HTMLSpanElement;
   private fpvSpeed: HTMLSpanElement;
   private fpvThrottle: HTMLSpanElement;
+  private videoLoss: HTMLDivElement;
   private last = new Map<string, string | number | boolean>();
   private splitHideAt = -1;
   private goUntil = -1;
@@ -270,6 +271,11 @@ export class Hud {
     fpvBottom.append(this.fpvBattery, this.fpvTimer, this.fpvAltitude, this.fpvSpeed, this.fpvThrottle);
     this.fpvOsd.append(this.fpvWarning, fpvTop, fpvCrosshair, fpvBottom);
     this.root.appendChild(this.fpvOsd);
+    this.videoLoss = el('div', 'video-loss');
+    this.videoLoss.dataset.testid = 'video-loss';
+    this.videoLoss.textContent = 'NO VIDEO LINK — FAILSAFE';
+    this.videoLoss.hidden = true;
+    this.root.appendChild(this.videoLoss);
   }
 
   private label(text: string): HTMLSpanElement {
@@ -348,10 +354,15 @@ export class Hud {
       this.armBox.classList.toggle('armed', armed);
     }
 
-    const fpvActive = cameraMode === 'fpv' && settings.display.osd;
+    const signalMode = settings.video.signalMode ?? 'digital';
+    if (this.root.dataset.signalMode !== signalMode) this.root.dataset.signalMode = signalMode;
+    if (this.root.dataset.link !== telemetry.linkStatus) this.root.dataset.link = telemetry.linkStatus;
+    const fpvActive =
+      cameraMode === 'fpv' && settings.display.osd && telemetry.linkStatus !== 'lost';
     if (this.root.dataset.camera !== cameraMode) this.root.dataset.camera = cameraMode;
     this.setHidden('osd-hidden', this.osdBox, !settings.display.osd);
     this.setHidden('fpv-hidden', this.fpvOsd, !fpvActive);
+    this.setHidden('video-loss-hidden', this.videoLoss, !telemetry.failsafe);
     if (fpvActive) {
       const lq = Math.round(telemetry.linkQuality * 100);
       const dist =

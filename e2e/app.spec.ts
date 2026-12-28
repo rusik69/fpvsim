@@ -321,6 +321,9 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByRole('button', { name: /Free Flight/ }).click();
     await page.getByTestId('start-free-foundry-yard').click();
     await waitGameReady(page);
+    await expect(page.locator('.game-host')).toHaveAttribute('data-signal-mode', 'digital');
+    await expect(page.locator('.hud-root')).toHaveAttribute('data-signal-mode', 'digital');
+    await expect(page.getByTestId('video-loss')).toBeHidden();
     await expect(page.locator('.flight-screen')).toHaveClass(/camera-fpv/);
     await expect(page.getByTestId('fpv-osd')).toBeVisible();
     await expect(page.getByTestId('hud-osd')).toBeVisible();
