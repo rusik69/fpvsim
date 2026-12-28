@@ -14,6 +14,7 @@ import { QUALITY_PRESETS } from '../data/schemas';
 import { LIMITS, MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
 import { windVector } from '../content/weather';
+import { SignalPipeline } from '../render/SignalPipeline';
 import { gateApertureCenterY } from '../content/gates';
 import {
   AIRCRAFT_LIST,
@@ -178,6 +179,7 @@ export class Game {
   private debugTimer = 0;
   private fps = 60;
   private resizeObserver: ResizeObserver | null = null;
+  private signalPipeline: SignalPipeline | null = null;
 
   private viewportWidth = 1280;
   private viewportHeight = 720;
@@ -206,6 +208,7 @@ export class Game {
         textureSize:
           QUALITY_PRESETS[this.settings.video.quality]?.textureSize ?? 256
       });
+      this.createSignalPipeline();
       this.applyExposure();
       const map = getMapDef(this.request.mapId);
       let fallbackWingId: AircraftId | null = null;
@@ -465,6 +468,8 @@ export class Game {
     } catch {
       /* ignore */
     }
+    this.signalPipeline?.dispose();
+    this.signalPipeline = null;
     this.trackVisuals?.dispose();
     this.ringVisuals?.dispose();
     this.mapVisual?.dispose();
@@ -530,16 +535,39 @@ export class Game {
     }
   }
 
+  private createSignalPipeline(): void {
+    if (!this.renderer) {
+      this.signalPipeline?.dispose();
+      this.signalPipeline = null;
+      return;
+    }
+    try {
+      this.signalPipeline?.dispose();
+      this.signalPipeline = new SignalPipeline(this.renderer);
+      this.signalPipeline.setMode('digital');
+      this.signalPipeline.setSize(
+        this.viewportWidth,
+        this.viewportHeight,
+        this.renderer.getPixelRatio()
+      );
+    } catch {
+      this.signalPipeline = null;
+    }
+  }
+
   private recreateRenderer(): void {
     if (!this.ready) return;
     const oldCanvas = this.canvas;
     try {
       oldCanvas?.removeEventListener('webglcontextlost', this.onContextLost);
+      this.signalPipeline?.dispose();
+      this.signalPipeline = null;
       this.renderer?.dispose();
       oldCanvas?.remove();
       this.renderer = null;
       this.canvas = null;
       this.createRenderer(this.settings.video.antialias);
+      this.createSignalPipeline();
       this.handleResize();
       this.applyVideoSettings();
       this.renderFrame(0, 0);
@@ -579,6 +607,7 @@ export class Game {
     const pixelRatio = Math.min(dpr, cap) * scale;
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
+    this.signalPipeline?.setSize(width, height, pixelRatio);
     if (this.canvas) {
       this.canvas.style.width = '100%';
       this.canvas.style.height = '100%';
@@ -1297,7 +1326,23 @@ export class Game {
     if (this.ringVisuals && !frozen) {
       this.ringVisuals.tick(this.run.simTime);
     }
-    this.renderer.render(this.scene, this.cameraRig.camera);
+    const frameState = {
+      timeSec: this.run.simTime,
+      quality: this.run.telemetry.linkQuality,
+      distanceRatio: this.run.telemetry.linkDistanceRatio,
+      obstruction: this.run.telemetry.linkObstruction,
+      linkLost: this.run.telemetry.linkStatus === 'lost'
+    };
+    if (this.signalPipeline) {
+      try {
+        this.signalPipeline.render(this.scene, this.cameraRig.camera, frameState);
+      } catch {
+        this.signalPipeline = null;
+        this.renderer.render(this.scene, this.cameraRig.camera);
+      }
+    } else {
+      this.renderer.render(this.scene, this.cameraRig.camera);
+    }
   }
 
   private updateAudio(): void {
