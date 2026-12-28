@@ -4,6 +4,7 @@ import {
   signalDegradation,
   signalVisualState
 } from '../src/render/signalMath';
+import { shaderUniforms } from '../src/render/SignalPipeline';
 
 describe('signal degradation math', () => {
   it('computes exact bounds and monotonic degradation components', () => {
@@ -63,6 +64,60 @@ describe('signal degradation math', () => {
     const seedA = Array.from({ length: 20 }, (_, i) => pulseAt(i * 0.2, 1337));
     const seedB = Array.from({ length: 20 }, (_, i) => pulseAt(i * 0.2, 1338));
     expect(seedA).not.toEqual(seedB);
+  });
+
+  it('maps frame state to monotonic shader uniforms and reaches full loss', () => {
+    const clear = shaderUniforms({
+      timeSec: 0.4,
+      quality: 1,
+      distanceRatio: 0,
+      obstruction: 0,
+      linkLost: false
+    });
+    const far = shaderUniforms({
+      timeSec: 0.4,
+      quality: 1,
+      distanceRatio: 1,
+      obstruction: 0,
+      linkLost: false
+    });
+    const blocked = shaderUniforms({
+      timeSec: 0.4,
+      quality: 1,
+      distanceRatio: 0,
+      obstruction: 1,
+      linkLost: false
+    });
+    const both = shaderUniforms({
+      timeSec: 0.4,
+      quality: 1,
+      distanceRatio: 1,
+      obstruction: 1,
+      linkLost: false
+    });
+    expect(clear.uNoise).toBeGreaterThan(0);
+    expect(far.uNoise).toBeGreaterThan(clear.uNoise);
+    expect(blocked.uNoise).toBeGreaterThan(clear.uNoise);
+    expect(both.uNoise).toBeGreaterThan(far.uNoise);
+    expect(both.uNoise).toBeGreaterThan(blocked.uNoise);
+    expect(far.uDegradation).toBeGreaterThan(clear.uDegradation);
+    expect(blocked.uDegradation).toBeGreaterThan(clear.uDegradation);
+    const lost = shaderUniforms({
+      timeSec: 0.4,
+      quality: 1,
+      distanceRatio: 0,
+      obstruction: 0,
+      linkLost: true
+    });
+    expect(lost.uLost).toBe(1);
+    expect(lost.uNoise).toBe(1);
+    expect(lost.uDropout).toBe(1);
+    expect(lost.uDegradation).toBe(1);
+    for (const value of [...Object.values(clear), ...Object.values(lost)]) {
+      expect(Number.isFinite(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(1);
+    }
   });
 
   it('computes digital and NTSC visual state bounds and lost override', () => {

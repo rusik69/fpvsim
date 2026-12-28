@@ -3,7 +3,12 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import type { SignalMode } from './signalMath';
+import {
+  pulseAt,
+  signalDegradation,
+  signalVisualState,
+  type SignalMode
+} from './signalMath';
 
 export interface SignalFrame {
   timeSec: number;
@@ -11,6 +16,33 @@ export interface SignalFrame {
   distanceRatio: number;
   obstruction: number;
   linkLost: boolean;
+}
+
+export interface SignalUniformValues {
+  uTime: number;
+  uDegradation: number;
+  uPulse: number;
+  uNoise: number;
+  uDropout: number;
+  uLost: number;
+}
+
+export function shaderUniforms(frame: SignalFrame): SignalUniformValues {
+  const input = {
+    quality: frame.quality,
+    distanceRatio: frame.distanceRatio,
+    obstruction: frame.obstruction,
+    linkLost: frame.linkLost
+  };
+  const visual = signalVisualState(input, 'digital');
+  return {
+    uTime: frame.timeSec,
+    uDegradation: signalDegradation(input),
+    uPulse: pulseAt(frame.timeSec, 1337),
+    uNoise: frame.linkLost ? 1 : visual.noise,
+    uDropout: frame.linkLost ? 1 : visual.dropout,
+    uLost: frame.linkLost ? 1 : 0
+  };
 }
 
 const SignalShader = {
@@ -35,9 +67,37 @@ const SignalShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uDegradation;
+    uniform float uPulse;
+    uniform float uNoise;
+    uniform float uDropout;
+    uniform float uLost;
     varying vec2 vUv;
+
+    float signalHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
     void main() {
-      gl_FragColor = texture2D(tDiffuse, vUv);
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec3 color = base.rgb;
+      float frame = floor(uTime * 24.0);
+      float grain = signalHash(gl_FragCoord.xy + vec2(frame * 13.1, frame * 7.7));
+      if (uLost > 0.5) {
+        float speckle = step(0.992, signalHash(gl_FragCoord.xy + vec2(frame * 31.0, frame * 17.0)));
+        color = vec3(speckle * 0.9);
+      } else {
+        float grainStrength = uNoise * 0.55 + uDegradation * 0.15;
+        color += vec3((grain - 0.5) * grainStrength);
+        float sliceRow = floor(vUv.y * 90.0);
+        float sliceHash = signalHash(vec2(sliceRow, frame * 1.73));
+        float sliceThreshold = 0.995 - uPulse * 0.4 - uDropout * 0.04;
+        float slice = step(sliceThreshold, sliceHash);
+        float blockHash = signalHash(vec2(floor(vUv.x * 24.0), sliceRow + frame * 5.0));
+        color = mix(color, vec3(blockHash), slice * (0.25 + 0.65 * max(uPulse, uDropout)));
+      }
+      gl_FragColor = vec4(clamp(color, 0.0, 1.0), base.a);
     }
   `
 };
@@ -87,8 +147,13 @@ export class SignalPipeline {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
     const uniforms = this.signalPass.uniforms;
-    uniforms.uTime.value = frame.timeSec;
-    uniforms.uLost.value = frame.linkLost ? 1 : 0;
+    const values = shaderUniforms(frame);
+    uniforms.uTime.value = values.uTime;
+    uniforms.uDegradation.value = values.uDegradation;
+    uniforms.uPulse.value = values.uPulse;
+    uniforms.uNoise.value = values.uNoise;
+    uniforms.uDropout.value = values.uDropout;
+    uniforms.uLost.value = values.uLost;
     this.signalPass.enabled = true;
     this.composer.render();
   }

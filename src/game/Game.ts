@@ -1331,7 +1331,7 @@ export class Game {
       quality: this.run.telemetry.linkQuality,
       distanceRatio: this.run.telemetry.linkDistanceRatio,
       obstruction: this.run.telemetry.linkObstruction,
-      linkLost: this.run.telemetry.linkStatus === 'lost'
+      linkLost: this.run.telemetry.failsafe || this.run.telemetry.linkStatus === 'lost'
     };
     if (this.signalPipeline) {
       try {
