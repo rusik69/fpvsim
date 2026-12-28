@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WEATHER_PRESETS, type MapWeather } from '../content/weather';
 import type { TerrainSampler } from '../sim/terrain';
+import { hash2 } from './textureMath';
 
 export interface WeatherParticleState {
   x: number;
@@ -21,6 +22,7 @@ export interface WeatherBox {
 export const WEATHER_BOX: WeatherBox = { halfX: 60, halfY: 40, halfZ: 60 };
 export const RAIN_COUNT = 1200;
 export const SNOW_COUNT = 900;
+export const RAIN_SPLASH_COUNT = 12;
 
 function hashString(value: string): number {
   let h = 2166136261;
@@ -80,6 +82,10 @@ export class WeatherSystem {
   private pointMaterial: THREE.PointsMaterial | null = null;
   private lineSegments: THREE.LineSegments | null = null;
   private snowPoints: THREE.Points | null = null;
+  private splashPositions: Float32Array | null = null;
+  private splashGeometry: THREE.BufferGeometry | null = null;
+  private splashMaterial: THREE.PointsMaterial | null = null;
+  private splashOffsets: { x: number; z: number; phase: number }[] = [];
   private time = 0;
   lightningFlash = 0;
 
@@ -143,6 +149,31 @@ export class WeatherSystem {
       lines.renderOrder = 4;
       this.lineSegments = lines;
       this.group.add(lines);
+      const splash = new Float32Array(RAIN_SPLASH_COUNT * 3);
+      for (let i = 0; i < RAIN_SPLASH_COUNT; i++) {
+        this.splashOffsets.push({
+          x: (rnd() * 2 - 1) * 26,
+          z: (rnd() * 2 - 1) * 26,
+          phase: rnd() * Math.PI * 2
+        });
+      }
+      this.splashPositions = splash;
+      const splashGeo = new THREE.BufferGeometry();
+      splashGeo.setAttribute('position', new THREE.BufferAttribute(splash, 3));
+      this.splashGeometry = splashGeo;
+      const splashMat = new THREE.PointsMaterial({
+        color: '#d4ecfa',
+        size: 0.22,
+        sizeAttenuation: true,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      this.splashMaterial = splashMat;
+      const splashPoints = new THREE.Points(splashGeo, splashMat);
+      splashPoints.frustumCulled = false;
+      splashPoints.renderOrder = 4;
+      this.group.add(splashPoints);
     } else {
       this.snowPositions = positions;
       const geo = new THREE.BufferGeometry();
@@ -176,9 +207,11 @@ export class WeatherSystem {
       this.lightningFlash = 0;
       const slot = Math.floor(this.time * 0.12);
       const phase = this.time * 0.12 - slot;
-      if (phase < 0.08) {
+      const active = hash2(slot, 17, 7331) > 0.25;
+      if (active && phase < 0.08) {
         const burst = Math.max(0, 1 - phase / 0.08);
-        this.lightningFlash = Math.min(1, burst * this.lightning);
+        const pulse = 0.65 + hash2(slot, 31, 7331) * 0.35;
+        this.lightningFlash = Math.min(1, burst * pulse * this.lightning);
       }
     }
     if (this.kind === 'none') return;
@@ -212,6 +245,21 @@ export class WeatherSystem {
     if (this.pointGeometry) {
       (this.pointGeometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
+    if (this.splashGeometry && this.splashPositions) {
+      for (let i = 0; i < this.splashOffsets.length; i++) {
+        const s = this.splashOffsets[i];
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.1 + s.phase);
+        const ox = s.x + Math.sin(this.time * 0.7 + s.phase) * 1.2;
+        const oz = s.z + Math.cos(this.time * 0.6 + s.phase) * 1.2;
+        const wx = cameraPos.x + ox;
+        const wz = cameraPos.z + oz;
+        const ground = this.terrain ? this.terrain.heightAt(wx, wz) : cameraPos.y - WEATHER_BOX.halfY + 0.1;
+        this.splashPositions[i * 3] = ox;
+        this.splashPositions[i * 3 + 1] = ground - cameraPos.y + 0.08 + pulse * 0.06;
+        this.splashPositions[i * 3 + 2] = oz;
+      }
+      (this.splashGeometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
   }
 
   getActiveCount(): number {
@@ -223,6 +271,12 @@ export class WeatherSystem {
     this.pointGeometry?.dispose();
     this.lineMaterial?.dispose();
     this.pointMaterial?.dispose();
+    this.splashGeometry?.dispose();
+    this.splashMaterial?.dispose();
+    this.splashGeometry = null;
+    this.splashMaterial = null;
+    this.splashPositions = null;
+    this.splashOffsets = [];
     this.group.clear();
     this.lineSegments = null;
     this.snowPoints = null;

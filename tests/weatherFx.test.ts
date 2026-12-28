@@ -41,8 +41,8 @@ describe('weather particle system', () => {
 
   it('builds deterministic rain and snow layers and updates finite positions', () => {
     const storm = new WeatherSystem(null, { preset: 'storm', windDirDeg: 225 }, { x: 200, z: 160 });
-    expect(storm.getActiveCount()).toBe(RAIN_COUNT);
-    expect(storm.group.children.length).toBe(1);
+      expect(storm.getActiveCount()).toBe(RAIN_COUNT);
+      expect(storm.group.children.length).toBe(2);
     storm.update(0.1, { x: 0, y: 10, z: 0 }, 4, -2);
     const geometry = (storm.group.children[0] as THREE.LineSegments).geometry;
     const rainPositions = geometry.attributes.position.array as Float32Array;
@@ -74,16 +74,20 @@ describe('weather particle system', () => {
     expect(clear.group.children.length).toBe(0);
     clear.update(1, { x: 0, y: 5, z: 0 }, 0, 0);
     expect(clear.lightningFlash).toBe(0);
-    const storm = new WeatherSystem(null, { preset: 'storm', windDirDeg: 225 }, { x: 200, z: 160 });
-    let maxFlash = 0;
-    for (let i = 0; i < 200; i++) {
-      storm.update(1 / 60, { x: 0, y: 10, z: 0 }, 4, 2);
-      expect(storm.lightningFlash).toBeGreaterThanOrEqual(0);
-      expect(storm.lightningFlash).toBeLessThanOrEqual(1);
-      maxFlash = Math.max(maxFlash, storm.lightningFlash);
-    }
-    expect(maxFlash).toBeGreaterThan(0.2);
-    clear.dispose();
-    storm.dispose();
+      const storm = new WeatherSystem(null, { preset: 'storm', windDirDeg: 225 }, { x: 200, z: 160 });
+      const stormAgain = new WeatherSystem(null, { preset: 'storm', windDirDeg: 225 }, { x: 200, z: 160 });
+      let maxFlash = 0;
+      for (let i = 0; i < 600; i++) {
+        storm.update(1 / 60, { x: 0, y: 10, z: 0 }, 4, 2);
+        stormAgain.update(1 / 60, { x: 0, y: 10, z: 0 }, 4, 2);
+        expect(storm.lightningFlash).toBeGreaterThanOrEqual(0);
+        expect(storm.lightningFlash).toBeLessThanOrEqual(1);
+        expect(storm.lightningFlash).toBe(stormAgain.lightningFlash);
+        maxFlash = Math.max(maxFlash, storm.lightningFlash);
+      }
+      expect(maxFlash).toBeGreaterThan(0.2);
+      clear.dispose();
+      storm.dispose();
+      stormAgain.dispose();
   });
 });

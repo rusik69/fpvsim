@@ -242,6 +242,10 @@ export class MapVisual {
   private windDirZ = 0.6;
   private sunDisc: THREE.Mesh | null = null;
   private sunDirection = new THREE.Vector3(0, 1, 0);
+  private baseHemisphereIntensity = 0;
+  private baseSunIntensity = 0;
+  private baseBackgroundColor = new THREE.Color();
+  private lightningTint = new THREE.Color('#dce9ff');
   private ceilingGroup: THREE.Group | null = null;
   private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
   private waterSurfaces: WaterSurface[] = [];
@@ -255,7 +259,9 @@ export class MapVisual {
     this.scene = scene;
     this.mapId = mapId;
     this.map = getMapDef(mapId);
-    this.exposure = this.map.render.exposure ?? 1.08;
+    const weatherPreset = this.map.render.weather?.preset ?? 'calm';
+    const weatherLightFactor = weatherPreset === 'storm' ? 0.82 : 1;
+    this.exposure = (this.map.render.exposure ?? 1.08) * weatherLightFactor;
     this.materials = new MaterialLibrary({
       maxAnisotropy: opts.maxAnisotropy,
       textureSize: opts.textureSize ?? 256
@@ -264,14 +270,22 @@ export class MapVisual {
     this.shadowSize = opts.shadowMapSize;
     const render = this.map.render;
     scene.background = new THREE.Color(render.background);
+    this.baseBackgroundColor.set(render.background);
     scene.fog = new THREE.Fog(render.fogColor, render.fogNear, render.fogFar);
     this.group.name = `map-${mapId}`;
     scene.add(this.group);
 
-    this.hemisphere = new THREE.HemisphereLight(render.hemiSky, render.hemiGround, render.ambient);
+    this.hemisphere = new THREE.HemisphereLight(
+      render.hemiSky,
+      render.hemiGround,
+      render.ambient * weatherLightFactor
+    );
+    this.baseHemisphereIntensity = this.hemisphere.intensity;
     this.group.add(this.hemisphere);
 
-    this.sun = new THREE.DirectionalLight(render.sunColor, render.sunIntensity);
+    const baseSun = render.sunIntensity * weatherLightFactor;
+    this.sun = new THREE.DirectionalLight(render.sunColor, baseSun);
+    this.baseSunIntensity = baseSun;
     this.sun.position.set(render.sunPos[0], render.sunPos[1], render.sunPos[2]);
     this.sun.castShadow = opts.shadows;
     this.sun.shadow.mapSize.set(opts.shadowMapSize, opts.shadowMapSize);
@@ -1003,6 +1017,14 @@ export class MapVisual {
           );
         }
       }
+    }
+    const flash = this.weatherSystem?.lightningFlash ?? 0;
+    this.hemisphere.intensity = this.baseHemisphereIntensity * (1 + 0.35 * flash);
+    this.sun.intensity = this.baseSunIntensity * (1 + 0.35 * flash);
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background
+        .copy(this.baseBackgroundColor)
+        .lerp(this.lightningTint, Math.min(0.6, flash * 0.55));
     }
     if (this.cloudDeckTextures.length > 0 || this.cloudMesh || this.cloudShadowMesh) {
       const previous = this.lastCloudTick;
