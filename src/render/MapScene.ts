@@ -19,6 +19,7 @@ import {
   terrainTileMeters,
   terrainWorldUv
 } from './TerrainMaterial';
+import { createWaterSurface, type WaterSurface } from './Water';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -206,6 +207,7 @@ export class MapVisual {
   private sunDirection = new THREE.Vector3(0, 1, 0);
   private ceilingGroup: THREE.Group | null = null;
   private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
+  private waterSurfaces: WaterSurface[] = [];
 
   constructor(
     scene: THREE.Scene,
@@ -317,44 +319,23 @@ export class MapVisual {
   private buildPlaneWater(): void {
     const recipe = TERRAIN_RECIPES[this.mapId];
     if (!recipe?.waters?.length) return;
-    const waterMat = this.materials.waterMaterial('#2d6274', 6, 24);
     for (const water of recipe.waters) {
-      if (water.kind === 'ellipse') {
-        const geo = this.track(new THREE.CircleGeometry(1, 64));
-        geo.rotateX(-Math.PI / 2);
-        geo.scale(water.rx, 1, water.rz);
-        const mesh = new THREE.Mesh(geo, waterMat);
-        mesh.position.set(water.x, water.level - 0.05, water.z);
-        this.group.add(mesh);
-      } else if (water.kind === 'polyline') {
-        const pts = water.points;
-        const positions: number[] = [];
-        const indices: number[] = [];
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          const prev = pts[Math.max(0, i - 1)];
-          const next = pts[Math.min(pts.length - 1, i + 1)];
-          let tx = next[0] - prev[0];
-          let tz = next[1] - prev[1];
-          const len = Math.hypot(tx, tz) || 1;
-          tx /= len;
-          tz /= len;
-          const px = -tz;
-          const pz = tx;
-          const half = p[3] / 2;
-          positions.push(p[0] + px * half, p[2] - 0.05, p[1] + pz * half);
-          positions.push(p[0] - px * half, p[2] - 0.05, p[1] - pz * half);
-        }
-        for (let i = 0; i < pts.length - 1; i++) {
-          const o = i * 2;
-          indices.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
-        }
-        const geo = this.track(new THREE.BufferGeometry());
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-        this.group.add(new THREE.Mesh(geo, waterMat));
-      }
+      const surface =
+        water.kind === 'harbor'
+          ? createWaterSurface(
+              {
+                kind: 'harbor',
+                edgeZ: water.edgeZ,
+                level: water.level,
+                width: (this.map.bounds.x + 60) * 2,
+                depth: this.map.bounds.z + 80
+              },
+              this.map.terrain ?? null,
+              this.materials
+            )
+          : createWaterSurface(water, this.map.terrain ?? null, this.materials);
+      this.waterSurfaces.push(surface);
+      this.group.add(surface.group);
     }
   }
 
@@ -654,12 +635,14 @@ export class MapVisual {
     const bounds = this.map.bounds;
     const waterW = (bounds.x + 60) * 2;
     const waterD = bounds.z + 80;
-    const waterGeo = this.track(new THREE.PlaneGeometry(waterW, waterD, 1, 1));
-    const waterMat = this.materials.waterMaterial('#1d4c5c', 4, 4);
-    const water = new THREE.Mesh(waterGeo, waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -0.34, quayEdge - waterD / 2);
-    this.group.add(water);
+    const level = this.map.terrain?.waterAt(0, quayEdge - 1) ?? -0.34;
+    const harborSurface = createWaterSurface(
+      { kind: 'harbor', edgeZ: quayEdge, level, width: waterW, depth: waterD },
+      this.map.terrain ?? null,
+      this.materials
+    );
+    this.waterSurfaces.push(harborSurface);
+    this.group.add(harborSurface.group);
     // Quay wall face.
     const wallGeo = this.track(new THREE.BoxGeometry((bounds.x + 30) * 2, 0.55, 0.5));
     const wallMat = this.materials.surfaceMaterial('concrete', '#8d989d', 6, 1);
@@ -689,13 +672,21 @@ export class MapVisual {
     if (render.water?.kind === 'pond') {
       const { x, z, width, depth } = render.water;
       const level = terrain ? terrain.waterAt(x, z) ?? -0.05 : -0.05;
-      const pondGeo = this.track(new THREE.CircleGeometry(1, 48));
-      pondGeo.rotateX(-Math.PI / 2);
-      pondGeo.scale(width / 2, 1, depth / 2);
-      const pondMat = this.materials.waterMaterial('#315d66', 2, 2);
-      const pond = new THREE.Mesh(pondGeo, pondMat);
-      pond.position.set(x, level - 0.02, z);
-      this.group.add(pond);
+      const pondSurface = createWaterSurface(
+        {
+          kind: 'ellipse',
+          x,
+          z,
+          rx: width / 2,
+          rz: depth / 2,
+          level: level + 0.03,
+          bedDepth: 2
+        },
+        terrain,
+        this.materials
+      );
+      this.waterSurfaces.push(pondSurface);
+      this.group.add(pondSurface.group);
       const rimPoints: THREE.Vector3[] = [];
       for (let i = 0; i <= 48; i++) {
         const angle = (i / 48) * Math.PI * 2;
@@ -841,6 +832,9 @@ export class MapVisual {
   tick(timeSec: number): void {
     for (const rotor of this.windRotors) {
       rotor.group.rotation.z = rotor.phase + timeSec * rotor.speed;
+    }
+    for (const surface of this.waterSurfaces) {
+      surface.update(timeSec);
     }
     if (this.cloudMesh) {
       this.cloudMesh.position.x = Math.sin(timeSec * 0.012) * 140;
@@ -1903,6 +1897,8 @@ export class MapVisual {
 
   dispose(): void {
     this.scene.remove(this.group);
+    for (const surface of this.waterSurfaces) surface.dispose();
+    this.waterSurfaces = [];
     for (const point of this.pointLights) {
       this.group.remove(point);
     }
