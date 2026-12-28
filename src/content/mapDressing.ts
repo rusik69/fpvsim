@@ -126,6 +126,22 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       pole: 8,
       hedge: 12
     }
+  },
+  'freight-depot': {
+    seed: 4505,
+    keepout: { x: 85, z: 110 },
+    kinds: {
+      warehouse: 3,
+      shed: 3,
+      container: 24,
+      crate: 24,
+      barrel: 14,
+      car: 6,
+      fence: 10,
+      tree: 12,
+      rock: 5,
+      pole: 10
+    }
   }
 };
 
