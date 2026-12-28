@@ -1004,8 +1004,11 @@ export class MapVisual {
   tick(timeSec: number): void {
     this.lastSkyTime = timeSec;
     this.atmosphere?.update(timeSec, this.lastSkyCamera);
+    const presetWind = WEATHER_PRESETS[this.map.render.weather?.preset ?? 'calm'].windSpeedMps;
+    const windActive = this.windDirX !== 0 || this.windDirZ !== 0;
+    const windRotorScale = windActive ? 0.5 + Math.min(1, presetWind / 8.5) * 1.8 : 0.2;
     for (const rotor of this.windRotors) {
-      rotor.group.rotation.z = rotor.phase + timeSec * rotor.speed;
+      rotor.group.rotation.z = rotor.phase + timeSec * rotor.speed * windRotorScale;
     }
     for (const surface of this.waterSurfaces) {
       surface.update(timeSec);

@@ -13,6 +13,7 @@ import type {
 import { QUALITY_PRESETS } from '../data/schemas';
 import { LIMITS, MAP_BOUNDS } from '../data/constants';
 import { getMapDef } from '../content/maps';
+import { windVector } from '../content/weather';
 import { gateApertureCenterY } from '../content/gates';
 import {
   AIRCRAFT_LIST,
@@ -1274,6 +1275,13 @@ export class Game {
     this.camSnapPending = false;
     const camPos = this.cameraRig.camera.position;
     this.mapVisual.setViewpoint(camPos.x, camPos.y, camPos.z);
+    const mapWeather = getMapDef(this.request.mapId).render.weather ?? {
+      preset: 'calm' as const,
+      windDirDeg: 0
+    };
+    const windDir = windVector(mapWeather.windDirDeg);
+    const windOn = this.settings.weather.wind;
+    this.mapVisual.setWind(windOn ? windDir.x : 0, windOn ? windDir.z : 0);
     const shadowDirty = this.mapVisual.setShadowFocus(
       this.renderPos.x,
       this.renderPos.y,

@@ -110,6 +110,12 @@ describe('terrain sampler', () => {
     const north = windVector(0);
     expect(north.x).toBeCloseTo(0, 6);
     expect(north.z).toBeCloseTo(-1, 6);
+    const southWest = windVector(225);
+    expect(southWest.x).toBeCloseTo(-Math.SQRT1_2, 6);
+    expect(southWest.z).toBeCloseTo(Math.SQRT1_2, 6);
+    const south = windVector(180);
+    expect(south.x).toBeCloseTo(0, 6);
+    expect(south.z).toBeCloseTo(1, 6);
     expect(Object.keys(WEATHER_PRESETS)).toContain('storm');
   });
 
