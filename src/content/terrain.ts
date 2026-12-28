@@ -342,11 +342,32 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'alpine-valley': {
     base: 3,
     macro: { amp: 3, wavelength: 140, octaves: 3 },
+    detail: { amp: 2.8, wavelength: 110, octaves: 4, ridged: true, warp: 0.35 },
     features: [
       { kind: 'hill', x: -670, z: 0, rx: 140, rz: 560, height: 34 },
       { kind: 'hill', x: -100, z: -535, rx: 420, rz: 80, height: 30 },
       { kind: 'hill', x: 670, z: -100, rx: 130, rz: 360, height: 24 },
-      { kind: 'basin', x: -260, z: 150, rx: 120, rz: 75, height: -4.5 }
+      { kind: 'basin', x: -260, z: 150, rx: 120, rz: 75, height: -4.5 },
+      {
+        kind: 'mountain',
+        x: -520,
+        z: -420,
+        rx: 150,
+        rz: 180,
+        height: 85,
+        sharpness: 1.7,
+        erosion: 0.35
+      },
+      {
+        kind: 'mountain',
+        x: 560,
+        z: 340,
+        rx: 140,
+        rz: 160,
+        height: 70,
+        sharpness: 1.6,
+        erosion: 0.3
+      }
     ],
     pads: [{ kind: 'rect', minX: -60, maxX: 60, minZ: -200, maxZ: 60, y: 3, blend: 20, priority: 0 }],
     waters: [{ kind: 'ellipse', x: -260, z: 150, rx: 120, rz: 75, level: 2, bedDepth: 4.5 }],
