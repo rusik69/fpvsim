@@ -11,6 +11,12 @@ import { PLANE_LAYOUTS, type PlaneMapId } from '../content/planeLayouts';
 import { MaterialLibrary } from './MaterialLibrary';
 import type { SurfaceKind } from './textures';
 import { scaleBoxUv, tileMetersForTag } from './uvMath';
+import {
+  createTerrainMaterial,
+  terrainMeshGrid,
+  terrainTileMeters,
+  terrainWorldUv
+} from './TerrainMaterial';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -540,13 +546,14 @@ export class MapVisual {
     }
     if (terrain) {
       const margin = Math.max(25, Math.max(bounds.x, bounds.z) * 0.15);
-      const width = (bounds.x + margin) * 2;
-      const depth = (bounds.z + margin) * 2;
-      const segX = Math.min(200, Math.max(48, Math.ceil(width / 6)));
-      const segZ = Math.min(160, Math.max(42, Math.ceil(depth / 6)));
-      const geo = this.track(new THREE.PlaneGeometry(width, depth, segX, segZ));
+      const grid = terrainMeshGrid(bounds, margin, 3, { x: 240, z: 190 });
+      const tileMeters = terrainTileMeters(false);
+      const geo = this.track(
+        new THREE.PlaneGeometry(grid.width, grid.depth, grid.segX, grid.segZ)
+      );
       geo.rotateX(-Math.PI / 2);
       const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+      const uvAttr = geo.getAttribute('uv') as THREE.BufferAttribute;
       const colors = new Float32Array(pos.count * 3);
       const color = new THREE.Color();
       for (let i = 0; i < pos.count; i++) {
@@ -557,19 +564,19 @@ export class MapVisual {
         let y = terrain.heightAt(x, z);
         if (water !== null) y = Math.min(y, water - 0.7);
         pos.setY(i, y - 0.03);
+        const [u, v] = terrainWorldUv(x, z, tileMeters);
+        uvAttr.setXY(i, u, v);
         color.set(SURFACE_COLORS[surface]);
-        const shade = 0.9 + 0.1 * Math.sin(x * 0.061 + z * 0.043) + 0.04 * Math.sin(z * 0.17);
+        const slope = terrain.slopeRadAt(x, z);
+        const slopeShade = 0.88 + 0.12 * Math.max(0, Math.min(1, 1 - slope / 1.4));
+        const shade = slopeShade * (surface === 'snow' ? 1.06 : 1);
         colors[i * 3] = color.r * shade;
         colors[i * 3 + 1] = color.g * shade;
         colors[i * 3 + 2] = color.b * shade;
       }
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       geo.computeVertexNormals();
-      const mat = this.materials.createStandardMaterial({
-        vertexColors: true,
-        roughness: 0.94,
-        metalness: 0.02
-      });
+      const mat = createTerrainMaterial(this.materials, { tileMeters });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       this.group.add(mesh);

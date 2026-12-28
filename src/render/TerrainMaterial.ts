@@ -10,6 +10,27 @@ export function terrainWorldUv(x: number, z: number, tileM: number): [number, nu
   return [x / tile, z / tile];
 }
 
+export interface TerrainMeshGrid {
+  width: number;
+  depth: number;
+  segX: number;
+  segZ: number;
+}
+
+export function terrainMeshGrid(
+  bounds: { x: number; z: number },
+  margin: number,
+  maxSpacing: number,
+  cap: { x: number; z: number } = { x: 240, z: 190 }
+): TerrainMeshGrid {
+  const width = (bounds.x + margin) * 2;
+  const depth = (bounds.z + margin) * 2;
+  const spacing = maxSpacing > 0 ? maxSpacing : 3;
+  const segX = Math.min(cap.x, Math.max(1, Math.ceil(width / spacing)));
+  const segZ = Math.min(cap.z, Math.max(1, Math.ceil(depth / spacing)));
+  return { width, depth, segX, segZ };
+}
+
 export function createTerrainMaterial(
   materials: MaterialLibrary,
   options: { tileMeters?: number } = {}

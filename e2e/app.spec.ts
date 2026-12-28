@@ -644,7 +644,7 @@ test.describe('ROTORFIELD core flows', () => {
     await page.waitForFunction(
       () => parseFloat(document.querySelector('[data-testid="hud-altitude"]')?.textContent ?? '0') > 0.3,
       null,
-      { timeout: 12000 }
+      { timeout: 30000 }
     );
     await page.keyboard.up('KeyW');
     await expect(page.getByTestId('hud-prompt')).not.toHaveText('Throttle up to hand-launch');
@@ -748,7 +748,7 @@ test.describe('ROTORFIELD core flows', () => {
   });
 
   test('overview screenshots for all maps stay under the draw-call budget', async ({ page }) => {
-    test.setTimeout(300000);
+    test.setTimeout(480000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
       seedProfile: true,

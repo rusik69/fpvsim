@@ -8,6 +8,7 @@ import {
   type MountainFeature
 } from '../src/content/terrain';
 import { ridgedFbm2 } from '../src/render/textureMath';
+import { terrainMeshGrid } from '../src/render/TerrainMaterial';
 import { MAP_IDS } from '../src/data/schemas';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
@@ -222,6 +223,25 @@ describe('terrain surface rules', () => {
     } finally {
       TERRAIN_RECIPES['foundry-yard'] = original;
     }
+  });
+});
+
+describe('terrain mesh grid', () => {
+  it('uses at most 3 m spacing and caps segments at 240 x 190', () => {
+    const grid = terrainMeshGrid({ x: 140, z: 120 }, 25, 3, { x: 240, z: 190 });
+    expect(grid.width).toBe(330);
+    expect(grid.depth).toBe(290);
+    expect(grid.segX).toBe(Math.ceil(330 / 3));
+    expect(grid.segZ).toBe(Math.ceil(290 / 3));
+    expect(grid.width / grid.segX).toBeLessThanOrEqual(3);
+    expect(grid.depth / grid.segZ).toBeLessThanOrEqual(3);
+
+    const huge = terrainMeshGrid({ x: 5000, z: 5000 }, 350, 3, { x: 240, z: 190 });
+    expect(huge.segX).toBe(240);
+    expect(huge.segZ).toBe(190);
+    const tiny = terrainMeshGrid({ x: 0.1, z: 0.1 }, 0, 3, { x: 240, z: 190 });
+    expect(tiny.segX).toBe(1);
+    expect(tiny.segZ).toBe(1);
   });
 });
 
