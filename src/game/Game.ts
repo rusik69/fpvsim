@@ -515,6 +515,8 @@ export class Game {
     renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = this.settings.video.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.info.autoReset = true;
     canvas.addEventListener('webglcontextlost', this.onContextLost);
     this.canvas = canvas;
@@ -557,6 +559,7 @@ export class Game {
     const v = this.settings.video;
     this.renderer.shadowMap.enabled = v.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.mapVisual?.setShadows(v.shadows, shadowMapSizeFor(v.quality));
     this.applyExposure();
@@ -1271,7 +1274,12 @@ export class Game {
     this.camSnapPending = false;
     const camPos = this.cameraRig.camera.position;
     this.mapVisual.setViewpoint(camPos.x, camPos.y, camPos.z);
-    this.mapVisual.setShadowFocus(this.renderPos.x, this.renderPos.y, this.renderPos.z);
+    const shadowDirty = this.mapVisual.setShadowFocus(
+      this.renderPos.x,
+      this.renderPos.y,
+      this.renderPos.z
+    );
+    if (shadowDirty) this.renderer.shadowMap.needsUpdate = true;
     if (!frozen) {
       this.mapVisual.tick(this.run.simTime);
     }

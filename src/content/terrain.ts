@@ -314,10 +314,12 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'parking-deck': {
     base: 0,
     macro: { amp: 0.6, wavelength: 80, octaves: 2 },
+    detail: { amp: 0.5, wavelength: 34, octaves: 3, ridged: false, warp: 0.18 },
     features: [
       { kind: 'hill', x: -137, z: 15, rx: 12, rz: 80, height: 6 },
       { kind: 'hill', x: 137, z: -25, rx: 10, rz: 65, height: 5 },
-      { kind: 'berm', x: 0, z: 113, rx: 100, rz: 9, height: 5 }
+      { kind: 'berm', x: 0, z: 113, rx: 100, rz: 9, height: 5 },
+      { kind: 'berm', x: 0, z: -112, rx: 95, rz: 8, height: 3.5 }
     ],
     pads: [{ kind: 'ellipse', x: 0, z: 0, rx: 5.5, rz: 5.5, blend: 8, priority: 0 }],
     surface: { default: 'asphalt', rockSlopeRad: 0.62, rockSurface: 'dirt' }

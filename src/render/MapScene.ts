@@ -202,6 +202,10 @@ export class MapVisual {
   private scene: THREE.Scene;
   private shadowSize: number;
   private shadowExtent = 110;
+  private shadowThreshold = 22;
+  private shadowInitialized = false;
+  private lastShadowX = 0;
+  private lastShadowZ = 0;
   private shadowsEnabled: boolean;
   private skyRadius = 560;
   private skyMesh: THREE.Mesh | null = null;
@@ -252,6 +256,7 @@ export class MapVisual {
     this.sun.shadow.camera.top = extent;
     this.sun.shadow.camera.bottom = -extent;
     this.shadowExtent = extent;
+    this.shadowThreshold = Math.max(20, extent * 0.2);
     const sunDistance = Math.hypot(render.sunPos[0], render.sunPos[1], render.sunPos[2]);
     const shadowRange = shadowCameraRange(this.map.bounds, sunDistance, extent);
     this.sun.shadow.camera.near = shadowRange.near;
@@ -796,14 +801,31 @@ export class MapVisual {
     }
   }
 
-  setShadowFocus(x: number, y: number, z: number): void {
-    if (!this.map.render.shadowFollow) return;
+  setShadowFocus(x: number, y: number, z: number): boolean {
+    if (!this.map.render.shadowFollow) {
+      const moved =
+        !this.shadowInitialized ||
+        Math.hypot(x - this.lastShadowX, z - this.lastShadowZ) > this.shadowThreshold;
+      if (!moved) return false;
+      this.shadowInitialized = true;
+      this.lastShadowX = x;
+      this.lastShadowZ = z;
+      return true;
+    }
     const snapX = snapToShadowTexel(x, this.shadowExtent, this.shadowSize);
     const snapZ = snapToShadowTexel(z, this.shadowExtent, this.shadowSize);
+    const moved =
+      !this.shadowInitialized ||
+      Math.hypot(snapX - this.lastShadowX, snapZ - this.lastShadowZ) > this.shadowThreshold;
+    if (!moved) return false;
+    this.shadowInitialized = true;
+    this.lastShadowX = snapX;
+    this.lastShadowZ = snapZ;
     const [sx, sy, sz] = this.map.render.sunPos;
     this.sun.position.set(snapX + sx, y + sy, snapZ + sz);
     this.sun.target.position.set(snapX, y, snapZ);
     this.sun.target.updateMatrixWorld();
+    return true;
   }
 
   setCameraMode(mode: string): void {
