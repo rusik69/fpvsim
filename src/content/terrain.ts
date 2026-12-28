@@ -250,10 +250,12 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'harbor-terminal': {
     base: 0,
     macro: { amp: 0.7, wavelength: 90, octaves: 2 },
+    detail: { amp: 0.55, wavelength: 30, octaves: 3, ridged: true, warp: 0.2 },
     features: [
       { kind: 'hill', x: -176, z: 20, rx: 14, rz: 85, height: 11 },
       { kind: 'hill', x: 176, z: 40, rx: 10, rz: 55, height: 8 },
-      { kind: 'berm', x: 0, z: 137, rx: 150, rz: 10, height: 6 }
+      { kind: 'berm', x: 0, z: 137, rx: 150, rz: 10, height: 6 },
+      { kind: 'berm', x: 0, z: 120, rx: 130, rz: 7, height: 3 }
     ],
     pads: [
       { kind: 'rect', minX: -130, maxX: 130, minZ: -55, maxZ: -20, y: 0, blend: 10, priority: 0 },
