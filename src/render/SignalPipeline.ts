@@ -25,23 +25,41 @@ export interface SignalUniformValues {
   uNoise: number;
   uDropout: number;
   uLost: number;
+  uNtsc: number;
+  uScanline: number;
+  uChroma: number;
 }
 
-export function shaderUniforms(frame: SignalFrame): SignalUniformValues {
+export function ntscTargetSize(
+  cssWidth: number,
+  cssHeight: number,
+  pixelRatio: number
+): { width: number; height: number } {
+  const ratio = Math.max(0.1, pixelRatio);
+  return {
+    width: Math.max(320, Math.round(Math.max(1, cssWidth) * ratio * 0.5)),
+    height: Math.max(180, Math.round(Math.max(1, cssHeight) * ratio * 0.5))
+  };
+}
+
+export function shaderUniforms(frame: SignalFrame, mode: SignalMode = 'digital'): SignalUniformValues {
   const input = {
     quality: frame.quality,
     distanceRatio: frame.distanceRatio,
     obstruction: frame.obstruction,
     linkLost: frame.linkLost
   };
-  const visual = signalVisualState(input, 'digital');
+  const visual = signalVisualState(input, mode);
   return {
     uTime: frame.timeSec,
     uDegradation: signalDegradation(input),
     uPulse: pulseAt(frame.timeSec, 1337),
     uNoise: frame.linkLost ? 1 : visual.noise,
     uDropout: frame.linkLost ? 1 : visual.dropout,
-    uLost: frame.linkLost ? 1 : 0
+    uLost: frame.linkLost ? 1 : 0,
+    uNtsc: mode === 'ntsc' ? 1 : 0,
+    uScanline: visual.scanline,
+    uChroma: visual.chroma
   };
 }
 
@@ -73,6 +91,9 @@ const SignalShader = {
     uniform float uNoise;
     uniform float uDropout;
     uniform float uLost;
+    uniform float uNtsc;
+    uniform float uScanline;
+    uniform float uChroma;
     varying vec2 vUv;
 
     float signalHash(vec2 p) {
@@ -80,9 +101,47 @@ const SignalShader = {
     }
 
     void main() {
+      float frame = floor(uTime * 24.0);
+      if (uNtsc > 0.5) {
+        if (uLost > 0.5) {
+          vec2 cell = floor(gl_FragCoord.xy * 0.5);
+          vec3 staticNoise = vec3(
+            signalHash(cell + vec2(frame * 3.1, 0.0)),
+            signalHash(cell + vec2(0.0, frame * 4.7)),
+            signalHash(cell + vec2(frame * 5.3, frame * 7.1))
+          );
+          gl_FragColor = vec4(staticNoise, 1.0);
+          return;
+        }
+        float wobble = sin(vUv.y * 34.0 + uTime * 3.0) * 0.004 + sin(uTime * 1.3) * 0.002;
+        vec2 uv = vec2(vUv.x + wobble, vUv.y);
+        float bleed = (0.003 + uChroma * 0.012) * (0.6 + vUv.y * 0.9);
+        float r = texture2D(tDiffuse, uv + vec2(bleed, 0.0)).r;
+        float g = texture2D(tDiffuse, uv).g;
+        float b = texture2D(tDiffuse, uv - vec2(bleed, 0.0)).b;
+        vec3 color = vec3(r, g, b);
+        float interlace = mod(floor(gl_FragCoord.y), 2.0) < 0.5 ? 0.95 : 1.04;
+        color *= interlace;
+        float crawl = sin(vUv.x * 420.0 + uTime * 24.0) * sin(vUv.y * 260.0 - uTime * 18.0);
+        color += crawl * 0.035 * uChroma;
+        float scan = 0.5 + 0.5 * sin(vUv.y * 900.0 + uTime * 6.0);
+        color *= 1.0 - uScanline * scan * 0.55;
+        float roll = fract(vUv.y - uTime * 0.15);
+        color *= 1.0 - smoothstep(0.94, 1.0, roll) * 0.35;
+        float row = floor(vUv.y * 120.0);
+        float burst = step(0.98 - uDropout * 0.25, signalHash(vec2(row, frame)));
+        vec3 burstNoise = vec3(
+          signalHash(gl_FragCoord.xy + vec2(frame * 3.1, row)),
+          signalHash(gl_FragCoord.xy + vec2(row, frame * 4.3)),
+          signalHash(gl_FragCoord.xy + vec2(frame * 5.7, row * 2.0))
+        );
+        color = mix(color, burstNoise, burst * (0.2 + 0.55 * uDropout));
+        color += (signalHash(gl_FragCoord.xy + vec2(frame * 13.1, frame * 7.7)) - 0.5) * uNoise * 0.35;
+        gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+        return;
+      }
       vec4 base = texture2D(tDiffuse, vUv);
       vec3 color = base.rgb;
-      float frame = floor(uTime * 24.0);
       float grain = signalHash(gl_FragCoord.xy + vec2(frame * 13.1, frame * 7.7));
       if (uLost > 0.5) {
         float speckle = step(0.992, signalHash(gl_FragCoord.xy + vec2(frame * 31.0, frame * 17.0)));
@@ -125,6 +184,7 @@ export class SignalPipeline {
   setMode(mode: SignalMode): void {
     this.mode = mode;
     this.signalPass.uniforms.uNtsc.value = mode === 'ntsc' ? 1 : 0;
+    this.applyComposerSize();
   }
 
   getMode(): SignalMode {
@@ -135,8 +195,18 @@ export class SignalPipeline {
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
     this.pixelRatio = Math.max(0.1, pixelRatio);
-    this.composer.setPixelRatio(this.pixelRatio);
-    this.composer.setSize(this.cssWidth, this.cssHeight);
+    this.applyComposerSize();
+  }
+
+  private applyComposerSize(): void {
+    if (this.mode === 'ntsc') {
+      const target = ntscTargetSize(this.cssWidth, this.cssHeight, this.pixelRatio);
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(target.width, target.height);
+    } else {
+      this.composer.setPixelRatio(this.pixelRatio);
+      this.composer.setSize(this.cssWidth, this.cssHeight);
+    }
   }
 
   render(
@@ -147,13 +217,16 @@ export class SignalPipeline {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
     const uniforms = this.signalPass.uniforms;
-    const values = shaderUniforms(frame);
+    const values = shaderUniforms(frame, this.mode);
     uniforms.uTime.value = values.uTime;
     uniforms.uDegradation.value = values.uDegradation;
     uniforms.uPulse.value = values.uPulse;
     uniforms.uNoise.value = values.uNoise;
     uniforms.uDropout.value = values.uDropout;
     uniforms.uLost.value = values.uLost;
+    uniforms.uNtsc.value = values.uNtsc;
+    uniforms.uScanline.value = values.uScanline;
+    uniforms.uChroma.value = values.uChroma;
     this.signalPass.enabled = true;
     this.composer.render();
   }

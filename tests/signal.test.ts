@@ -4,7 +4,7 @@ import {
   signalDegradation,
   signalVisualState
 } from '../src/render/signalMath';
-import { shaderUniforms } from '../src/render/SignalPipeline';
+import { ntscTargetSize, shaderUniforms } from '../src/render/SignalPipeline';
 
 describe('signal degradation math', () => {
   it('computes exact bounds and monotonic degradation components', () => {
@@ -118,6 +118,28 @@ describe('signal degradation math', () => {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('computes NTSC target sizes at half resolution with minimum clamps', () => {
+    expect(ntscTargetSize(1280, 720, 1)).toEqual({ width: 640, height: 360 });
+    expect(ntscTargetSize(1280, 720, 2)).toEqual({ width: 1280, height: 720 });
+    expect(ntscTargetSize(100, 100, 1)).toEqual({ width: 320, height: 180 });
+    expect(ntscTargetSize(1, 1, 0.5)).toEqual({ width: 320, height: 180 });
+    expect(ntscTargetSize(1920, 1080, 1)).toEqual({ width: 960, height: 540 });
+    const ntscUniforms = shaderUniforms(
+      { timeSec: 1, quality: 0.5, distanceRatio: 0.4, obstruction: 0.3, linkLost: false },
+      'ntsc'
+    );
+    expect(ntscUniforms.uNtsc).toBe(1);
+    expect(ntscUniforms.uScanline).toBeGreaterThan(0);
+    expect(ntscUniforms.uChroma).toBeGreaterThan(0);
+    const digitalUniforms = shaderUniforms(
+      { timeSec: 1, quality: 0.5, distanceRatio: 0.4, obstruction: 0.3, linkLost: false },
+      'digital'
+    );
+    expect(digitalUniforms.uNtsc).toBe(0);
+    expect(digitalUniforms.uScanline).toBe(0);
+    expect(digitalUniforms.uChroma).toBe(0);
   });
 
   it('computes digital and NTSC visual state bounds and lost override', () => {
