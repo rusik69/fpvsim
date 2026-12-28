@@ -6,7 +6,7 @@ import {
   terrainTileMeters,
   terrainWorldUv
 } from '../src/render/TerrainMaterial';
-import type { MapTag } from '../src/content/maps';
+import type { MapTag } from '../src/content/structureKit';
 import { SURFACE_KINDS } from '../src/render/textures';
 
 describe('MaterialLibrary', () => {

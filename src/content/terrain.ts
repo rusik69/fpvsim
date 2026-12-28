@@ -1,5 +1,5 @@
 import type { MapId } from '../data/schemas';
-import type { MapColliderDef } from './maps';
+import type { MapColliderDef } from './structureKit';
 import type { TerrainSampler, TerrainSurface } from '../sim/terrain';
 import { PLANE_LAYOUTS } from './planeLayouts';
 import { fbm2, ridgedFbm2 } from '../render/textureMath';

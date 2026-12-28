@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILTIN_TRACKS } from '../src/content/tracks';
-import { getMapDef, type MapColliderDef } from '../src/content/maps';
+import { getMapDef } from '../src/content/maps';
+import type { MapColliderDef } from '../src/content/structureKit';
 import { TrackDefSchema, type GateObject, type TrackDef } from '../src/data/schemas';
 import { CORRIDOR_CLEAR_RADIUS, GATE_CORRIDOR_TRIM } from '../src/data/constants';
 import { gateApertureCenterY, gateFrameBoxes } from '../src/content/gates';

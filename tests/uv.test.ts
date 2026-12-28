@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boxFaceUv, scaleBoxUv, tileMetersForTag } from '../src/render/uvMath';
-import type { MapTag } from '../src/content/maps';
+import type { MapTag } from '../src/content/structureKit';
 
 describe('meter-based box UVs', () => {
   it('maps tag tile sizes with wall, container, facade, roof and rock rules', () => {

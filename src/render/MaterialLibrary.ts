@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { MapTag } from '../content/maps';
+import type { MapTag } from '../content/structureKit';
 import { buildSurfaceTextureSet, type SurfaceKind, type SurfaceTextureSet } from './textures';
 
 export interface TagMaterialSpec {
@@ -60,7 +60,15 @@ export const TAG_MATERIAL_SPECS: Record<MapTag, TagMaterialSpec> = {
   'adobe-house': { kind: 'plaster', roughness: 0.93, metalness: 0.02, color: '#d5a271' },
   'radio-mast': { kind: 'painted-metal', roughness: 0.55, metalness: 0.45, color: '#b54a3e' },
   chalet: { kind: 'siding', roughness: 0.88, metalness: 0.04, color: '#e5d3b1' },
-  pylon: { kind: 'painted-metal', roughness: 0.55, metalness: 0.45, color: '#7d878c' }
+  pylon: { kind: 'painted-metal', roughness: 0.55, metalness: 0.45, color: '#7d878c' },
+  crate: { kind: 'wood-planks', roughness: 0.8, metalness: 0.06, color: '#c8a37b' },
+  barrel: { kind: 'painted-metal', roughness: 0.6, metalness: 0.35, color: '#8a6b48' },
+  fence: { kind: 'wood-planks', roughness: 0.85, metalness: 0.04, color: '#c4b391' },
+  sign: { kind: 'painted-metal', roughness: 0.55, metalness: 0.25, color: '#ddd7c6' },
+  watchtower: { kind: 'wood-planks', roughness: 0.86, metalness: 0.05, color: '#b69672' },
+  'water-tower': { kind: 'painted-metal', roughness: 0.6, metalness: 0.35, color: '#98a2a5' },
+  cable: { kind: 'painted-metal', roughness: 0.55, metalness: 0.4, color: '#353b3e' },
+  silo: { kind: 'concrete', roughness: 0.88, metalness: 0.08, color: '#c4c8c6' }
 };
 
 export interface MaterialLibraryOptions {

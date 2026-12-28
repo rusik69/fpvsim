@@ -1,4 +1,4 @@
-import type { MapTag } from '../content/maps';
+import type { MapTag } from '../content/structureKit';
 
 export function tileMetersForTag(tag: MapTag): number {
   switch (tag) {
