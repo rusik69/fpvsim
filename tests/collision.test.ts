@@ -320,6 +320,15 @@ describe('Rapier static collision queries', () => {
     expect(terrain.waterAt(-40, -55)).not.toBeNull();
   });
 
+  it('dresses Parking Deck outside the deck footprint', () => {
+    const map = getMapDef('parking-deck');
+    const dressed = map.colliders.filter((c) => c.id.startsWith('parking-deck-dress-'));
+    expect(dressed.length).toBeGreaterThan(30);
+    for (const col of dressed) {
+      expect(Math.abs(col.x) < 45 && Math.abs(col.z) < 35).toBe(false);
+    }
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

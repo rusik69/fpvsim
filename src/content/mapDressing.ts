@@ -142,6 +142,23 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       rock: 5,
       pole: 10
     }
+  },
+  'parking-deck': {
+    seed: 4606,
+    keepout: { x: 70, z: 65 },
+    kinds: {
+      shed: 2,
+      cityBlock: 3,
+      pavilion: 2,
+      container: 8,
+      crate: 14,
+      barrel: 10,
+      car: 14,
+      fence: 8,
+      tree: 12,
+      rock: 5,
+      pole: 8
+    }
   }
 };
 
