@@ -13,6 +13,7 @@ import { MAP_IDS } from '../src/data/schemas';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
+import { WEATHER_PRESETS, windVector } from '../src/content/weather';
 
 const IDLE = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
 
@@ -84,6 +85,27 @@ describe('terrain sampler', () => {
     expect(snow).toBeGreaterThan(0);
     expect(rock).toBeGreaterThan(0);
     expect(grass).toBeGreaterThan(0);
+  });
+
+  it('assigns valid weather presets to every map and uses the wind vector convention', () => {
+    for (const id of MAP_IDS) {
+      const map = MAP_DEFS[id];
+      const weather = map.render.weather;
+      expect(weather, id).toBeTruthy();
+      expect(WEATHER_PRESETS[weather!.preset], id).toBeTruthy();
+      if (map.render.indoor) {
+        expect(weather!.preset, id).toBe('calm');
+      }
+    }
+    expect(MAP_DEFS['ruin-works'].render.weather).toEqual({ preset: 'storm', windDirDeg: 225 });
+    expect(MAP_DEFS['granite-ridge'].render.weather).toEqual({ preset: 'mountain', windDirDeg: 270 });
+    const east = windVector(90);
+    expect(east.x).toBeCloseTo(1, 6);
+    expect(east.z).toBeCloseTo(0, 6);
+    const north = windVector(0);
+    expect(north.x).toBeCloseTo(0, 6);
+    expect(north.z).toBeCloseTo(-1, 6);
+    expect(Object.keys(WEATHER_PRESETS)).toContain('storm');
   });
 
   it('starts a run on the local terrain surface and reports zero altitude on the pad', () => {

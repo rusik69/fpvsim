@@ -35,6 +35,7 @@ import {
   wrapUnitOffset,
   type CloudStyle
 } from './Clouds';
+import { WEATHER_PRESETS } from '../content/weather';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -439,16 +440,10 @@ export class MapVisual {
     if (cloudiness <= 0) return;
     const bounds = this.map.bounds;
     const plane = this.map.planeOnly === true;
-    const style = (
-      this.mapId === 'ruin-works'
-        ? 'storm'
-        : this.mapId === 'alpine-valley' ||
-            this.mapId === 'alpine-fjord' ||
-            this.mapId === 'granite-ridge' ||
-            cloudiness >= 0.55
-          ? 'cumulus'
-          : 'fair'
-    ) as CloudStyle;
+    const weatherPreset = render.weather?.preset;
+    const style: CloudStyle = weatherPreset
+      ? WEATHER_PRESETS[weatherPreset].cloudStyle
+      : 'fair';
     const rnd = mulberry32((0x7a31 ^ (bounds.x * 73856093) ^ (bounds.z * 19349663)) >>> 0);
     const seedBase = Math.floor(rnd() * 100000);
     const clusterCount = plane ? Math.round(10 + cloudiness * 14) : Math.round(6 + cloudiness * 8);

@@ -22,8 +22,10 @@ import {
   type MapTag
 } from './structureKit';
 import { buildMapDressing, DETAIL_PLANS } from './mapDressing';
+import type { MapWeather } from './weather';
 
 export interface MapRenderSpec {
+  weather?: MapWeather;
   groundStyle:
     | 'industrial'
     | 'harbor'
@@ -1095,6 +1097,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: foundryTerrain,
     render: {
       groundStyle: 'industrial',
+      weather: { preset: 'breezy', windDirDeg: 225 } as MapWeather,
       skyTop: '#7d95a5',
       skyUpper: '#b8c8d1',
       skyHorizon: '#e3e9ea',
@@ -1125,6 +1128,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: harborTerrain,
     render: {
       groundStyle: 'harbor',
+      weather: { preset: 'coastal', windDirDeg: 270 } as MapWeather,
       skyTop: '#0d2233',
       skyUpper: '#38637c',
       skyHorizon: '#e59a63',
@@ -1163,6 +1167,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: metroPlazaTerrain,
     render: {
       groundStyle: 'city',
+      weather: { preset: 'breezy', windDirDeg: 180 } as MapWeather,
       skyTop: '#294b6b',
       skyUpper: '#5f7f99',
       skyHorizon: '#e3c9a8',
@@ -1196,6 +1201,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: cedarParkTerrain,
     render: {
       groundStyle: 'park',
+      weather: { preset: 'calm', windDirDeg: 90 } as MapWeather,
       skyTop: '#3e6f9e',
       skyUpper: '#83a9c6',
       skyHorizon: '#f1c27d',
@@ -1231,6 +1237,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: freightDepotTerrain,
     render: {
       groundStyle: 'warehouse',
+      weather: { preset: 'breezy', windDirDeg: 225 } as MapWeather,
       skyTop: '#465763',
       skyUpper: '#7b8e98',
       skyHorizon: '#c6d0d1',
@@ -1260,6 +1267,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: parkingDeckTerrain,
     render: {
       groundStyle: 'parking',
+      weather: { preset: 'breezy', windDirDeg: 270 } as MapWeather,
       skyTop: '#1c2433',
       skyUpper: '#39485f',
       skyHorizon: '#f0a06a',
@@ -1297,6 +1305,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: ruinWorksTerrain,
     render: {
       groundStyle: 'ruins',
+      weather: { preset: 'storm', windDirDeg: 225 } as MapWeather,
       skyTop: '#5b6972',
       skyUpper: '#96a4a5',
       skyHorizon: '#dacdb4',
@@ -1327,6 +1336,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: alpineValleyTerrain,
     render: {
       groundStyle: 'farm',
+      weather: { preset: 'alpine', windDirDeg: 180 } as MapWeather,
       skyTop: '#4a7fb1',
       skyUpper: '#8fb6d6',
       skyHorizon: '#f4d8a8',
@@ -1363,6 +1373,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: desertMesaTerrain,
     render: {
       groundStyle: 'desert',
+      weather: { preset: 'desert', windDirDeg: 90 } as MapWeather,
       skyTop: '#2f648c',
       skyUpper: '#7fa7c7',
       skyHorizon: '#f3c59a',
@@ -1397,6 +1408,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     terrain: villageTerrain,
     render: {
       groundStyle: 'suburb',
+      weather: { preset: 'breezy', windDirDeg: 135 } as MapWeather,
       skyTop: '#5587b5',
       skyUpper: '#9bbdd8',
       skyHorizon: '#f0d5a6',
@@ -1439,6 +1451,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     colliders: tinyHouseColliders,
     render: {
       groundStyle: 'wood',
+      weather: { preset: 'calm', windDirDeg: 0 } as MapWeather,
       indoor: true,
       fence: false,
       skyTop: '#9aa7ad',
@@ -1474,6 +1487,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     colliders: tinyFlatColliders,
     render: {
       groundStyle: 'carpet',
+      weather: { preset: 'calm', windDirDeg: 0 } as MapWeather,
       indoor: true,
       fence: false,
       skyTop: '#a4aeb4',
@@ -1512,6 +1526,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     planeOnly: true,
     render: {
       groundStyle: 'alpine',
+      weather: { preset: 'snow', windDirDeg: 315 } as MapWeather,
       skyTop: '#3568a0',
       skyUpper: '#7ea7ca',
       skyHorizon: '#e8dcc6',
@@ -1548,6 +1563,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     planeOnly: true,
     render: {
       groundStyle: 'canyon',
+      weather: { preset: 'coastal', windDirDeg: 90 } as MapWeather,
       skyTop: '#3d5f8a',
       skyUpper: '#8fa8c4',
       skyHorizon: '#f6c58f',
@@ -1584,6 +1600,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     planeOnly: true,
     render: {
       groundStyle: 'riverlands',
+      weather: { preset: 'breezy', windDirDeg: 210 } as MapWeather,
       skyTop: '#4c86bd',
       skyUpper: '#95bddb',
       skyHorizon: '#e9e0c8',
@@ -1620,6 +1637,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
     planeOnly: true,
     render: {
       groundStyle: 'alpine',
+      weather: { preset: 'mountain', windDirDeg: 270 } as MapWeather,
       skyTop: '#315f96',
       skyUpper: '#7aa3c4',
       skyHorizon: '#e9dcc7',
