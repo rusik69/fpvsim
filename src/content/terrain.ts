@@ -576,6 +576,7 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
     base: 360,
     macro: { amp: 110, wavelength: 2400, octaves: 4 },
     detail: { amp: 55, wavelength: 520, octaves: 5, ridged: true, warp: 0.42 },
+    detailRegion: { minX: -1800, maxX: 2000, minZ: -2800, maxZ: 600, cellSize: 18, offsetY: 0.18 },
     features: [
       {
         kind: 'mountain',

@@ -21,6 +21,7 @@ export function buildTerrainPatch(
   const positions = new Float32Array(count * 3);
   const uvs = new Float32Array(count * 2);
   const colors = new Float32Array(count * 3);
+  const heights = new Float32Array(count);
   const color = new THREE.Color();
 
   let vi = 0;
@@ -29,15 +30,32 @@ export function buildTerrainPatch(
     for (let ix = 0; ix <= cols; ix++) {
       const x = region.minX + (width * ix) / cols;
       const y = terrain.heightAt(x, z);
+      heights[vi] = y;
       positions[vi * 3] = x;
       positions[vi * 3 + 1] = y;
       positions[vi * 3 + 2] = z;
       const [u, v] = terrainWorldUv(x, z, tileMeters);
       uvs[vi * 2] = u;
       uvs[vi * 2 + 1] = v;
+      vi++;
+    }
+  }
+  const dx = width / cols;
+  const dz = depth / rows;
+  vi = 0;
+  for (let iz = 0; iz <= rows; iz++) {
+    const z = region.minZ + (depth * iz) / rows;
+    for (let ix = 0; ix <= cols; ix++) {
+      const x = region.minX + (width * ix) / cols;
       const surface = terrain.surfaceAt(x, z);
       color.set(SURFACE_COLORS[surface]);
-      const slope = terrain.slopeRadAt(x, z);
+      const xm = ix > 0 ? ix - 1 : ix;
+      const xp = ix < cols ? ix + 1 : ix;
+      const zm = iz > 0 ? iz - 1 : iz;
+      const zp = iz < rows ? iz + 1 : iz;
+      const gx = (heights[iz * (cols + 1) + xp] - heights[iz * (cols + 1) + xm]) / ((xp - xm) * dx);
+      const gz = (heights[zp * (cols + 1) + ix] - heights[zm * (cols + 1) + ix]) / ((zp - zm) * dz);
+      const slope = Math.atan(Math.hypot(gx, gz));
       const shade =
         (0.88 + 0.12 * Math.max(0, Math.min(1, 1 - slope / 1.4))) *
         (surface === 'snow' ? 1.06 : 1);

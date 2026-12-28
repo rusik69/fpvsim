@@ -22,6 +22,7 @@ import {
 import { createWaterSurface, type WaterSurface } from './Water';
 import { createAtmosphereSky, type AtmosphereSky } from './Atmosphere';
 import { shadowCameraRange, snapToShadowTexel } from './shadowMath';
+import { buildTerrainPatch, type TerrainPatchMesh } from './TerrainPatch';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -218,6 +219,7 @@ export class MapVisual {
   private ceilingGroup: THREE.Group | null = null;
   private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
   private waterSurfaces: WaterSurface[] = [];
+  private terrainPatches: TerrainPatchMesh[] = [];
 
   constructor(
     scene: THREE.Scene,
@@ -490,6 +492,14 @@ export class MapVisual {
     const terrain = this.map.terrain;
     if (terrain && this.map.planeOnly) {
       this.buildPlaneTerrain(terrain);
+      const recipe = TERRAIN_RECIPES[this.mapId];
+      if (recipe?.detailRegion) {
+        const tileMeters = terrainTileMeters(true);
+        const patchMat = createTerrainMaterial(this.materials, { tileMeters });
+        const patch = buildTerrainPatch(terrain, recipe.detailRegion, patchMat, tileMeters);
+        this.terrainPatches.push(patch);
+        this.group.add(patch);
+      }
       return;
     }
     if (terrain) {
@@ -1905,6 +1915,8 @@ export class MapVisual {
     this.scene.remove(this.group);
     this.atmosphere?.dispose();
     this.atmosphere = null;
+    for (const patch of this.terrainPatches) patch.dispose();
+    this.terrainPatches = [];
     for (const surface of this.waterSurfaces) surface.dispose();
     this.waterSurfaces = [];
     for (const point of this.pointLights) {

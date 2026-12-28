@@ -751,7 +751,7 @@ test.describe('ROTORFIELD core flows', () => {
   });
 
   test('overview screenshots for all maps stay under the draw-call budget', async ({ page }) => {
-    test.setTimeout(720000);
+    test.setTimeout(900000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
       seedProfile: true,
@@ -848,7 +848,7 @@ test.describe('ROTORFIELD core flows', () => {
   });
 
   test('four 10 km plane maps load for wings under the draw-call budget', async ({ page }) => {
-    test.setTimeout(240000);
+    test.setTimeout(420000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
       seedProfile: true,

@@ -285,6 +285,7 @@ describe('Rapier static collision queries', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);
     expect(map.colliders.length).toBeGreaterThan(0);
+    expect(map.colliders.filter((c) => c.id.startsWith('granite-crag-'))).toHaveLength(12);
     const terrain = map.terrain!;
     expect(terrain.heightAt(map.spawn.x, map.spawn.z)).toBeCloseTo(360, 1);
     expect(Number.isFinite(terrain.heightAt(250, -950))).toBe(true);

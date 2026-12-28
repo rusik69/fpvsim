@@ -1217,6 +1217,30 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
     }
   }
 
+  if (id === 'granite-ridge') {
+    let cragSeed = 0x6772;
+    const cragRnd = (): number => {
+      cragSeed = (Math.imul(cragSeed, 1664525) + 1013904223) >>> 0;
+      return cragSeed / 4294967296;
+    };
+    let placed = 0;
+    let tries = 0;
+    while (placed < 12 && tries < 600) {
+      tries++;
+      const cx = -1700 + cragRnd() * 3600;
+      const cz = -2700 + cragRnd() * 3200;
+      const wdx = (cx + 420) / 300;
+      const wdz = (cz - 520) / 220;
+      if (wdx * wdx + wdz * wdz <= 1) continue;
+      if (layout.villages.some((v) => Math.hypot(cx - v.x, cz - v.z) <= v.radius + 90)) {
+        continue;
+      }
+      const radius = 8 + cragRnd() * 9;
+      const height = 35 + cragRnd() * 75;
+      out.push(cyl(`granite-crag-${placed}`, cx, cz, radius, height, 'rock'));
+      placed++;
+    }
+  }
   if (id === 'alpine-fjord') {
     out.push(
       box('alpine-fjord-bridge', -1263, 0, 760, 12, 1.4, 'bridge', { y: 38 }),
