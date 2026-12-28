@@ -336,6 +336,17 @@ describe('Rapier static collision queries', () => {
     expect(map.colliders.filter((c) => c.id.startsWith('rw-silo-')).length).toBeGreaterThanOrEqual(3);
   });
 
+  it('dresses Red Mesa with desert buildings without water collisions', () => {
+    const map = getMapDef('desert-mesa');
+    const terrain = map.terrain!;
+    const dressed = map.colliders.filter((c) => c.id.startsWith('desert-mesa-dress-'));
+    expect(dressed.length).toBeGreaterThan(30);
+    for (const col of dressed) {
+      expect(terrain.waterAt(col.x, col.z)).toBeNull();
+    }
+    expect(map.colliders.some((c) => c.id.startsWith('desert-mesa-dress-waterTower-'))).toBe(true);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);

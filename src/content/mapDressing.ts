@@ -192,6 +192,23 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
       rock: 24,
       pole: 8
     }
+  },
+  'desert-mesa': {
+    seed: 4909,
+    keepout: { x: 370, z: 330 },
+    kinds: {
+      adobe: 8,
+      ruinShell: 4,
+      shed: 2,
+      waterTower: 2,
+      fence: 8,
+      crate: 10,
+      barrel: 8,
+      car: 4,
+      rock: 40,
+      pole: 6,
+      sign: 4
+    }
   }
 };
 
