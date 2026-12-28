@@ -408,12 +408,14 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'suburb-village': {
     base: 2,
     macro: { amp: 1.8, wavelength: 100, octaves: 2 },
+    detail: { amp: 1.2, wavelength: 65, octaves: 4, ridged: true, warp: 0.28 },
     features: [
       { kind: 'hill', x: -350, z: -255, rx: 70, rz: 65, height: 11 },
       { kind: 'hill', x: 350, z: -255, rx: 70, rz: 65, height: 10 },
       { kind: 'hill', x: -350, z: 255, rx: 70, rz: 65, height: 12 },
       { kind: 'hill', x: 350, z: 255, rx: 70, rz: 65, height: 10 },
-      { kind: 'basin', x: -160, z: -140, rx: 42, rz: 28, height: -2.8 }
+      { kind: 'basin', x: -160, z: -140, rx: 42, rz: 28, height: -2.8 },
+      { kind: 'hill', x: 0, z: 265, rx: 180, rz: 30, height: 8 }
     ],
     pads: [{ kind: 'ellipse', x: 0, z: 0, rx: 6, rz: 6, blend: 8, priority: 0 }],
     waters: [{ kind: 'ellipse', x: -160, z: -140, rx: 42, rz: 28, level: 1, bedDepth: 2.8 }],
