@@ -1403,6 +1403,58 @@ export class MapVisual {
           }
         }
         groundDecor = false;
+      } else if (decor === 'granite-ridge') {
+        groundDecor = true;
+        const graniteTerrain = this.map.terrain ?? null;
+        let placedTrees = 0;
+        let tries = 0;
+        while (placedTrees < 260 && tries < 2600) {
+          tries++;
+          const x = (rnd() * 2 - 1) * bx * 0.86;
+          const z = (rnd() * 2 - 1) * bz * 0.86;
+          if (Math.abs(x) < 150 && Math.abs(z - 3600) < 920) continue;
+          const surface = graniteTerrain ? graniteTerrain.surfaceAt(x, z) : 'grass';
+          if (surface !== 'forest' && surface !== 'grass') continue;
+          if (graniteTerrain && graniteTerrain.heightAt(x, z) >= 900) continue;
+          if (graniteTerrain && graniteTerrain.waterAt(x, z) !== null) continue;
+          if (!clearOfStructures(x, z, 14)) continue;
+          addOuterTree(x, z, 18 + rnd() * 16);
+          placedTrees++;
+        }
+        let placedRocks = 0;
+        tries = 0;
+        while (placedRocks < 40 && tries < 2400 && graniteTerrain) {
+          tries++;
+          const x = (rnd() * 2 - 1) * bx * 0.9;
+          const z = (rnd() * 2 - 1) * bz * 0.9;
+          if (graniteTerrain.heightAt(x, z) < 900) continue;
+          if (!clearOfStructures(x, z, 18)) continue;
+          addConeTo('rock', undefined, x, z, 6 + rnd() * 10, 8 + rnd() * 14, 7);
+          placedRocks++;
+        }
+        let placedSnow = 0;
+        tries = 0;
+        while (placedSnow < 3 && tries < 4000 && graniteTerrain) {
+          tries++;
+          const x = (rnd() * 2 - 1) * bx * 0.6;
+          const z = (rnd() * 2 - 1) * bz * 0.6;
+          const h = graniteTerrain.heightAt(x, z);
+          if (h < 950) continue;
+          if (graniteTerrain.slopeRadAt(x, z) > 0.7) continue;
+          if (!clearOfStructures(x, z, 35)) continue;
+          addCylTo('snow-patch', '#eef5f8', x, 0.04, z, 28 + rnd() * 32, 0.12, 16);
+          placedSnow++;
+        }
+        for (const path of this.map.render.paths ?? []) {
+          const yawRad = (path.yaw * Math.PI) / 180;
+          const lx = path.width / 2 + 1.6;
+          const lz = -path.depth / 2;
+          const px = path.x + lx * Math.cos(yawRad) + lz * Math.sin(yawRad);
+          const pz = path.z - lx * Math.sin(yawRad) + lz * Math.cos(yawRad);
+          addBoxTo('furniture', '#6d5a42', px, 0, pz, 0.16, 2.4, 0.16);
+          addBoxTo('sign', '#e8e1ce', px, 2.0, pz, 1.5, 1.0, 0.12, yawRad);
+        }
+        groundDecor = false;
       } else if (decor === 'canyon-coast') {
         groundDecor = true;
         for (let i = 0; i < 90; i++) {
@@ -1854,7 +1906,7 @@ export class MapVisual {
       if (!merged) continue;
       const mat = this.materials.materialForDetailTag(entry.tag, entry.color);
       const mesh = new THREE.Mesh(this.track(merged), mat);
-      mesh.castShadow = entry.tag !== 'glass';
+      mesh.castShadow = entry.tag !== 'glass' && entry.tag !== 'snow-patch';
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }

@@ -260,6 +260,16 @@ export class MaterialLibrary {
       case 'backdrop-cactus':
         material = this.surfaceMaterial('foliage', alpha);
         break;
+      case 'snow-patch':
+        material = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(alpha),
+          roughness: 0.86,
+          metalness: 0.02,
+          transparent: true,
+          opacity: 0.65,
+          depthWrite: false
+        });
+        break;
       default:
         material = new THREE.MeshStandardMaterial({
           color: new THREE.Color(alpha),

@@ -627,7 +627,8 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
         height: 820,
         sharpness: 1.65,
         erosion: 0.35
-      }
+      },
+      { kind: 'basin', x: -420, z: 520, rx: 300, rz: 210, height: -70 }
     ],
     pads: [planeAirfieldPad('granite-ridge'), ...planeVillagePads('granite-ridge')],
     waters: [{ kind: 'ellipse', x: -420, z: 520, rx: 260, rz: 180, level: 360, bedDepth: 18 }],

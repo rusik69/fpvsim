@@ -1833,6 +1833,17 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       shadowFollow: true,
       cloudiness: 0.55,
       sunDisc: true,
+      paths: [
+        { x: 0, z: 3150, width: 10, depth: 520, yaw: 0, color: '#8f7f64' },
+        { x: -140, z: 2770, width: 9, depth: 260, yaw: 35, color: '#8f7f64' },
+        { x: -370, z: 2450, width: 9, depth: 290, yaw: 55, color: '#8f7f64' },
+        { x: -640, z: 2170, width: 9, depth: 290, yaw: 35, color: '#8f7f64' },
+        { x: -820, z: 1890, width: 9, depth: 250, yaw: -25, color: '#8f7f64' },
+        { x: -760, z: 1550, width: 9, depth: 260, yaw: -50, color: '#8f7f64' },
+        { x: -980, z: 1260, width: 9, depth: 300, yaw: 40, color: '#8f7f64' },
+        { x: -1180, z: 980, width: 8, depth: 250, yaw: 45, color: '#8f7f64' },
+        { x: -1420, z: 900, width: 7, depth: 200, yaw: 20, color: '#8f7f64' }
+      ],
       overviewCamera: { position: [2400, 1700, 3200], target: [0, 500, -600] }
     }
   }

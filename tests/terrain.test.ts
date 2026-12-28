@@ -64,7 +64,26 @@ describe('terrain sampler', () => {
     expect(MAP_DEFS.riverlands.terrain!.surfaceAt(800, -1600)).toBe('farm');
     const granite = MAP_DEFS['granite-ridge'].terrain!;
     expect(granite.waterAt(-420, 520)).toBe(360);
+    expect(granite.heightAt(-420, 520)).toBeLessThan(360);
     expect(granite.heightAt(250, -950)).toBeGreaterThan(1800);
+    expect(MAP_DEFS['granite-ridge'].render.paths).toHaveLength(9);
+    let snow = 0;
+    let rock = 0;
+    let grass = 0;
+    for (let ix = -4; ix <= 4; ix++) {
+      for (let iz = -5; iz <= 5; iz++) {
+        const x = ix * 420;
+        const z = iz * 520 - 900;
+        const surface = granite.surfaceAt(x, z);
+        if (surface === 'snow') snow++;
+        else if (surface === 'rock') rock++;
+        else if (surface === 'grass') grass++;
+        expect(granite.slopeRadAt(x, z)).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(snow).toBeGreaterThan(0);
+    expect(rock).toBeGreaterThan(0);
+    expect(grass).toBeGreaterThan(0);
   });
 
   it('starts a run on the local terrain surface and reports zero altitude on the pad', () => {
