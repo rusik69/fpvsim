@@ -26,6 +26,7 @@ import { shadowCameraRange, snapToShadowTexel } from './shadowMath';
 import { buildTerrainPatch, type TerrainPatchMesh } from './TerrainPatch';
 import { pylonCrossarms, ruinRubbleOffsets, siloDetailSpec } from './decorMath';
 import { buildGroundPaths } from './GroundPaths';
+import { scatterDensity, treeStyleFor } from './scatterMath';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -868,9 +869,10 @@ export class MapVisual {
       string,
       { tag: string; color?: string; geoms: THREE.BufferGeometry[] }
     >();
-    const crownGeoms: THREE.BufferGeometry[] = [];
     const lampGeoms: THREE.BufferGeometry[] = [];
     const terrain = this.map.terrain ?? null;
+    const mapRender = this.map.render;
+    const treeStyle = treeStyleFor(this.mapId, mapRender.groundStyle);
     let groundDecor = false;
     const groundOffset = (x: number, z: number) =>
       groundDecor && terrain ? terrain.heightAt(x, z) : 0;
@@ -930,7 +932,21 @@ export class MapVisual {
       const g = new THREE.IcosahedronGeometry(radius, 1);
       g.scale(1, squash, 1);
       g.translate(x, y + groundOffset(x, z), z);
-      crownGeoms.push(g);
+      bucketFor('hedge', treeStyle.crownColor).geoms.push(g);
+    };
+    const addConeAt = (
+      tag: string,
+      color: string | undefined,
+      x: number,
+      yBottom: number,
+      z: number,
+      radius: number,
+      height: number,
+      segs = 7
+    ) => {
+      const g = new THREE.ConeGeometry(radius, height, segs);
+      g.translate(x, yBottom + groundOffset(x, z) + height / 2, z);
+      bucketFor(tag, color).geoms.push(g);
     };
     const localPoint = (col: { x: number; z: number; yaw: number }, lx: number, lz: number) => {
       const a = (-col.yaw * Math.PI) / 180;
@@ -980,11 +996,24 @@ export class MapVisual {
     // Tree colliders: multi-lobed crowns over their trunk colliders.
     for (const tree of this.map.colliders) {
       if (tree.kind !== 'cylinder' || tree.tag !== 'tree') continue;
-      const crownR = Math.max(1.35, tree.height * 0.36);
-      addCrownAt(tree.x, tree.y + tree.height, tree.z, crownR, 0.92);
-      addCrownAt(tree.x - crownR * 0.55, tree.y + tree.height * 0.8, tree.z + crownR * 0.25, crownR * 0.66, 0.9);
-      addCrownAt(tree.x + crownR * 0.5, tree.y + tree.height * 0.86, tree.z - crownR * 0.3, crownR * 0.6, 0.9);
-      addCrownAt(tree.x + crownR * 0.1, tree.y + tree.height * 1.2, tree.z + crownR * 0.1, crownR * 0.52, 0.95);
+      const h = tree.height * treeStyle.scale;
+      if (treeStyle.species === 'pine') {
+        const r = Math.max(1.1, h * 0.3);
+        addConeAt('hedge', treeStyle.crownColor, tree.x, tree.y + h * 0.28, tree.z, r, h * 0.52, 7);
+        addConeAt('hedge', treeStyle.crownColor, tree.x, tree.y + h * 0.56, tree.z, r * 0.72, h * 0.48, 7);
+        addConeAt('hedge', treeStyle.crownColor, tree.x, tree.y + h * 0.8, tree.z, r * 0.44, h * 0.4, 7);
+      } else if (treeStyle.species === 'scrub') {
+        const r = Math.max(0.85, h * 0.34);
+        addCrownAt(tree.x, tree.y + h * 0.5, tree.z, r, 0.52);
+        addCrownAt(tree.x - r * 0.6, tree.y + h * 0.42, tree.z + r * 0.28, r * 0.55, 0.45);
+        addCrownAt(tree.x + r * 0.55, tree.y + h * 0.44, tree.z - r * 0.26, r * 0.5, 0.45);
+      } else {
+        const crownR = Math.max(1.35, h * 0.36);
+        addCrownAt(tree.x, tree.y + h, tree.z, crownR, 0.92);
+        addCrownAt(tree.x - crownR * 0.55, tree.y + h * 0.8, tree.z + crownR * 0.25, crownR * 0.66, 0.9);
+        addCrownAt(tree.x + crownR * 0.5, tree.y + h * 0.86, tree.z - crownR * 0.3, crownR * 0.6, 0.9);
+        addCrownAt(tree.x + crownR * 0.1, tree.y + h * 1.2, tree.z + crownR * 0.1, crownR * 0.52, 0.95);
+      }
     }
 
     // Village, barn and adobe houses: roofs, rotated windows and doors.
@@ -1392,7 +1421,8 @@ export class MapVisual {
       const safeCb = (x: number, z: number, i: number) => {
         if (clearOfStructures(x, z)) cb(x, z, i);
       };
-      for (let i = 0; i < count; i++) {
+      const total = scatterDensity(count, this.mapId);
+      for (let i = 0; i < total; i++) {
         const side = i % 4;
         const depthBand = 0.66 + rnd() * 0.22;
         const along = (rnd() * 2 - 1) * 0.9;
@@ -1410,11 +1440,24 @@ export class MapVisual {
       }
       groundDecor = false;
     };
-    const addOuterTree = (x: number, z: number, h: number) => {
+    const addOuterTree = (x: number, z: number, hBase: number) => {
+      const h = hBase * treeStyle.scale;
       addCylTo('tree', undefined, x, 0, z, 0.28 + h * 0.03, h * 0.48, 6);
-      addCrownAt(x, h * 0.74, z, h * 0.35, 1.02);
-      addCrownAt(x - h * 0.18, h * 0.58, z + h * 0.1, h * 0.25, 0.95);
-      addCrownAt(x + h * 0.2, h * 0.62, z - h * 0.12, h * 0.23, 0.95);
+      if (treeStyle.species === 'pine') {
+        const r = Math.max(1.15, h * 0.3);
+        addConeAt('hedge', treeStyle.crownColor, x, h * 0.26, z, r, h * 0.56, 7);
+        addConeAt('hedge', treeStyle.crownColor, x, h * 0.56, z, r * 0.72, h * 0.48, 7);
+        addConeAt('hedge', treeStyle.crownColor, x, h * 0.8, z, r * 0.44, h * 0.4, 7);
+      } else if (treeStyle.species === 'scrub') {
+        const r = Math.max(0.9, h * 0.34);
+        addCrownAt(x, h * 0.5, z, r, 0.52);
+        addCrownAt(x - r * 0.6, h * 0.42, z + r * 0.28, r * 0.55, 0.45);
+        addCrownAt(x + r * 0.55, h * 0.44, z - r * 0.26, r * 0.5, 0.45);
+      } else {
+        addCrownAt(x, h * 0.74, z, h * 0.35, 1.02);
+        addCrownAt(x - h * 0.18, h * 0.58, z + h * 0.1, h * 0.25, 0.95);
+        addCrownAt(x + h * 0.2, h * 0.62, z - h * 0.12, h * 0.23, 0.95);
+      }
     };
 
     if (!this.map.render.indoor) {
@@ -1652,7 +1695,8 @@ export class MapVisual {
       cb: (x: number, z: number, i: number) => void
     ) => {
       groundDecor = true;
-      for (let i = 0; i < count; i++) {
+      const total = scatterDensity(count, this.mapId);
+      for (let i = 0; i < total; i++) {
         const side = i % 4;
         const along = (rnd() * 2 - 1) * 0.82;
         if (side === 0) cb(-bx + 8 + rnd() * 24, along * bz, i);
@@ -2069,6 +2113,105 @@ export class MapVisual {
       }
     }
 
+    // Deterministic rock outcrops, shore reeds and high-slope snow patches.
+    groundDecor = false;
+    let rockDetailIndex = 0;
+    for (const rockCol of this.map.colliders) {
+      if (rockCol.kind !== 'cylinder' || rockCol.tag !== 'rock') continue;
+      const seed = Math.abs(
+        Math.sin(rockCol.x * 12.9898 + rockCol.z * 78.233 + rockDetailIndex * 37.719)
+      );
+      const angle = seed * Math.PI * 2;
+      const off = rockCol.radius * 1.05;
+      addCylTo(
+        'rock',
+        undefined,
+        rockCol.x + Math.cos(angle) * off,
+        rockCol.y,
+        rockCol.z + Math.sin(angle) * off,
+        rockCol.radius * 0.58,
+        rockCol.height * 0.55,
+        7
+      );
+      addBoxTo(
+        'rock',
+        undefined,
+        rockCol.x - Math.cos(angle) * off * 1.15,
+        rockCol.y,
+        rockCol.z - Math.sin(angle) * off,
+        rockCol.radius * 1.1,
+        rockCol.height * 0.35,
+        rockCol.radius * 0.85,
+        angle
+      );
+      rockDetailIndex++;
+    }
+    if (!mapRender.indoor) {
+      groundDecor = true;
+      const formationTarget = scatterDensity(this.map.planeOnly ? 24 : 16, this.mapId);
+      let formations = 0;
+      let formationTries = 0;
+      while (formations < formationTarget && formationTries < formationTarget * 20) {
+        formationTries++;
+        const side = Math.floor(rnd() * 4);
+        const along = (rnd() * 2 - 1) * 0.9;
+        const depth = 0.7 + rnd() * 0.23;
+        let x: number;
+        let z: number;
+        if (side === 0 || side === 1) {
+          x = (side === 0 ? -1 : 1) * bx * depth;
+          z = along * bz;
+        } else {
+          x = along * bx;
+          z = (side === 2 ? -1 : 1) * bz * depth;
+        }
+        if (terrain && terrain.waterAt(x, z) !== null) continue;
+        if (!clearOfStructures(x, z, 16)) continue;
+        const kind = formations % 3;
+        if (kind === 0) {
+          addBoxTo('rock', undefined, x, 0, z, 4 + rnd() * 8, 2.5 + rnd() * 5, 3 + rnd() * 7, rnd() * 3);
+        } else if (kind === 1) {
+          addCylTo('rock', undefined, x, 0, z, 2 + rnd() * 4, 3 + rnd() * 7, 7);
+        } else {
+          addConeTo('rock', undefined, x, z, 2 + rnd() * 4, 3 + rnd() * 8, 7);
+        }
+        formations++;
+      }
+      if (terrain && mapRender.water?.kind === 'pond') {
+        const { x, z, width, depth } = mapRender.water;
+        for (let i = 0; i < 40; i++) {
+          const angle = (i / 40) * Math.PI * 2 + (rnd() - 0.5) * 0.12;
+          const px = x + Math.cos(angle) * (width / 2 + 0.8 + rnd() * 1.5);
+          const pz = z + Math.sin(angle) * (depth / 2 + 0.8 + rnd() * 1.5);
+          if (terrain.waterAt(px, pz) !== null) continue;
+          addCylTo('hedge', '#7a8350', px, 0, pz, 0.07 + rnd() * 0.04, 0.8 + rnd() * 0.7, 4);
+        }
+      }
+      if (terrain) {
+        const plane = this.map.planeOnly === true;
+        const minHeight = this.mapId === 'alpine-valley' ? 52 : Infinity;
+        const maxPatches = plane ? 6 : 12;
+        let snowPlaced = 0;
+        let snowTries = 0;
+        while (snowPlaced < maxPatches && snowTries < 180) {
+          snowTries++;
+          const x = (rnd() * 2 - 1) * bx * 0.88;
+          const z = (rnd() * 2 - 1) * bz * 0.88;
+          if (plane) {
+            if (terrain.surfaceAt(x, z) !== 'snow') continue;
+          } else {
+            if (terrain.heightAt(x, z) < minHeight) continue;
+          }
+          if (terrain.slopeRadAt(x, z) > 0.75) continue;
+          if (!clearOfStructures(x, z, 24)) continue;
+          const radius = plane ? 18 + rnd() * 22 : 4 + rnd() * 6;
+          addCylTo('snow-patch', '#eef5f8', x, 0.04, z, radius, 0.12, 12);
+          snowPlaced++;
+        }
+      }
+      groundDecor = false;
+    }
+
     // Merge all extra detail buckets.
     for (const entry of extraBuckets.values()) {
       if (entry.geoms.length === 0) continue;
@@ -2080,17 +2223,6 @@ export class MapVisual {
       mesh.castShadow = entry.tag !== 'glass' && entry.tag !== 'snow-patch';
       mesh.receiveShadow = true;
       this.group.add(mesh);
-    }
-    if (crownGeoms.length > 0) {
-      const mergedCrowns = mergeGeometries(crownGeoms, false);
-      for (const g of crownGeoms) g.dispose();
-      if (mergedCrowns) {
-        const mat = this.materials.materialForTag('hedge');
-        const mesh = new THREE.Mesh(this.track(mergedCrowns), mat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
-      }
     }
     if (lampGeoms.length) {
       const merged = mergeGeometries(lampGeoms, false);
