@@ -18,6 +18,7 @@ import {
   type MultirotorSpec
 } from '../src/content/aircraft';
 import { applyExpo, quat, quatAxisAngle, quatMul, rotateVec, shapedRateDeg } from '../src/sim/math';
+import { CALM_ENVIRONMENT } from '../src/sim/aircraft';
 import type { FlightMode } from '../src/data/schemas';
 
 function multirotor(id: string): MultirotorSpec {
@@ -88,6 +89,35 @@ describe('flight model', () => {
     expect(Math.hypot(model.state.velocity.x, model.state.velocity.y, model.state.velocity.z)).toBeLessThan(0.1);
     expect(Math.abs(model.state.position.x - 3)).toBeLessThan(0.25);
     expect(Math.abs(model.state.position.z + 2)).toBeLessThan(0.25);
+  });
+
+  it('drags relative to air velocity with anisotropic body axes and drifts in steady wind', () => {
+    const model = new FlightModel();
+    model.reset(0, 0, 0, 50);
+    model.state.velocity.x = 4;
+    model.state.velocity.z = 2;
+    const env = { ...CALM_ENVIRONMENT, windX: 1, windZ: -1 };
+    const beforeX = model.state.velocity.x;
+    const beforeZ = model.state.velocity.z;
+    model.step(ZERO, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, env);
+    const dvx = model.state.velocity.x - beforeX;
+    const dvz = model.state.velocity.z - beforeZ;
+    // Relative air velocity is (3, 0, 3); drag must oppose it on both axes.
+    expect(dvx).toBeLessThan(0);
+    expect(dvz).toBeLessThan(0);
+    expect(Math.abs(dvx) / 3).toBeGreaterThan((Math.abs(dvz) / 3) * 1.2);
+
+    const drift = new FlightModel();
+    drift.reset(0, 0, 0, 20);
+    spoolToHover(drift);
+    const wind = { ...CALM_ENVIRONMENT, windX: 4 };
+    for (let i = 0; i < Math.round(3 / FIXED_DT); i++) {
+      drift.step({ ...ZERO, throttle: HOVER_T }, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, wind);
+    }
+    expect(drift.state.position.x).toBeGreaterThan(1);
+    expect(Number.isFinite(drift.state.position.x)).toBe(true);
+    expect(Number.isFinite(drift.state.position.y)).toBe(true);
+    expect(Number.isFinite(drift.state.position.z)).toBe(true);
   });
 
   it('reaches 90% of an Acro roll rate step in 100–180 ms without >10% overshoot', () => {

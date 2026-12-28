@@ -143,6 +143,9 @@ export class FlightModel implements AircraftModel {
   private qErr: Quat = quat();
   private tmpVec: Vec3 = { x: 0, y: 0, z: 0 };
   private thrustWorld: Vec3 = { x: 0, y: 0, z: 0 };
+  private bodyAir: Vec3 = { x: 0, y: 0, z: 0 };
+  private bodyDrag: Vec3 = { x: 0, y: 0, z: 0 };
+  private dragWorld: Vec3 = { x: 0, y: 0, z: 0 };
   private gyroTorque: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly motorGeometry: MotorGeometry[];
   private readonly inv: number[][];
@@ -256,7 +259,7 @@ export class FlightModel implements AircraftModel {
     tuning: FlightTuning,
     dt: number,
     powerScale = 1,
-    _env: FlightEnvironment = CALM_ENVIRONMENT
+    env: FlightEnvironment = CALM_ENVIRONMENT
   ): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
@@ -367,17 +370,25 @@ export class FlightModel implements AircraftModel {
       torqueZ += g.x * f;
     }
 
-    // Translational dynamics.
+    // Translational dynamics relative to the surrounding air parcel.
     rotateVec(s.quaternion, 0, thrustSum, 0, this.thrustWorld);
     const vx = s.velocity.x;
     const vy = s.velocity.y;
     const vz = s.velocity.z;
-    const speed = Math.hypot(vx, vy, vz);
-    const linDragScale = spec.linearDrag + spec.quadraticDrag * speed;
+    const airX = vx - env.windX;
+    const airY = vy - env.windY;
+    const airZ = vz - env.windZ;
+    rotateVecInverse(s.quaternion, airX, airY, airZ, this.bodyAir);
+    const airSpeed = Math.hypot(this.bodyAir.x, this.bodyAir.y, this.bodyAir.z);
+    const linDragScale = spec.linearDrag + spec.quadraticDrag * airSpeed;
+    this.bodyDrag.x = -linDragScale * this.bodyAir.x * 1.8;
+    this.bodyDrag.y = -linDragScale * this.bodyAir.y;
+    this.bodyDrag.z = -linDragScale * this.bodyAir.z * 1.35;
+    rotateVec(s.quaternion, this.bodyDrag.x, this.bodyDrag.y, this.bodyDrag.z, this.dragWorld);
     const mass = spec.massKg;
-    const ax = (this.thrustWorld.x - linDragScale * vx) / mass;
-    const ay = (this.thrustWorld.y - linDragScale * vy) / mass - GRAVITY;
-    const az = (this.thrustWorld.z - linDragScale * vz) / mass;
+    const ax = (this.thrustWorld.x + this.dragWorld.x) / mass;
+    const ay = (this.thrustWorld.y + this.dragWorld.y) / mass - GRAVITY;
+    const az = (this.thrustWorld.z + this.dragWorld.z) / mass;
     s.velocity.x = vx + ax * dt;
     s.velocity.y = vy + ay * dt;
     s.velocity.z = vz + az * dt;
