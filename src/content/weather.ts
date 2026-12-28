@@ -102,6 +102,30 @@ export const WEATHER_PRESETS: Record<WeatherPresetName, WeatherPreset> = {
   }
 };
 
+export type WeatherFactorPreset = WeatherPresetName | 'overcast';
+
+export function weatherLightingFactor(preset: WeatherFactorPreset): number {
+  if (preset === 'storm') return 0.78;
+  if (preset === 'overcast') return 0.86;
+  if (preset === 'snow') return 0.92;
+  return 1;
+}
+
+export function weatherFogFactors(preset: WeatherFactorPreset): {
+  near: number;
+  far: number;
+  horizonBlend: number;
+} {
+  const overcast =
+    preset === 'overcast' ||
+    (preset !== 'storm' && WEATHER_PRESETS[preset as WeatherPresetName]?.cloudStyle === 'overcast');
+  return {
+    near: 0.85,
+    far: preset === 'storm' ? 0.72 : overcast ? 0.82 : 1,
+    horizonBlend: 0.35
+  };
+}
+
 export function windVector(dirDeg: number): { x: number; z: number } {
   const rad = (dirDeg * Math.PI) / 180;
   return { x: Math.sin(rad), z: -Math.cos(rad) };

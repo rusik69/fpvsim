@@ -13,7 +13,12 @@ import { MAP_IDS } from '../src/data/schemas';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
-import { WEATHER_PRESETS, windVector } from '../src/content/weather';
+import {
+  WEATHER_PRESETS,
+  weatherFogFactors,
+  weatherLightingFactor,
+  windVector
+} from '../src/content/weather';
 
 const IDLE = { throttle: 0, roll: 0, pitch: 0, yaw: 0 };
 
@@ -106,6 +111,25 @@ describe('terrain sampler', () => {
     expect(north.x).toBeCloseTo(0, 6);
     expect(north.z).toBeCloseTo(-1, 6);
     expect(Object.keys(WEATHER_PRESETS)).toContain('storm');
+  });
+
+  it('applies weather fog and exposure factors to storm and coastal maps', () => {
+    expect(weatherLightingFactor('storm')).toBe(0.78);
+    expect(weatherLightingFactor('overcast')).toBe(0.86);
+    expect(weatherLightingFactor('snow')).toBe(0.92);
+    expect(weatherLightingFactor('coastal')).toBe(1);
+    expect(weatherFogFactors('storm')).toEqual({ near: 0.85, far: 0.72, horizonBlend: 0.35 });
+    expect(weatherFogFactors('overcast').far).toBe(0.82);
+    expect(weatherFogFactors('snow').far).toBe(0.82);
+    expect(weatherFogFactors('coastal').far).toBe(1);
+    const ruin = MAP_DEFS['ruin-works'].render;
+    expect((ruin.exposure ?? 1.08) * weatherLightingFactor(ruin.weather!.preset)).toBeCloseTo(0.8424, 4);
+    expect(ruin.fogNear * weatherFogFactors('storm').near).toBeCloseTo(ruin.fogNear * 0.85, 6);
+    expect(ruin.fogFar * weatherFogFactors('storm').far).toBeCloseTo(ruin.fogFar * 0.72, 6);
+    const harbor = MAP_DEFS['harbor-terminal'].render;
+    expect(weatherLightingFactor(harbor.weather!.preset)).toBe(1);
+    expect(harbor.fogFar * weatherFogFactors('coastal').far).toBeCloseTo(harbor.fogFar, 6);
+    expect(harbor.fogNear * weatherFogFactors('coastal').near).toBeCloseTo(harbor.fogNear * 0.85, 6);
   });
 
   it('starts a run on the local terrain surface and reports zero altitude on the pad', () => {

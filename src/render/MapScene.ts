@@ -35,7 +35,7 @@ import {
   wrapUnitOffset,
   type CloudStyle
 } from './Clouds';
-import { WEATHER_PRESETS } from '../content/weather';
+import { WEATHER_PRESETS, weatherFogFactors, weatherLightingFactor } from '../content/weather';
 import { WeatherSystem } from './WeatherFX';
 
 // ---------------------------------------------------------------------------
@@ -260,7 +260,8 @@ export class MapVisual {
     this.mapId = mapId;
     this.map = getMapDef(mapId);
     const weatherPreset = this.map.render.weather?.preset ?? 'calm';
-    const weatherLightFactor = weatherPreset === 'storm' ? 0.82 : 1;
+    const fogFactors = weatherFogFactors(weatherPreset);
+    const weatherLightFactor = weatherLightingFactor(weatherPreset);
     this.exposure = (this.map.render.exposure ?? 1.08) * weatherLightFactor;
     this.materials = new MaterialLibrary({
       maxAnisotropy: opts.maxAnisotropy,
@@ -271,7 +272,15 @@ export class MapVisual {
     const render = this.map.render;
     scene.background = new THREE.Color(render.background);
     this.baseBackgroundColor.set(render.background);
-    scene.fog = new THREE.Fog(render.fogColor, render.fogNear, render.fogFar);
+    const fogColor = new THREE.Color(render.fogColor).lerp(
+      new THREE.Color(render.skyHorizon),
+      fogFactors.horizonBlend
+    );
+    scene.fog = new THREE.Fog(
+      fogColor,
+      render.fogNear * fogFactors.near,
+      render.fogFar * fogFactors.far
+    );
     this.group.name = `map-${mapId}`;
     scene.add(this.group);
 
