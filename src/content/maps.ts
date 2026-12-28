@@ -880,6 +880,23 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
       })
     );
   }
+  if (id === 'alpine-fjord') {
+    for (const [i, dz] of [-160, 160].entries()) {
+      out.push(
+        ...hangar({
+          id: `alpine-fjord-hangar-extra-${i}`,
+          x: apronX + 110,
+          z: af.z + dz,
+          width: 64,
+          depth: 28,
+          height: 11,
+          tunnel: 'x',
+          doorWidth: 20,
+          doorHeight: 7.5
+        })
+      );
+    }
+  }
   const terminalX = af.x - af.width / 2 - 96;
   const terminalZ = af.z - af.length / 2 + 190;
   out.push(

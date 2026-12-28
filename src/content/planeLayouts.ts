@@ -54,13 +54,16 @@ export const PLANE_LAYOUTS: Record<PlaneMapId, PlaneLayout> = {
     villages: [
       { x: 920, z: 920, radius: 220, count: 14, style: 'alpine' },
       { x: -760, z: -1180, radius: 180, count: 10, style: 'alpine' },
-      { x: 1320, z: -1040, radius: 200, count: 12, style: 'alpine' }
+      { x: 1320, z: -1040, radius: 200, count: 12, style: 'alpine' },
+      { x: -2300, z: 2200, radius: 160, count: 10, style: 'alpine' },
+      { x: 2100, z: 2800, radius: 150, count: 8, style: 'alpine' }
     ],
     forests: [
       { x: 640, z: 1920, radius: 720, count: 88, minHeight: 16, maxHeight: 32 },
       { x: -380, z: -2080, radius: 780, count: 104, minHeight: 16, maxHeight: 34 },
       { x: 1880, z: 260, radius: 620, count: 72, minHeight: 15, maxHeight: 28 },
-      { x: -100, z: 2850, radius: 520, count: 60, minHeight: 14, maxHeight: 26 }
+      { x: -100, z: 2850, radius: 520, count: 60, minHeight: 14, maxHeight: 26 },
+      { x: 1600, z: -2200, radius: 850, count: 110, minHeight: 18, maxHeight: 34 }
     ],
     landmarks: [
       { kind: 'turbine', x: -2360, z: -1560, height: 96 },

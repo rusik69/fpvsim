@@ -355,6 +355,17 @@ describe('Rapier static collision queries', () => {
     expect(map.colliders.some((c) => c.id.startsWith('suburb-village-dress-sign-'))).toBe(true);
   });
 
+  it('adds Alpine Fjord village, forest and apron detail without water conflicts', () => {
+    const map = getMapDef('alpine-fjord');
+    const terrain = map.terrain!;
+    expect(terrain.waterAt(-2300, 2200)).toBeNull();
+    expect(terrain.waterAt(2100, 2800)).toBeNull();
+    expect(map.colliders.some((c) => c.id.startsWith('alpine-fjord-hangar-extra-0-'))).toBe(true);
+    expect(map.colliders.some((c) => c.id.startsWith('alpine-fjord-hangar-extra-1-'))).toBe(true);
+    expect(map.colliders.some((c) => Math.abs(c.x + 2300) < 20 && Math.abs(c.z - 2200) < 20 && c.id.includes('pavilion'))).toBe(true);
+    expect(map.colliders.some((c) => Math.abs(c.x - 2100) < 20 && Math.abs(c.z - 2800) < 20 && c.id.includes('pavilion'))).toBe(true);
+  });
+
   it('samples Granite Ridge terrain and colliders', () => {
     const map = getMapDef('granite-ridge');
     expect(map.planeOnly).toBe(true);
