@@ -256,6 +256,15 @@ const MAP_BLURBS: Record<MapId, { kicker: string; body: string; facts: string[] 
     kicker: '10 KM RIVERLANDS · FIXED-WING',
     body: 'Farmland patchwork split by a winding river, with timber villages, barns, bridges, wind turbines and scattered woodlands.',
     facts: ['Playable bounds X ±5 km · Z ±5 km', 'Fixed-wing aircraft only', 'Runway spawn facing north']
+  },
+  'granite-ridge': {
+    kicker: 'ALPINE MASSIF · FIXED-WING',
+    body: 'Detailed alpine massif with a long runway, granite peaks, a mountain tarn, switchback road, villages, forests and ridge huts.',
+    facts: [
+      'Playable bounds X ±5 km · Z ±5 km',
+      'Detailed alpine massif · long-range mountain flight',
+      'Fixed-wing aircraft only · runway spawn'
+    ]
   }
 };
 

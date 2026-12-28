@@ -123,7 +123,8 @@ export interface MapRenderSpec {
     | 'indoor'
     | 'alpine-fjord'
     | 'canyon-coast'
-    | 'riverlands';
+    | 'riverlands'
+    | 'granite-ridge';
   fence?: boolean;
   indoor?: boolean;
   overviewCamera?: { position: [number, number, number]; target: [number, number, number] };
@@ -1228,7 +1229,7 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
       box('canyon-coast-bridge-rail-a', -1080, -6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 }),
       box('canyon-coast-bridge-rail-b', -1080, 6.8, 400, 0.6, 1.2, 'bridge', { y: 27.5 })
     );
-  } else {
+  } else if (id === 'riverlands') {
     out.push(
       box('riverlands-bridge', -920, 500, 380, 12, 1.4, 'bridge', { y: 15 }),
       box('riverlands-bridge-rail-a', -920, 494.2, 380, 0.5, 1.2, 'bridge', { y: 16.4 }),
@@ -1241,17 +1242,20 @@ function buildPlaneColliders(id: PlaneMapId): MapColliderDef[] {
 const planeColliders: Record<PlaneMapId, MapColliderDef[]> = {
   'alpine-fjord': buildPlaneColliders('alpine-fjord'),
   'canyon-coast': buildPlaneColliders('canyon-coast'),
-  riverlands: buildPlaneColliders('riverlands')
+  riverlands: buildPlaneColliders('riverlands'),
+  'granite-ridge': buildPlaneColliders('granite-ridge')
 };
 const planeTerrain: Record<PlaneMapId, TerrainSampler | null> = {
   'alpine-fjord': createTerrain('alpine-fjord', planeColliders['alpine-fjord']),
   'canyon-coast': createTerrain('canyon-coast', planeColliders['canyon-coast']),
-  riverlands: createTerrain('riverlands', planeColliders.riverlands)
+  riverlands: createTerrain('riverlands', planeColliders.riverlands),
+  'granite-ridge': createTerrain('granite-ridge', planeColliders['granite-ridge'])
 };
 const planeCollidersLifted: Record<PlaneMapId, MapColliderDef[]> = {
   'alpine-fjord': liftColliders(planeColliders['alpine-fjord'], planeTerrain['alpine-fjord']),
   'canyon-coast': liftColliders(planeColliders['canyon-coast'], planeTerrain['canyon-coast']),
-  riverlands: liftColliders(planeColliders.riverlands, planeTerrain.riverlands)
+  riverlands: liftColliders(planeColliders.riverlands, planeTerrain.riverlands),
+  'granite-ridge': liftColliders(planeColliders['granite-ridge'], planeTerrain['granite-ridge'])
 };
 void PLANE_MAP_IDS;
 
@@ -1770,6 +1774,42 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       cloudiness: 0.45,
       sunDisc: true,
       overviewCamera: { position: [1700, 900, 2000], target: [0, 20, 0] }
+    }
+  },
+  'granite-ridge': {
+    id: 'granite-ridge',
+    name: 'Granite Ridge',
+    bounds: MAP_BOUNDS['granite-ridge'],
+    spawn: { x: 0, z: 3600, yaw: 0 },
+    colliders: planeCollidersLifted['granite-ridge'],
+    terrain: planeTerrain['granite-ridge'],
+    planeOnly: true,
+    render: {
+      groundStyle: 'alpine',
+      skyTop: '#315f96',
+      skyUpper: '#7aa3c4',
+      skyHorizon: '#e9dcc7',
+      skyLower: '#8a9a8b',
+      background: '#7da1bb',
+      fogColor: '#c6d3d6',
+      fogNear: 450,
+      fogFar: 11000,
+      hemiSky: '#e6f0f5',
+      hemiGround: '#4e5d44',
+      ambient: 1.5,
+      sunColor: '#ffe7c4',
+      sunIntensity: 1.9,
+      sunPos: [1100, 1700, 800],
+      fenceColor: '#68735d',
+      fence: false,
+      decor: 'granite-ridge',
+      cameraNear: 0.3,
+      cameraFar: 19000,
+      skyRadius: 12000,
+      shadowFollow: true,
+      cloudiness: 0.55,
+      sunDisc: true,
+      overviewCamera: { position: [2400, 1700, 3200], target: [0, 500, -600] }
     }
   }
 };

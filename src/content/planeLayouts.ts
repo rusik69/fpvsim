@@ -1,6 +1,6 @@
 import type { MapId } from '../data/schemas';
 
-export type PlaneMapId = 'alpine-fjord' | 'canyon-coast' | 'riverlands';
+export type PlaneMapId = 'alpine-fjord' | 'canyon-coast' | 'riverlands' | 'granite-ridge';
 export type VillageStyle = 'alpine' | 'adobe' | 'farm';
 export type PlaneLandmarkKind = 'turbine' | 'mast';
 
@@ -104,6 +104,27 @@ export const PLANE_LAYOUTS: Record<PlaneMapId, PlaneLayout> = {
       { kind: 'turbine', x: 3060, z: -1480, height: 90 },
       { kind: 'turbine', x: 1740, z: 420, height: 72 },
       { kind: 'mast', x: -520, z: -430, height: 62 }
+    ]
+  },
+  'granite-ridge': {
+    id: 'granite-ridge',
+    name: 'Granite Ridge',
+    airfield: { x: 0, z: 3600, yaw: 0, length: 1500, width: 84, elevation: 360 },
+    villages: [
+      { x: 240, z: 3150, radius: 180, count: 16, style: 'alpine' },
+      { x: -1450, z: 950, radius: 150, count: 10, style: 'alpine' },
+      { x: 1450, z: 2500, radius: 160, count: 10, style: 'farm' }
+    ],
+    forests: [
+      { x: 900, z: 2300, radius: 700, count: 120, minHeight: 18, maxHeight: 34 },
+      { x: -1200, z: 2500, radius: 800, count: 130, minHeight: 18, maxHeight: 34 },
+      { x: 1900, z: 600, radius: 650, count: 90, minHeight: 16, maxHeight: 30 },
+      { x: -2200, z: -200, radius: 700, count: 90, minHeight: 16, maxHeight: 30 }
+    ],
+    landmarks: [
+      { kind: 'turbine', x: -3200, z: 2600, height: 110 },
+      { kind: 'turbine', x: 3400, z: 1800, height: 110 },
+      { kind: 'mast', x: 620, z: 3920, height: 64 }
     ]
   }
 };

@@ -281,6 +281,18 @@ describe('Rapier static collision queries', () => {
     col.dispose();
   });
 
+  it('samples Granite Ridge terrain and colliders', () => {
+    const map = getMapDef('granite-ridge');
+    expect(map.planeOnly).toBe(true);
+    expect(map.colliders.length).toBeGreaterThan(0);
+    const terrain = map.terrain!;
+    expect(terrain.heightAt(map.spawn.x, map.spawn.z)).toBeCloseTo(360, 1);
+    expect(Number.isFinite(terrain.heightAt(250, -950))).toBe(true);
+    const col = new RunCollisionWorld('granite-ridge');
+    expect(col.sweepSphere(0, 420, 3600, 0, 420, 3500, DRONE_RADIUS)).toBe(false);
+    col.dispose();
+  });
+
   it('initializes Rapier only once', async () => {
     await Promise.all([initRapier(), initRapier()]);
     const a = new RunCollisionWorld('foundry-yard');

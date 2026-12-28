@@ -24,7 +24,7 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByRole('button', { name: /Flight School/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Settings/ })).toBeVisible();
     await expect(page.locator('.menu-lead')).toContainText(
-      'Fifteen maps, fifteen timed tracks, six flight-school lessons and 45 aircraft'
+      'Sixteen maps, fifteen timed tracks, six flight-school lessons and 45 aircraft'
     );
     await expect(page.getByTestId('controller-pill')).toContainText('No controller');
     await expect(page.getByText('Track Editor')).toHaveCount(0);
@@ -345,8 +345,9 @@ test.describe('ROTORFIELD core flows', () => {
     await page.goto('/', { waitUntil: 'networkidle' });
     await expect(page.locator('.menu-stats')).toContainText('15');
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    await expect(page.locator('.map-card')).toHaveCount(15);
+    await expect(page.locator('.map-card')).toHaveCount(16);
     await expect(page.getByTestId('start-free-metro-plaza')).toBeVisible();
+    await expect(page.getByTestId('start-free-granite-ridge')).toBeVisible();
     await expect(page.getByTestId('start-free-alpine-valley')).toBeVisible();
     await expect(page.getByTestId('start-free-tiny-house')).toBeVisible();
     await page.getByTestId('start-free-metro-plaza').click();
@@ -695,13 +696,14 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
-  test('fifteen maps, fifteen tracks, indoor/plane gating and wing races work end to end', async ({ page }) => {
+  test('sixteen maps, fifteen tracks, indoor/plane gating and wing races work end to end', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Free Flight/ }).click();
-    await expect(page.locator('.map-card')).toHaveCount(15);
+    await expect(page.locator('.map-card')).toHaveCount(16);
     await expect(page.getByTestId('plane-map-section')).toBeVisible();
     await expect(page.getByTestId('start-free-alpine-fjord')).toBeDisabled();
+    await expect(page.getByTestId('start-free-granite-ridge')).toBeDisabled();
     await expect(page.getByTestId('plane-wing-hint')).toBeVisible();
     await expect(page.getByTestId('start-free-tiny-house')).toBeEnabled();
     await page.getByTestId('aircraft-select').selectOption('betafpv-air65-ii');
@@ -718,6 +720,7 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByTestId('aircraft-select').selectOption('tbs-chupito');
     await expect(page.getByTestId('indoor-wing-hint')).toBeVisible();
     await expect(page.getByTestId('start-free-alpine-fjord')).toBeEnabled();
+    await expect(page.getByTestId('start-free-granite-ridge')).toBeEnabled();
     await expect(page.getByTestId('start-free-tiny-house')).toBeDisabled();
     await expect(page.getByTestId('start-free-tiny-house')).toHaveAttribute(
       'title',
@@ -748,7 +751,7 @@ test.describe('ROTORFIELD core flows', () => {
   });
 
   test('overview screenshots for all maps stay under the draw-call budget', async ({ page }) => {
-    test.setTimeout(480000);
+    test.setTimeout(720000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
       seedProfile: true,
@@ -774,7 +777,7 @@ test.describe('ROTORFIELD core flows', () => {
       'tiny-house',
       'tiny-flat'
     ];
-    const planeMaps = ['alpine-fjord', 'canyon-coast', 'riverlands'];
+    const planeMaps = ['alpine-fjord', 'canyon-coast', 'riverlands', 'granite-ridge'];
     for (const mapId of [...standardMaps, ...planeMaps]) {
       await page.goto('/', { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: /Free Flight/ }).click();
@@ -844,8 +847,8 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
-  test('three 10 km plane maps load for wings under the draw-call budget', async ({ page }) => {
-    test.setTimeout(180000);
+  test('four 10 km plane maps load for wings under the draw-call budget', async ({ page }) => {
+    test.setTimeout(240000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
       seedProfile: true,
@@ -858,7 +861,7 @@ test.describe('ROTORFIELD core flows', () => {
       }
     });
     const diag = attachDiagnostics(page);
-    for (const mapId of ['alpine-fjord', 'canyon-coast', 'riverlands']) {
+    for (const mapId of ['alpine-fjord', 'canyon-coast', 'riverlands', 'granite-ridge']) {
       await page.goto('/', { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: /Free Flight/ }).click();
       await expect(page.getByTestId(`start-free-${mapId}`)).toBeEnabled();

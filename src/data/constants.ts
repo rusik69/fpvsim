@@ -15,10 +15,16 @@ export const MAP_BOUNDS: Record<MapId, { x: number; z: number }> = {
   'tiny-flat': { x: 7.5, z: 6.5 },
   'alpine-fjord': { x: 5000, z: 5000 },
   'canyon-coast': { x: 5000, z: 5000 },
-  'riverlands': { x: 5000, z: 5000 }
+  'riverlands': { x: 5000, z: 5000 },
+  'granite-ridge': { x: 5000, z: 5000 }
 };
 
-export const PLANE_MAP_IDS = ['alpine-fjord', 'canyon-coast', 'riverlands'] as const;
+export const PLANE_MAP_IDS = [
+  'alpine-fjord',
+  'canyon-coast',
+  'riverlands',
+  'granite-ridge'
+] as const;
 
 export const MAP_NAMES: Record<MapId, string> = {
   'foundry-yard': 'Foundry Yard',
@@ -35,7 +41,8 @@ export const MAP_NAMES: Record<MapId, string> = {
   'tiny-flat': 'Tiny Flat',
   'alpine-fjord': 'Alpine Fjord',
   'canyon-coast': 'Canyon Coast',
-  'riverlands': 'Riverlands'
+  'riverlands': 'Riverlands',
+  'granite-ridge': 'Granite Ridge'
 };
 
 export const LIMITS = {

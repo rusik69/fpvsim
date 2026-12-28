@@ -189,7 +189,7 @@ interface CompiledPad {
 }
 
 function planeAirfieldPad(
-  layoutId: 'alpine-fjord' | 'canyon-coast' | 'riverlands'
+  layoutId: 'alpine-fjord' | 'canyon-coast' | 'riverlands' | 'granite-ridge'
 ): RecipePad {
   const af = PLANE_LAYOUTS[layoutId].airfield;
   return {
@@ -205,7 +205,7 @@ function planeAirfieldPad(
 }
 
 function planeVillagePads(
-  layoutId: 'alpine-fjord' | 'canyon-coast' | 'riverlands'
+  layoutId: 'alpine-fjord' | 'canyon-coast' | 'riverlands' | 'granite-ridge'
 ): RecipePad[] {
   return PLANE_LAYOUTS[layoutId].villages.map((v) => ({
     kind: 'ellipse' as const,
@@ -570,6 +570,72 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
       rockSurface: 'dirt',
       beachBand: 28,
       farms: RIVER_FIELDS
+    }
+  },
+  'granite-ridge': {
+    base: 360,
+    macro: { amp: 110, wavelength: 2400, octaves: 4 },
+    detail: { amp: 55, wavelength: 520, octaves: 5, ridged: true, warp: 0.42 },
+    features: [
+      {
+        kind: 'mountain',
+        x: 250,
+        z: -950,
+        rx: 1900,
+        rz: 1750,
+        height: 1750,
+        sharpness: 1.65,
+        erosion: 0.4
+      },
+      {
+        kind: 'mountain',
+        x: -1500,
+        z: -350,
+        rx: 1150,
+        rz: 1300,
+        height: 1250,
+        sharpness: 1.75,
+        erosion: 0.42
+      },
+      {
+        kind: 'mountain',
+        x: 1750,
+        z: -1650,
+        rx: 1250,
+        rz: 1550,
+        height: 1350,
+        sharpness: 1.62,
+        erosion: 0.38
+      },
+      {
+        kind: 'mountain',
+        x: -250,
+        z: -2650,
+        rx: 1400,
+        rz: 950,
+        height: 950,
+        sharpness: 1.7,
+        erosion: 0.35
+      },
+      {
+        kind: 'mountain',
+        x: 2600,
+        z: 900,
+        rx: 900,
+        rz: 1100,
+        height: 820,
+        sharpness: 1.65,
+        erosion: 0.35
+      }
+    ],
+    pads: [planeAirfieldPad('granite-ridge'), ...planeVillagePads('granite-ridge')],
+    waters: [{ kind: 'ellipse', x: -420, z: 520, rx: 260, rz: 180, level: 360, bedDepth: 18 }],
+    surface: {
+      default: 'grass',
+      rockSlopeRad: 0.52,
+      rockSurface: 'rock',
+      snowline: 900,
+      beachBand: 20
     }
   }
 };

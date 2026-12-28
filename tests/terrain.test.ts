@@ -43,9 +43,14 @@ describe('terrain sampler', () => {
     expect(alpine.heightAt(-520, 0)).toBeGreaterThan(alpine.heightAt(0, 0));
   });
 
-  it('covers the three 10 km plane maps with airfields, water and fixed-wing gating', () => {
-    const expected = { 'alpine-fjord': 12, 'canyon-coast': 40, riverlands: 18 } as const;
-    for (const id of ['alpine-fjord', 'canyon-coast', 'riverlands'] as const) {
+  it('covers the four 10 km plane maps with airfields, water and fixed-wing gating', () => {
+    const expected = {
+      'alpine-fjord': 12,
+      'canyon-coast': 40,
+      riverlands: 18,
+      'granite-ridge': 360
+    } as const;
+    for (const id of ['alpine-fjord', 'canyon-coast', 'riverlands', 'granite-ridge'] as const) {
       const map = MAP_DEFS[id];
       expect(map.planeOnly, id).toBe(true);
       expect(map.terrain, id).toBeTruthy();
@@ -57,6 +62,9 @@ describe('terrain sampler', () => {
     expect(MAP_DEFS['canyon-coast'].terrain!.waterAt(0, 3700)).not.toBeNull();
     expect(MAP_DEFS.riverlands.terrain!.waterAt(-900, -3200)).not.toBeNull();
     expect(MAP_DEFS.riverlands.terrain!.surfaceAt(800, -1600)).toBe('farm');
+    const granite = MAP_DEFS['granite-ridge'].terrain!;
+    expect(granite.waterAt(-420, 520)).toBe(360);
+    expect(granite.heightAt(250, -950)).toBeGreaterThan(1800);
   });
 
   it('starts a run on the local terrain surface and reports zero altitude on the pad', () => {

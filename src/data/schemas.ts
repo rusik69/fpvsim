@@ -16,7 +16,8 @@ export const MAP_IDS = [
   'tiny-flat',
   'alpine-fjord',
   'canyon-coast',
-  'riverlands'
+  'riverlands',
+  'granite-ridge'
 ] as const;
 export const MapIdSchema = z.enum(MAP_IDS);
 export type MapId = z.infer<typeof MapIdSchema>;
