@@ -25,6 +25,7 @@ import { createAtmosphereSky, type AtmosphereSky } from './Atmosphere';
 import { shadowCameraRange, snapToShadowTexel } from './shadowMath';
 import { buildTerrainPatch, type TerrainPatchMesh } from './TerrainPatch';
 import { pylonCrossarms, ruinRubbleOffsets, siloDetailSpec } from './decorMath';
+import { buildGroundPaths } from './GroundPaths';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -741,56 +742,13 @@ export class MapVisual {
       const rimMat = this.materials.createLineMaterial({ color: '#9bb0ab' });
       this.group.add(new THREE.Line(rimGeo, rimMat));
     }
-    if (render.paths) {
-      for (const path of render.paths) {
-        if (terrain) {
-          const along = Math.max(2, Math.ceil(path.depth / 8));
-          const positions: number[] = [];
-          const indices: number[] = [];
-          const angle = (path.yaw * Math.PI) / 180;
-          const cos = Math.cos(angle);
-          const sin = Math.sin(angle);
-          for (let i = 0; i <= along; i++) {
-            const lz = -path.depth / 2 + (path.depth * i) / along;
-            for (const side of [-1, 1]) {
-              const lx = (side * path.width) / 2;
-              const wx = path.x + lx * cos + lz * sin;
-              const wz = path.z - lx * sin + lz * cos;
-              positions.push(wx, terrain.heightAt(wx, wz) + 0.06, wz);
-            }
-          }
-          for (let i = 0; i < along; i++) {
-            const o = i * 2;
-            indices.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
-          }
-          const geo = this.track(new THREE.BufferGeometry());
-          geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-          geo.setIndex(indices);
-          geo.computeVertexNormals();
-          const mat = this.materials.createStandardMaterial({
-            color: new THREE.Color(path.color),
-            roughness: 0.92,
-            metalness: 0.02,
-            side: THREE.DoubleSide
-          });
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.receiveShadow = true;
-          this.group.add(mesh);
-          continue;
-        }
-        const geo = this.track(new THREE.PlaneGeometry(path.width, path.depth));
-        geo.rotateX(-Math.PI / 2);
-        geo.rotateY((path.yaw * Math.PI) / 180);
-        const mat = this.materials.createStandardMaterial({
-          color: new THREE.Color(path.color),
-          roughness: 0.92,
-          metalness: 0.02
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(path.x, 0.012, path.z);
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
-      }
+    const paths = buildGroundPaths(this.map, terrain, this.materials);
+    if (paths.children.length > 0) {
+      paths.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) this.disposables.push(mesh.geometry);
+      });
+      this.group.add(paths);
     }
   }
 

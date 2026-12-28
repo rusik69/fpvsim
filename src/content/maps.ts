@@ -58,7 +58,15 @@ export interface MapRenderSpec {
   water?:
     | { kind: 'pond'; x: number; z: number; width: number; depth: number }
     | { kind: 'harbor'; edgeZ: number };
-  paths?: { x: number; z: number; width: number; depth: number; yaw: number; color: string }[];
+  paths?: {
+    x: number;
+    z: number;
+    width: number;
+    depth: number;
+    yaw: number;
+    color: string;
+    surface?: 'asphalt' | 'dirt' | 'gravel';
+  }[];
   cableLines?: {
     from: [number, number];
     to: [number, number];
@@ -1104,6 +1112,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       fenceColor: '#596063',
       cloudiness: 0.4,
       sunDisc: true,
+      paths: [{ x: 0, z: 0, width: 8, depth: 300, yaw: 0, color: '#353b3e' }],
       decor: 'industrial'
     }
   },
@@ -1141,6 +1150,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
         { x: 53, y: 9.5, z: 45, color: '#ffa45e', intensity: 58, distance: 62 },
         { x: 0, y: 12, z: -51, color: '#ffd29a', intensity: 55, distance: 62 }
       ],
+      paths: [{ x: 0, z: -40, width: 10, depth: 190, yaw: 0, color: '#4a4f52' }],
       decor: 'harbor'
     }
   },
@@ -1170,6 +1180,10 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       fenceColor: '#3d4650',
       cloudiness: 0.32,
       sunDisc: true,
+      paths: [
+        { x: 0, z: 0, width: 12, depth: 270, yaw: 0, color: '#34393d' },
+        { x: 0, z: 0, width: 250, depth: 12, yaw: 0, color: '#34393d' }
+      ],
       decor: 'city'
     }
   },
@@ -1202,7 +1216,8 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       water: { kind: 'pond', x: -40, z: -55, width: 32, depth: 24 },
       paths: [
         { x: 20, z: 0, width: 5, depth: 120, yaw: 0, color: '#c9b48a' },
-        { x: 0, z: 5, width: 110, depth: 4, yaw: 0, color: '#c9b48a' }
+        { x: 0, z: 5, width: 110, depth: 4, yaw: 0, color: '#c9b48a' },
+        { x: -90, z: 0, width: 3, depth: 220, yaw: 0, color: '#c9b48a' }
       ],
       decor: 'park'
     }
@@ -1269,6 +1284,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
         { x: 18, y: 6, z: -26, color: '#eaf2ff', intensity: 45, distance: 32 },
         { x: -50, y: 3.1, z: 30, color: '#ffe3b0', intensity: 30, distance: 25 }
       ],
+      paths: [{ x: 0, z: 0, width: 10, depth: 220, yaw: 0, color: '#3c4145' }],
       decor: 'parking'
     }
   },
@@ -1298,6 +1314,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       fenceColor: '#736a59',
       cloudiness: 0.28,
       sunDisc: true,
+      paths: [{ x: 0, z: 0, width: 7, depth: 260, yaw: 0, color: '#897e68' }],
       decor: 'ruins'
     }
   },
@@ -1331,7 +1348,7 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
       paths: [
         { x: 0, z: -40, width: 26, depth: 260, yaw: 0, color: '#3d4245' },
         { x: 30, z: -40, width: 8, depth: 200, yaw: 0, color: '#51575a' },
-        { x: -150, z: 80, width: 6, depth: 420, yaw: 0, color: '#b9a27a' }
+        { x: -150, z: 80, width: 6, depth: 420, yaw: 0, color: '#b9a27a', surface: 'dirt' }
       ],
       overviewCamera: { position: [0, 380, 620], target: [0, 25, -40] },
       decor: 'airfield'
