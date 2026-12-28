@@ -2,11 +2,20 @@ import type { MapId } from '../data/schemas';
 import type { MapColliderDef } from './maps';
 import type { TerrainSampler, TerrainSurface } from '../sim/terrain';
 import { PLANE_LAYOUTS } from './planeLayouts';
+import { fbm2, ridgedFbm2 } from '../render/textureMath';
 
 export interface NoiseSpec {
   amp: number;
   wavelength: number;
   octaves: number;
+}
+
+export interface TerrainDetailSpec {
+  amp: number;
+  wavelength: number;
+  octaves: number;
+  ridged: boolean;
+  warp: number;
 }
 
 export interface HillFeature {
@@ -108,6 +117,7 @@ export interface TerrainSurfaceRules {
 export interface TerrainRecipe {
   base: number;
   macro: NoiseSpec;
+  detail?: TerrainDetailSpec;
   features: TerrainFeature[];
   pads: RecipePad[];
   waters?: TerrainWater[];
@@ -535,6 +545,23 @@ function buildSampler(mapId: MapId, recipe: TerrainRecipe, colliders: readonly M
 
   const rawElevation = (x: number, z: number): number => {
     let h = recipe.base + macroNoise(x, z, recipe.macro, seed);
+    const detail = recipe.detail;
+    if (detail && detail.amp !== 0) {
+      const warpAmp = detail.warp * detail.wavelength * 0.2;
+      let wx = x;
+      let wz = z;
+      if (warpAmp !== 0) {
+        const wl = detail.wavelength * 2;
+        wx += (fbm2(x / wl, z / wl, seed + 7001, 2) * 2 - 1) * warpAmp;
+        wz += (fbm2(x / wl + 3.7, z / wl - 1.9, seed + 7002, 2) * 2 - 1) * warpAmp;
+      }
+      const nx = wx / detail.wavelength;
+      const nz = wz / detail.wavelength;
+      const n = detail.ridged
+        ? ridgedFbm2(nx, nz, seed + 7013, detail.octaves)
+        : fbm2(nx, nz, seed + 7013, detail.octaves);
+      h += (n * 2 - 1) * detail.amp;
+    }
     for (let i = 0; i < features.length; i++) {
       const f = features[i];
       if (f.kind === 'hill' || f.kind === 'basin' || f.kind === 'plateau' || f.kind === 'crater' || f.kind === 'berm') {

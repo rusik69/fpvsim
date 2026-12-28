@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_DEFS } from '../src/content/maps';
+import { createTerrain, TERRAIN_RECIPES } from '../src/content/terrain';
 import { MAP_IDS } from '../src/data/schemas';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
 import { Run } from '../src/game/Run';
@@ -74,6 +75,48 @@ describe('terrain sampler', () => {
     expect(run.armed).toBe(false);
     expect(run.flight.state.position.x).toBeCloseTo(0, 6);
     expect(run.flight.state.position.z).toBeCloseTo(0, 6);
+  });
+});
+
+describe('terrain detail', () => {
+  it('leaves heights unchanged for zero detail and adds ridged relief with warp', () => {
+    const recipe = TERRAIN_RECIPES['foundry-yard']!;
+    const original = recipe.detail;
+    try {
+      delete recipe.detail;
+      const base = createTerrain('foundry-yard', [])!;
+      const points: [number, number][] = [];
+      for (let x = -120; x <= 120; x += 24) {
+        for (let z = 60; z <= 132; z += 12) points.push([x, z]);
+      }
+      const baseHeights = points.map(([x, z]) => base.heightAt(x, z));
+      for (const h of baseHeights) expect(Number.isFinite(h)).toBe(true);
+
+      recipe.detail = { amp: 0, wavelength: 30, octaves: 3, ridged: true, warp: 0.25 };
+      const zero = createTerrain('foundry-yard', [])!;
+      points.forEach(([x, z], i) => {
+        expect(zero.heightAt(x, z)).toBeCloseTo(baseHeights[i], 8);
+      });
+
+      recipe.detail = { amp: 2.5, wavelength: 30, octaves: 3, ridged: true, warp: 0.25 };
+      const ridged = createTerrain('foundry-yard', [])!;
+      const diffs = points.map(([x, z], i) => ridged.heightAt(x, z) - baseHeights[i]);
+      const relief = Math.max(...diffs) - Math.min(...diffs);
+      expect(relief).toBeGreaterThan(0.4 * 2.5);
+      for (const h of diffs) expect(Number.isFinite(h)).toBe(true);
+
+      const px = 37.3;
+      const pz = 72.1;
+      const eps = 1e-4;
+      const h0 = ridged.heightAt(px, pz);
+      const hx = ridged.heightAt(px + eps, pz);
+      const hz = ridged.heightAt(px, pz + eps);
+      expect(Math.abs(hx - h0)).toBeLessThan(0.02);
+      expect(Math.abs(hz - h0)).toBeLessThan(0.02);
+    } finally {
+      if (original === undefined) delete recipe.detail;
+      else recipe.detail = original;
+    }
   });
 });
 
