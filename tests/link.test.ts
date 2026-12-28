@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { LinkModel } from '../src/sim/link';
+import {
+  LinkModel,
+  segmentIntersectsBox,
+  segmentIntersectsCylinder,
+  type LinkOccluder
+} from '../src/sim/link';
+import { getMapDef } from '../src/content/maps';
 import type { TerrainSampler } from '../src/sim/terrain';
 import { Run } from '../src/game/Run';
 import { getAircraftSpec, getDefaultAircraftSpec } from '../src/content/aircraft';
@@ -50,6 +56,57 @@ describe('LinkModel', () => {
     expect(link.state.lineOfSight).toBe(false);
     expect(link.state.quality).toBeCloseTo(clearQuality * 0.5, 6);
     expect(link.state.quality).toBeLessThan(clearQuality);
+  });
+
+  it('tests box and cylinder obstacle ray segments', () => {
+    const wall = {
+      kind: 'box' as const,
+      x: 0,
+      y: 0,
+      z: 0,
+      width: 2,
+      depth: 10,
+      height: 6,
+      yaw: 0
+    };
+    expect(segmentIntersectsBox(-5, 3, 0, 5, 3, 0, wall)).toBe(true);
+    expect(segmentIntersectsBox(-5, 3, 8, 5, 3, 8, wall)).toBe(false);
+    expect(segmentIntersectsBox(-5, 7, 0, 5, 7, 0, wall)).toBe(false);
+    const rotated = { ...wall, yaw: 90 };
+    expect(segmentIntersectsBox(0, 3, -7, 0, 3, 7, rotated)).toBe(true);
+    expect(segmentIntersectsBox(6, 3, 0, 9, 3, 0, rotated)).toBe(false);
+
+    const pillar = { kind: 'cylinder' as const, x: 0, y: 0, z: 0, radius: 1.5, height: 5 };
+    expect(segmentIntersectsCylinder(-6, 2, 0, 6, 2, 0, pillar)).toBe(true);
+    expect(segmentIntersectsCylinder(-6, 2, 2.2, 6, 2, 2.2, pillar)).toBe(false);
+    expect(segmentIntersectsCylinder(-6, 6, 0, 6, 6, 0, pillar)).toBe(false);
+    expect(segmentIntersectsCylinder(0, 6, 0, 0, 2, 0, pillar)).toBe(true);
+  });
+
+  it('detects obstacle hits against map colliders and keeps occluder lists immutable', () => {
+    const foundry = getMapDef('foundry-yard');
+    const wall = foundry.colliders.find(
+      (c) => c.kind === 'box' && c.id.startsWith('fy-wh-nw2-wall')
+    );
+    expect(wall).toBeTruthy();
+    if (!wall || wall.kind !== 'box') return;
+    const alongX = wall.width < wall.depth;
+    const ox = alongX ? wall.width / 2 + 6 : 0;
+    const oz = alongX ? 0 : wall.depth / 2 + 6;
+    const link = new LinkModel(300);
+    link.setHome(wall.x - ox, 0, wall.z - oz);
+    const occluders = Object.freeze([wall] as LinkOccluder[]);
+    link.setOccluders(occluders);
+    expect(link.occluderCount).toBe(1);
+    link.update(0, wall.x + ox, 1.6, wall.z + oz, null, true);
+    expect(link.state.occluderHits).toBeGreaterThanOrEqual(1);
+    expect(occluders).toHaveLength(1);
+    expect(occluders[0]).toBe(wall);
+
+    link.setHome(0, 0, 0);
+    link.setOccluders(occluders);
+    link.update(0, 5, 1.6, 0, flatTerrain(), true);
+    expect(link.state.occluderHits).toBe(0);
   });
 
   it('follows range changes and resets', () => {
