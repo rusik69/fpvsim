@@ -593,13 +593,14 @@ export class Run {
     if (this.crashFadeRemaining > 0) {
       this.crashFadeRemaining = Math.max(0, this.crashFadeRemaining - dt);
     }
-    const inputLocked = this.crashFadeRemaining > 0 || !this.armed;
-    const effectiveInput = inputLocked ? ZERO_INPUT : input;
-    const effectiveMode = this.lessonLockedMode ?? mode;
-
     const prevX = this.flight.state.position.x;
     const prevY = this.flight.state.position.y;
     const prevZ = this.flight.state.position.z;
+    this.link.update(dt, prevX, prevY, prevZ, this.terrain);
+    const failsafe = this.link.state.status === 'lost';
+    const inputLocked = this.crashFadeRemaining > 0 || !this.armed || failsafe;
+    const effectiveInput = inputLocked ? ZERO_INPUT : input;
+    const effectiveMode = this.lessonLockedMode ?? mode;
 
     this.flight.step(effectiveInput, effectiveMode, tuning, dt, this.battery.powerScale);
     this.battery.step(
@@ -611,7 +612,6 @@ export class Run {
     const curX = this.flight.state.position.x;
     const curY = this.flight.state.position.y;
     const curZ = this.flight.state.position.z;
-    this.link.update(dt, curX, curY, curZ, this.terrain);
 
     if (this.crashFadeRemaining <= 0) {
       const whoop = this.isWhoop();
@@ -838,6 +838,7 @@ export class Run {
     t.linkObstruction = l.obstruction;
     t.linkOccluderHits = l.occluderHits;
     t.linkDistanceRatio = Math.min(1, l.distanceM / this.link.range);
+    t.failsafe = l.status === 'lost';
   }
 
   private lastThrottle = 0;
