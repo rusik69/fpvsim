@@ -228,6 +228,39 @@ describe('flight model', () => {
     }
   });
 
+  it('roll-turns-trajectory: banked roll changes ground-track heading, Angle levels and Acro keeps curving', () => {
+    const flyBankedTurn = (mode: 'angle' | 'acro') => {
+      const model = new FlightModel(SPEC);
+      model.reset(0, 0, 0, 20);
+      spoolToHover(model);
+      model.state.velocity.z = -8;
+      for (let i = 0; i < Math.round(0.35 / FIXED_DT); i++) {
+        model.step({ ...ZERO, throttle: 0.6, roll: 0.55 }, mode, DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      }
+      const releaseHeading =
+        (Math.atan2(model.state.velocity.x, -model.state.velocity.z) * 180) / Math.PI;
+      for (let i = 0; i < Math.round(1.5 / FIXED_DT); i++) {
+        model.step({ ...ZERO, throttle: 0.6 }, mode, DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      }
+      const up = rotateVec(model.state.quaternion, 0, 1, 0, { x: 0, y: 0, z: 0 });
+      return {
+        heading: (Math.atan2(model.state.velocity.x, -model.state.velocity.z) * 180) / Math.PI,
+        releaseHeading,
+        lateral: model.state.position.x,
+        upY: up.y
+      };
+    };
+    const angle = flyBankedTurn('angle');
+    expect(angle.heading).toBeGreaterThan(8);
+    expect(angle.lateral).toBeGreaterThan(0.8);
+    expect(angle.upY).toBeGreaterThan(0.99);
+
+    const acro = flyBankedTurn('acro');
+    expect(acro.upY).toBeLessThan(0.9);
+    expect(acro.heading).toBeGreaterThan(acro.releaseHeading + 10);
+    expect(acro.lateral).toBeGreaterThan(0.8);
+  });
+
   it('has consistent axis signs: roll right, pitch forward, yaw right, throttle up', () => {
     const roll = new FlightModel();
     roll.reset(0, 0, 0, 10);
