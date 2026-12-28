@@ -27,6 +27,12 @@ import { buildTerrainPatch, type TerrainPatchMesh } from './TerrainPatch';
 import { pylonCrossarms, ruinRubbleOffsets, siloDetailSpec } from './decorMath';
 import { buildGroundPaths } from './GroundPaths';
 import { scatterDensity, treeStyleFor } from './scatterMath';
+import {
+  buildCloudTexture,
+  createCloudCluster,
+  createCloudDeckMaterial,
+  type CloudStyle
+} from './Clouds';
 
 // ---------------------------------------------------------------------------
 // Procedural textures (original, canvas-only, no network assets)
@@ -416,47 +422,100 @@ export class MapVisual {
   }
 
   private buildClouds(): void {
-    const cloudiness = this.map.render.cloudiness ?? 0;
+    const render = this.map.render;
+    const cloudiness = render.cloudiness ?? 0;
     if (cloudiness <= 0) return;
     const bounds = this.map.bounds;
     const plane = this.map.planeOnly === true;
-    const rnd = mulberry32(0x7a31 ^ (bounds.x * 73856093));
-    const geoms: THREE.BufferGeometry[] = [];
-    const cloudCount = plane ? Math.round(16 + cloudiness * 24) : Math.round(8 + cloudiness * 18);
-    const baseRadius = plane ? 180 : Math.max(16, bounds.x * 0.11);
-    const baseY = plane ? 1150 : Math.max(140, Math.max(bounds.x, bounds.z) * 0.62);
-    for (let i = 0; i < cloudCount; i++) {
-      const cx = (rnd() * 2 - 1) * bounds.x * 1.05;
-      const cz = (rnd() * 2 - 1) * bounds.z * 1.05;
-      const cy = baseY + rnd() * (plane ? 1350 : baseY * 0.6);
-      const puffs = 3 + Math.floor(rnd() * 3);
-      for (let p = 0; p < puffs; p++) {
-        const radius = baseRadius * (1 + rnd() * (plane ? 1.55 : 0.9));
-        const g = new THREE.IcosahedronGeometry(1, 1);
-        g.scale(radius * (1.1 + rnd() * 0.5), radius * (0.28 + rnd() * 0.16), radius * (0.8 + rnd() * 0.4));
-        g.translate(
-          cx + (rnd() - 0.5) * radius * 3.2,
-          cy + (rnd() - 0.5) * radius * 0.35,
-          cz + (rnd() - 0.5) * radius * 2.2
-        );
-        geoms.push(g);
-      }
+    const style = (
+      this.mapId === 'ruin-works'
+        ? 'storm'
+        : this.mapId === 'alpine-valley' ||
+            this.mapId === 'alpine-fjord' ||
+            this.mapId === 'granite-ridge' ||
+            cloudiness >= 0.55
+          ? 'cumulus'
+          : 'fair'
+    ) as CloudStyle;
+    const rnd = mulberry32((0x7a31 ^ (bounds.x * 73856093) ^ (bounds.z * 19349663)) >>> 0);
+    const seedBase = Math.floor(rnd() * 100000);
+    const clusterCount = plane ? Math.round(10 + cloudiness * 14) : Math.round(6 + cloudiness * 8);
+    const clusterScale = plane
+      ? 170 + cloudiness * 90
+      : Math.max(16, bounds.x * 0.13) * (style === 'storm' ? 1.2 : 1);
+    const clusterBaseY = plane ? 2100 : 250;
+    const clusterYSpan = plane ? 1850 : 380;
+    const clusterGeos: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < clusterCount; i++) {
+      const geo = createCloudCluster(style, seedBase + i * 97);
+      const scale = clusterScale * (0.82 + rnd() * 0.55) * (style === 'storm' ? 1.2 : 1);
+      geo.scale(scale, scale * 0.82, scale);
+      geo.rotateY(rnd() * Math.PI * 2);
+      geo.translate(
+        (rnd() * 2 - 1) * bounds.x * (plane ? 1.12 : 1.28),
+        clusterBaseY + rnd() * clusterYSpan,
+        (rnd() * 2 - 1) * bounds.z * (plane ? 1.12 : 1.28)
+      );
+      clusterGeos.push(geo);
     }
-    const merged = mergeGeometries(geoms, false);
-    for (const g of geoms) g.dispose();
-    if (!merged) return;
-    const mat = this.materials.createStandardMaterial({
-      color: '#ffffff',
-      roughness: 1,
-      metalness: 0,
-      transparent: true,
-      opacity: 0.68,
-      depthWrite: false
-    });
-    const clouds = new THREE.Mesh(this.track(merged), mat);
-    clouds.renderOrder = 1;
-    this.cloudMesh = clouds;
-    this.group.add(clouds);
+    const merged = mergeGeometries(clusterGeos, false);
+    for (const g of clusterGeos) g.dispose();
+    if (merged) {
+      const clusterMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.72,
+        roughness: 1,
+        metalness: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      clusterMat.name = 'cloud-clusters';
+      const clouds = new THREE.Mesh(this.track(merged), this.track(clusterMat));
+      clouds.renderOrder = 1;
+      clouds.frustumCulled = false;
+      this.cloudMesh = clouds;
+      this.group.add(clouds);
+    }
+    const deckDark = style === 'storm' || style === 'overcast';
+    const deckTexture = this.track(buildCloudTexture(seedBase + 117, 256));
+    const deckTexture2 = this.track(buildCloudTexture(seedBase + 831, 256));
+    deckTexture.repeat.set(deckDark ? 2.5 : 3, deckDark ? 2.5 : 3);
+    deckTexture2.repeat.set(4, 4);
+    const deckColor = style === 'storm' ? '#4a5661' : style === 'overcast' ? '#7d8b96' : '#ffffff';
+    const deckWidth = bounds.x * (deckDark ? 3.1 : 2.6);
+    const deckDepth = bounds.z * (deckDark ? 3.1 : 2.6);
+    const deckY = plane
+      ? deckDark
+        ? 2200
+        : 3300
+      : deckDark
+        ? 420
+        : 720;
+    const deckOpacity = 0.35 + cloudiness * 0.35;
+    const addDeck = (
+      texture: THREE.Texture,
+      yOffset: number,
+      sizeMul: number,
+      opacity: number,
+      yaw: number
+    ) => {
+      const geo = new THREE.PlaneGeometry(deckWidth * sizeMul, deckDepth * sizeMul, 1, 1);
+      geo.rotateX(-Math.PI / 2);
+      geo.rotateY(yaw);
+      const mat = createCloudDeckMaterial(texture);
+      mat.color.set(deckColor);
+      mat.opacity = opacity;
+      const deck = new THREE.Mesh(this.track(geo), this.track(mat));
+      deck.position.set(0, deckY + yOffset, 0);
+      deck.renderOrder = 2;
+      this.group.add(deck);
+    };
+    addDeck(deckTexture, 0, deckDark ? 1.18 : 1, deckOpacity, 0);
+    if (deckDark) {
+      addDeck(deckTexture2, plane ? -260 : -80, 1.32, deckOpacity * 0.9, 0.55);
+    }
   }
 
   private buildSky(): void {
