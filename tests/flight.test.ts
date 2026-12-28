@@ -120,24 +120,49 @@ describe('flight model', () => {
     expect(Number.isFinite(drift.state.position.z)).toBe(true);
   });
 
-  it('reaches 90% of an Acro roll rate step in 100–180 ms without >10% overshoot', () => {
+  it('reaches 90% of an Acro roll rate step in 100–260 ms with <=18% overshoot and holds rate', () => {
     const model = new FlightModel();
     model.reset(0, 0, 0, 10);
     spoolToHover(model);
     const cmd = (DEFAULT_FLIGHT_TUNING.rollPitchRate * (1 + DEFAULT_FLIGHT_TUNING.superRate)) * (Math.PI / 180);
     let t90: number | null = null;
     let maxRatio = 0;
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < Math.round(0.6 / FIXED_DT); i++) {
       model.step({ ...ZERO, throttle: 0.6, roll: 1 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
       const rate = -model.state.angularVelocity.z;
       const ratio = rate / cmd;
       if (ratio >= 0.9 && t90 === null) t90 = (i + 1) * FIXED_DT;
       maxRatio = Math.max(maxRatio, ratio);
     }
+    const finalRatio = -model.state.angularVelocity.z / cmd;
     expect(t90).not.toBeNull();
     expect(t90!).toBeGreaterThanOrEqual(0.1);
-    expect(t90!).toBeLessThanOrEqual(0.18);
-    expect(maxRatio).toBeLessThanOrEqual(1.1);
+    expect(t90!).toBeLessThanOrEqual(0.26);
+    expect(maxRatio).toBeLessThanOrEqual(1.18);
+    expect(Math.abs(finalRatio - 1)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('coasts down after Acro stick release instead of snapping, and clears the integrator at zero power', () => {
+    const model = new FlightModel();
+    model.reset(0, 0, 0, 10);
+    spoolToHover(model);
+    const cmd = (DEFAULT_FLIGHT_TUNING.rollPitchRate * (1 + DEFAULT_FLIGHT_TUNING.superRate)) * (Math.PI / 180);
+    for (let i = 0; i < Math.round(0.8 / FIXED_DT); i++) {
+      model.step({ ...ZERO, throttle: 0.6, roll: 1 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+    }
+    expect(-model.state.angularVelocity.z / cmd).toBeGreaterThan(0.9);
+    let t25: number | null = null;
+    let reversed = 0;
+    for (let i = 0; i < Math.round(0.6 / FIXED_DT); i++) {
+      model.step({ ...ZERO, throttle: 0.6 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 0);
+      const rate = -model.state.angularVelocity.z;
+      if (rate < 0.25 * cmd && t25 === null) t25 = (i + 1) * FIXED_DT;
+      reversed = Math.min(reversed, rate);
+    }
+    expect(t25).not.toBeNull();
+    expect(t25!).toBeGreaterThanOrEqual(0.18);
+    expect(t25!).toBeLessThanOrEqual(0.45);
+    expect(Math.abs(reversed)).toBeLessThan(0.05 * cmd);
   });
 
   it('has consistent axis signs: roll right, pitch forward, yaw right, throttle up', () => {

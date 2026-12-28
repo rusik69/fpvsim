@@ -21,7 +21,13 @@ import {
 } from './math';
 
 export const GRAVITY = 9.81;
-export const RATE_GAIN = 20;
+export const ACRO_RATE_GAIN_P = 12;
+export const ACRO_RATE_GAIN_I = 3;
+export const ACRO_DRAG_FEEDFORWARD = 0.2;
+export const ANGLE_RATE_GAIN = 20;
+export const ANGLE_DRAG_FEEDFORWARD = 1.0;
+export const ACRO_RATE_INTEGRAL_LIMIT = 0.75;
+export const RATE_GAIN = ANGLE_RATE_GAIN;
 export const ATTITUDE_GAIN = 10;
 export const ATTITUDE_RATE_CAP = (600 * Math.PI) / 180;
 export const ANGLE_MAX_TILT = (50 * Math.PI) / 180;
@@ -156,6 +162,8 @@ export class FlightModel implements AircraftModel {
   private guardQuat = { x: 0, y: 0, z: 0, w: 1 };
   private guardOmega = { x: 0, y: 0, z: 0 };
   private guardMotors: [number, number, number, number] = [0, 0, 0, 0];
+  private acroIntegral: Vec3 = { x: 0, y: 0, z: 0 };
+  private lastRateMode: FlightMode | null = null;
 
   constructor(spec: MultirotorSpec = getDefaultMultirotorSpec()) {
     this.spec = spec;
@@ -174,6 +182,8 @@ export class FlightModel implements AircraftModel {
   }
 
   reset(x: number, z: number, yawDeg: number, y?: number): void {
+    this.clearRateIntegrator();
+    this.lastRateMode = null;
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     this.activePowerScale = 1;
@@ -331,14 +341,57 @@ export class FlightModel implements AircraftModel {
     gyroscopicTorque(s.angularVelocity, inertia, this.gyroTorque);
 
     const desiredThrust = spec.maxThrustN * throttle * throttle;
-    // Drag compensation is the torque that cancels physical drag; the
+    // Drag compensation is the torque that opposes physical drag; the
     // physical drag torque itself has the opposite sign (dragTx below).
     const compX = -dragTx;
     const compY = -dragTy;
     const compZ = -dragTz;
-    const tauX = inertia.x * RATE_GAIN * (cmdX - wx) + compX;
-    const tauY = inertia.y * RATE_GAIN * (cmdY - wy) + compY;
-    const tauZ = inertia.z * RATE_GAIN * (cmdZ - wz) + compZ;
+    if (this.lastRateMode !== mode) {
+      this.clearRateIntegrator();
+      this.lastRateMode = mode;
+    }
+    if (scale <= 0) this.clearRateIntegrator();
+    const acro = mode === 'acro';
+    const errX = cmdX - wx;
+    const errY = cmdY - wy;
+    const errZ = cmdZ - wz;
+    let tauX: number;
+    let tauY: number;
+    let tauZ: number;
+    if (acro) {
+      if (scale > 0) {
+        this.acroIntegral.x = clamp(
+          this.acroIntegral.x + ACRO_RATE_GAIN_I * errX * dt,
+          -ACRO_RATE_INTEGRAL_LIMIT,
+          ACRO_RATE_INTEGRAL_LIMIT
+        );
+        this.acroIntegral.y = clamp(
+          this.acroIntegral.y + ACRO_RATE_GAIN_I * errY * dt,
+          -ACRO_RATE_INTEGRAL_LIMIT,
+          ACRO_RATE_INTEGRAL_LIMIT
+        );
+        this.acroIntegral.z = clamp(
+          this.acroIntegral.z + ACRO_RATE_GAIN_I * errZ * dt,
+          -ACRO_RATE_INTEGRAL_LIMIT,
+          ACRO_RATE_INTEGRAL_LIMIT
+        );
+      }
+      const iGain = ACRO_RATE_GAIN_P * ACRO_RATE_GAIN_I;
+      const dragComp = 1 - ACRO_DRAG_FEEDFORWARD;
+      tauX =
+        inertia.x * (ACRO_RATE_GAIN_P * errX + iGain * this.acroIntegral.x) +
+        dragComp * compX;
+      tauY =
+        inertia.y * (ACRO_RATE_GAIN_P * errY + iGain * this.acroIntegral.y) +
+        dragComp * compY;
+      tauZ =
+        inertia.z * (ACRO_RATE_GAIN_P * errZ + iGain * this.acroIntegral.z) +
+        dragComp * compZ;
+    } else {
+      tauX = inertia.x * ANGLE_RATE_GAIN * errX + ANGLE_DRAG_FEEDFORWARD * compX;
+      tauY = inertia.y * ANGLE_RATE_GAIN * errY + ANGLE_DRAG_FEEDFORWARD * compY;
+      tauZ = inertia.z * ANGLE_RATE_GAIN * errZ + ANGLE_DRAG_FEEDFORWARD * compZ;
+    }
 
     const w0 = desiredThrust;
     const w1 = tauX;
@@ -465,6 +518,12 @@ export class FlightModel implements AircraftModel {
       this.lastGroundImpact.verticalSpeed = 0;
       this.lastGroundImpact.horizontalSpeed = 0;
     }
+  }
+
+  private clearRateIntegrator(): void {
+    this.acroIntegral.x = 0;
+    this.acroIntegral.y = 0;
+    this.acroIntegral.z = 0;
   }
 
   currentTotalThrust(): number {
