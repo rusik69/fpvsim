@@ -281,12 +281,14 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'cedar-park': {
     base: 0,
     macro: { amp: 1.4, wavelength: 80, octaves: 2 },
+    detail: { amp: 1.1, wavelength: 28, octaves: 4, ridged: true, warp: 0.3 },
     features: [
       { kind: 'hill', x: -135, z: -25, rx: 32, rz: 55, height: 9 },
       { kind: 'hill', x: 110, z: -85, rx: 40, rz: 32, height: 8 },
       { kind: 'hill', x: 35, z: 108, rx: 55, rz: 24, height: 8 },
       { kind: 'hill', x: -120, z: 90, rx: 34, rz: 28, height: 7 },
-      { kind: 'basin', x: -40, z: -55, rx: 16, rz: 12, height: -2.5 }
+      { kind: 'basin', x: -40, z: -55, rx: 16, rz: 12, height: -2.5 },
+      { kind: 'hill', x: 60, z: 85, rx: 40, rz: 22, height: 6 }
     ],
     pads: [
       { kind: 'ellipse', x: -58, z: 25, rx: 9, rz: 9, blend: 8, priority: 0 },
