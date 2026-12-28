@@ -267,11 +267,13 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'metro-plaza': {
     base: 0,
     macro: { amp: 0.6, wavelength: 80, octaves: 2 },
+    detail: { amp: 0.65, wavelength: 36, octaves: 3, ridged: false, warp: 0.2 },
     features: [
       { kind: 'hill', x: -164, z: 0, rx: 14, rz: 110, height: 5 },
       { kind: 'hill', x: 164, z: 0, rx: 14, rz: 110, height: 5 },
       { kind: 'berm', x: 0, z: -128, rx: 130, rz: 11, height: 5 },
-      { kind: 'berm', x: 0, z: 130, rx: 130, rz: 11, height: 6 }
+      { kind: 'berm', x: 0, z: 130, rx: 130, rz: 11, height: 6 },
+      { kind: 'basin', x: 0, z: 95, rx: 75, rz: 15, height: -1.8 }
     ],
     pads: [{ kind: 'ellipse', x: 0, z: 0, rx: 65, rz: 55, y: 0, blend: 12, priority: 0 }],
     surface: { default: 'urban', rockSlopeRad: 0.62, rockSurface: 'rock' }
