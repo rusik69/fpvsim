@@ -191,6 +191,22 @@ describe('Run link telemetry', () => {
     expect(run.telemetry.linkQuality).toBeGreaterThan(0.9);
   });
 
+  it('reports obstacle telemetry through Run and prefers obstacle FPV warnings', () => {
+    const run = new Run({ kind: 'free', mapId: 'foundry-yard' });
+    run.armed = true;
+    const pos = run.flight.state.position;
+    pos.x = -140;
+    pos.z = 112;
+    pos.y = 4;
+    for (let i = 0; i < 8; i++) run.step(FIXED_DT, IDLE, 'angle', DEFAULT_FLIGHT_TUNING);
+    const t = run.telemetry;
+    expect(t.linkOccluderHits).toBeGreaterThan(0);
+    expect(t.linkObstruction).toBeGreaterThan(0);
+    expect(t.linkDistanceRatio).toBeCloseTo(t.linkDistanceM / run.link.range, 6);
+    expect(t.linkDistanceRatio).toBeGreaterThan(0);
+    expect(t.failsafe).toBe(false);
+  });
+
   it('keeps a zero-distance full link after a safe reset to spawn', () => {
     const run = new Run({ kind: 'free', mapId: 'foundry-yard' });
     run.flight.state.position.x = 120;

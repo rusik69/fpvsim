@@ -103,6 +103,16 @@ export interface Telemetry {
   linkDistanceM: number;
   linkStatus: LinkStatus;
   linkLineOfSight: boolean;
+  linkObstruction: number;
+  linkOccluderHits: number;
+  linkDistanceRatio: number;
+  failsafe: boolean;
+  windSpeedMps: number;
+  windDirDeg: number;
+  windX: number;
+  windY: number;
+  windZ: number;
+  turbulenceMps: number;
 }
 
 export interface GateCrossingInput {
@@ -253,6 +263,7 @@ export class Run {
     this.spawn = spawn;
     this.link = new LinkModel(this.drone.linkRangeM);
     this.link.setHome(spawn.x, this.groundElevationAt(spawn.x, spawn.z), spawn.z);
+    this.link.setOccluders(map.colliders);
     this.telemetry = {
       simTime: 0,
       armed: false,
@@ -296,7 +307,17 @@ export class Run {
       linkRssiDbm: -35,
       linkDistanceM: 0,
       linkStatus: 'strong',
-      linkLineOfSight: true
+      linkLineOfSight: true,
+      linkObstruction: 0,
+      linkOccluderHits: 0,
+      linkDistanceRatio: 0,
+      failsafe: false,
+      windSpeedMps: 0,
+      windDirDeg: 0,
+      windX: 0,
+      windY: 0,
+      windZ: 0,
+      turbulenceMps: 0
     };
     this.resetToSpawn();
     this.updateTelemetry('angle');
@@ -814,6 +835,9 @@ export class Run {
     t.linkDistanceM = l.distanceM;
     t.linkStatus = l.status;
     t.linkLineOfSight = l.lineOfSight;
+    t.linkObstruction = l.obstruction;
+    t.linkOccluderHits = l.occluderHits;
+    t.linkDistanceRatio = Math.min(1, l.distanceM / this.link.range);
   }
 
   private lastThrottle = 0;

@@ -369,7 +369,9 @@ export class Hud {
             : telemetry.linkStatus === 'weak'
               ? 'LINK WEAK'
               : !telemetry.linkLineOfSight
-                ? 'LOS BLOCKED'
+                ? telemetry.linkOccluderHits > 0
+                  ? 'OBSTACLE BLOCKED'
+                  : 'LOS BLOCKED'
                 : '';
       this.setText('fpvLink', this.fpvLink, `LQ ${lq}%`);
       this.setText('fpvRssi', this.fpvRssi, `RSSI ${Math.round(telemetry.linkRssiDbm)}dBm`);
@@ -381,7 +383,7 @@ export class Hud {
       this.setText('fpvThr', this.fpvThrottle, `THR ${Math.round(telemetry.throttle * 100)}%`);
       this.setText('fpvWarn', this.fpvWarning, warning);
       this.setHidden('fpvWarnHidden', this.fpvWarning, warning === '');
-      const stateKey = `${telemetry.linkStatus}|${telemetry.linkLineOfSight}`;
+      const stateKey = `${telemetry.linkStatus}|${telemetry.linkLineOfSight}|${telemetry.linkOccluderHits > 0}`;
       if (this.last.get('fpvLinkState') !== stateKey) {
         this.last.set('fpvLinkState', stateKey);
         this.fpvOsd.dataset.link = telemetry.linkStatus;
