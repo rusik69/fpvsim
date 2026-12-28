@@ -109,6 +109,10 @@ export class MaterialLibrary {
     return set;
   }
 
+  surfaceTextureSet(kind: SurfaceKind, repeatX = 1, repeatY = 1): SurfaceTextureSet {
+    return this.textureSet(kind, repeatX, repeatY);
+  }
+
   surfaceMaterial(
     kind: SurfaceKind,
     color?: string,

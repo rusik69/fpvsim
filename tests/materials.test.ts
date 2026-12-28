@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { MaterialLibrary, TAG_MATERIAL_SPECS } from '../src/render/MaterialLibrary';
+import {
+  createTerrainMaterial,
+  terrainTileMeters,
+  terrainWorldUv
+} from '../src/render/TerrainMaterial';
 import type { MapTag } from '../src/content/maps';
 import { SURFACE_KINDS } from '../src/render/textures';
 
@@ -89,5 +94,25 @@ describe('MaterialLibrary', () => {
     );
     lib.dispose();
     for (const spy of spies) expect(spy).toHaveBeenCalled();
+  });
+
+  it('creates a textured vertex-coloured terrain material with world UV helpers', () => {
+    const lib = new MaterialLibrary({ maxAnisotropy: 4, textureSize: 128 });
+    const mat = createTerrainMaterial(lib, { tileMeters: 12 });
+    expect(mat).toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(mat.map).toBeInstanceOf(THREE.DataTexture);
+    expect(mat.normalMap).toBeInstanceOf(THREE.DataTexture);
+    expect(mat.roughnessMap).toBeInstanceOf(THREE.DataTexture);
+    expect(mat.vertexColors).toBe(true);
+    expect(mat.roughness).toBe(0.92);
+    expect(mat.metalness).toBe(0.02);
+    expect(mat.normalScale.x).toBeCloseTo(0.65, 6);
+    expect(mat.normalScale.y).toBeCloseTo(0.65, 6);
+    expect(terrainTileMeters(true)).toBe(60);
+    expect(terrainTileMeters(false)).toBe(12);
+    expect(terrainWorldUv(120, -60, 12)).toEqual([10, -5]);
+    const spy = vi.spyOn(mat, 'dispose');
+    lib.dispose();
+    expect(spy).toHaveBeenCalled();
   });
 });
