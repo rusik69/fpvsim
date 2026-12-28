@@ -71,6 +71,17 @@ describe('SafeStorage', () => {
     expect(s.warning).toContain('Settings');
   });
 
+  it('defaults weather settings for legacy stored settings', () => {
+    const backend = new FakeStorage();
+    const legacy = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, unknown>;
+    delete legacy.weather;
+    backend.map.set(STORAGE_KEYS.settings, JSON.stringify(legacy));
+    const s = new SafeStorage(backend);
+    const read = s.readSettings();
+    expect(read.weather).toEqual({ wind: true, turbulence: true });
+    expect(s.warning).toBeNull();
+  });
+
   it('hydrates old settings without aircraftId to the default aircraft and preserves other fields', () => {
     const backend = new FakeStorage();
     const old = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, unknown> & {

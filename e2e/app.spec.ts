@@ -562,20 +562,31 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByTestId('aircraft-select')).toHaveValue('geprc-vapor-d5');
     await expect(page.getByTestId('aircraft-select').locator('option')).toHaveCount(45);
     await setRange('#flight-roll-rate', '900');
+    await page.locator('#weather-wind').uncheck();
+    await page.locator('#weather-turbulence').uncheck();
     await page.getByRole('tab', { name: 'Audio' }).click();
     await setRange('#audio-master', '55');
     await page.waitForFunction(() => {
       const s = JSON.parse(localStorage.getItem('rotorfield:v1:settings') ?? '{}');
-      return s.flight?.rollPitchRate === 900 && s.audio?.master === 55;
+      return (
+        s.flight?.rollPitchRate === 900 &&
+        s.audio?.master === 55 &&
+        s.weather?.wind === false &&
+        s.weather?.turbulence === false
+      );
     });
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Settings/ }).click();
     await page.waitForSelector('.settings-modal');
     await page.getByRole('tab', { name: 'Flight' }).click();
     await expect(page.locator('#flight-roll-rate')).toHaveValue('900');
+    await expect(page.locator('#weather-wind')).not.toBeChecked();
+    await expect(page.locator('#weather-turbulence')).not.toBeChecked();
     await page.getByRole('button', { name: 'Reset Settings' }).click();
     await page.getByRole('tab', { name: 'Flight' }).click();
     await expect(page.locator('#flight-roll-rate')).toHaveValue('800');
+    await expect(page.locator('#weather-wind')).toBeChecked();
+    await expect(page.locator('#weather-turbulence')).toBeChecked();
     await page.getByRole('tab', { name: 'Controls' }).click();
     await expect(page.getByTestId('binding-summary')).toContainText('Throttle A1');
     const profileCount = await page.evaluate(() => JSON.parse(localStorage.getItem('rotorfield:v1:profiles') ?? '[]').length);

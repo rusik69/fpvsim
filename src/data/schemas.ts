@@ -243,7 +243,14 @@ export const FlightTuningSchema = z.object({
 });
 export type FlightTuning = z.infer<typeof FlightTuningSchema>;
 
+export const WeatherSettingsSchema = z.object({
+  wind: z.boolean().default(true),
+  turbulence: z.boolean().default(true)
+});
+export type WeatherSettings = z.infer<typeof WeatherSettingsSchema>;
+
 export const SettingsSchema = z.object({
+  weather: WeatherSettingsSchema.default({ wind: true, turbulence: true }),
   controls: z.object({ activeDeviceId: z.string().min(1).nullable() }),
   flight: FlightTuningSchema.extend({ defaultMode: FlightModeSchema, aircraftId: AircraftIdSchema.default(DEFAULT_AIRCRAFT_ID) }),
   camera: z.object({
@@ -276,6 +283,7 @@ export type Settings = z.infer<typeof SettingsSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
   controls: { activeDeviceId: null },
+  weather: { wind: true, turbulence: true },
   flight: {
     rollPitchRate: 800,
     yawRate: 600,

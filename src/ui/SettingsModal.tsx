@@ -92,6 +92,9 @@ export function SettingsModal() {
   const setFlight = (partial: Partial<Settings['flight']>) => {
     patch({ ...settings, flight: { ...settings.flight, ...partial } });
   };
+  const setWeather = (partial: Partial<Settings['weather']>) => {
+    patch({ ...settings, weather: { ...settings.weather, ...partial } });
+  };
   const setCamera = (partial: Partial<Settings['camera']>) => {
     patch({ ...settings, camera: { ...settings.camera, ...partial } });
   };
@@ -433,6 +436,24 @@ export function SettingsModal() {
                 <option value="horizon">Horizon</option>
                 <option value="acro">Acro</option>
               </select>
+            </Field>
+            <Field
+              label="Weather"
+              htmlFor="weather-wind"
+              hint="Wind and turbulence affect flight; disable for calm practice."
+            >
+              <Toggle
+                id="weather-wind"
+                label="Wind"
+                checked={settings.weather.wind}
+                onChange={(v) => setWeather({ wind: v })}
+              />
+              <Toggle
+                id="weather-turbulence"
+                label="Turbulence"
+                checked={settings.weather.turbulence}
+                onChange={(v) => setWeather({ turbulence: v })}
+              />
             </Field>
           </div>
         ) : null}
