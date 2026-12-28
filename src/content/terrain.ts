@@ -426,13 +426,44 @@ const RECIPES: Record<MapId, TerrainRecipe | null> = {
   'alpine-fjord': {
     base: 24,
     macro: { amp: 16, wavelength: 1200, octaves: 3 },
+    detail: { amp: 45, wavelength: 650, octaves: 5, ridged: true, warp: 0.4 },
     features: [
       { kind: 'hill', x: -3600, z: 0, rx: 1050, rz: 4600, height: 620 },
       { kind: 'hill', x: 2900, z: 0, rx: 1200, rz: 4400, height: 440 },
       { kind: 'hill', x: -300, z: -4300, rx: 3400, rz: 850, height: 400 },
       { kind: 'hill', x: 200, z: 4200, rx: 3400, rz: 800, height: 300 },
       { kind: 'hill', x: -2300, z: -1600, rx: 600, rz: 700, height: 760 },
-      { kind: 'hill', x: 2100, z: -800, rx: 700, rz: 900, height: 500 }
+      { kind: 'hill', x: 2100, z: -800, rx: 700, rz: 900, height: 500 },
+      {
+        kind: 'mountain',
+        x: -2600,
+        z: -800,
+        rx: 650,
+        rz: 1600,
+        height: 620,
+        sharpness: 1.65,
+        erosion: 0.4
+      },
+      {
+        kind: 'mountain',
+        x: 2400,
+        z: 1200,
+        rx: 750,
+        rz: 1800,
+        height: 520,
+        sharpness: 1.7,
+        erosion: 0.35
+      },
+      {
+        kind: 'mountain',
+        x: 0,
+        z: -3800,
+        rx: 1800,
+        rz: 650,
+        height: 680,
+        sharpness: 1.55,
+        erosion: 0.3
+      }
     ],
     pads: [
       planeAirfieldPad('alpine-fjord'),
