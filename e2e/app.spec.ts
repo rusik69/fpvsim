@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import {
   LOW_SETTINGS,
   PAD_ID,
@@ -317,6 +318,7 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.getByTestId('hud-debug')).toContainText('WIND');
     await expect(page.getByTestId('hud-debug')).toContainText('SIGNAL');
     await expect(page.getByTestId('hud-debug')).toContainText('TURB');
+    await expect(page.getByTestId('hud-debug')).toContainText('camera fpv · own model hidden');
     await assertCleanDiagnostics(diag);
   });
 
@@ -373,6 +375,7 @@ test.describe('ROTORFIELD core flows', () => {
     await expect(page.locator('.hud-root')).toHaveAttribute('data-signal-mode', 'ntsc');
     await expect(page.getByTestId('video-loss')).toBeHidden();
     await page.screenshot({ path: 'test-results/signal-ntsc.png' });
+    expect(existsSync('test-results/signal-ntsc.png')).toBe(true);
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Settings/ }).click();
     await page.waitForSelector('.settings-modal');
@@ -393,6 +396,7 @@ test.describe('ROTORFIELD core flows', () => {
   test('new maps and races appear and load', async ({ page }) => {
     const diag = attachDiagnostics(page);
     await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.locator('.menu-stats')).toContainText('16');
     await expect(page.locator('.menu-stats')).toContainText('15');
     await page.getByRole('button', { name: /Free Flight/ }).click();
     await expect(page.locator('.map-card')).toHaveCount(16);
@@ -864,6 +868,7 @@ test.describe('ROTORFIELD core flows', () => {
       expect(calls, `${mapId} draw calls`).toBeLessThan(250);
       await page.screenshot({ path: `test-results/overview-${mapId}.png` });
     }
+    expect(existsSync('test-results/overview-granite-ridge.png')).toBe(true);
     await assertCleanDiagnostics(diag);
   });
 
@@ -944,6 +949,13 @@ test.describe('ROTORFIELD core flows', () => {
       const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
       expect(calls, `${mapId} draw calls`).toBeGreaterThan(0);
       expect(calls, `${mapId} draw calls`).toBeLessThan(250);
+      if (mapId === 'granite-ridge') {
+        await expect(page.getByTestId('hud-debug')).toContainText('aircraft TBS Chupito');
+        await expect(page.getByTestId('hud-debug')).toContainText('wing');
+        await expect(page.getByTestId('hud-debug')).toContainText('3600.00');
+        await armWithRadio(page);
+        await expect(page.getByTestId('hud-prompt')).toHaveText('Throttle up to hand-launch');
+      }
       await page.screenshot({ path: `test-results/plane-${mapId}.png` });
       await page.keyboard.press('Escape');
       await page.waitForSelector('[data-testid="pause-exit"]');
