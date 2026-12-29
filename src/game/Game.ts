@@ -1510,6 +1510,8 @@ export class Game {
       `airspeed ${t ? t.airspeed.toFixed(1) : '-'} m/s · α ${t ? t.alphaDeg.toFixed(1) : '-'}° · stalled ${t ? t.stalled : false} · launched ${t ? t.launched : false}`,
       `radio ${this.radio.status} · profile ${this.radioProfile?.deviceId ?? 'none'} · audio ${this.audio.hasContext ? 'on' : 'off'}`,
       `link q=${t ? Math.round(t.linkQuality * 100) : '-'} obst=${t ? t.linkObstruction.toFixed(2) : '-'} hits=${t?.linkOccluderHits ?? 0} fail=${t?.failsafe ?? false} signal=${this.settings.video.signalMode ?? 'digital'} mode`,
+      `WIND ${t ? t.windSpeedMps.toFixed(1) : '-'} m/s (${t ? Math.round(t.windDirDeg) : '-'}°) TURB ${t ? t.turbulenceMps.toFixed(1) : '-'}`,
+      `SIGNAL ${this.settings.video.signalMode ?? 'digital'} · OBST ${t ? t.linkObstruction.toFixed(2) : '-'}`,
       `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused} · failsafe ${t?.failsafe ?? false}`
     ];
     this.hud.setDebugText(lines.join('\n'), true);

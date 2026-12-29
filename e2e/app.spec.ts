@@ -314,6 +314,9 @@ test.describe('ROTORFIELD core flows', () => {
     await page.keyboard.press('F3');
     await expect(page.getByTestId('hud-debug')).toContainText('link q=');
     await expect(page.getByTestId('hud-debug')).toContainText('signal=digital');
+    await expect(page.getByTestId('hud-debug')).toContainText('WIND');
+    await expect(page.getByTestId('hud-debug')).toContainText('SIGNAL');
+    await expect(page.getByTestId('hud-debug')).toContainText('TURB');
     await assertCleanDiagnostics(diag);
   });
 
