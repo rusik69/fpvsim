@@ -28,6 +28,8 @@ export const WING_TURBULENCE_GAIN = 0.12;
 export const WING_YAW_STABILITY = 2.8;
 export const WING_ADVERSE_YAW = 0.55;
 export const WING_COORDINATION_YAW = 1.4;
+export const WING_THERMAL_GAIN = 0.35;
+export const WING_STALL_BUFFET_GAIN = 0.25;
 const AIR_DENSITY = 1.225;
 
 function isFiniteState(...values: number[]): boolean {
@@ -76,6 +78,7 @@ export class WingFlightModel implements AircraftModel {
   private guardLaunched = false;
   private guardRelaunchLocked = false;
   private guardLaunchAssist = false;
+  private buffetPhase = 0;
 
   constructor(spec: WingSpec) {
     this.spec = spec;
@@ -102,6 +105,7 @@ export class WingFlightModel implements AircraftModel {
     this.launchAssist = false;
     this.activeThrottle = 0;
     this.activePowerScale = 1;
+    this.buffetPhase = 0;
     const s = this.state;
     const resetY = y ?? this.groundAt(x, z) + this.spec.groundClearanceM;
     s.position.x = x;
@@ -305,7 +309,7 @@ export class WingFlightModel implements AircraftModel {
 
     const invMass = 1 / spec.massKg;
     s.velocity.x = groundVx + fx * invMass * dt;
-    s.velocity.y = groundVy + (fy * invMass - GRAVITY) * dt;
+    s.velocity.y = groundVy + (fy * invMass - GRAVITY + env.turbulenceY * WING_THERMAL_GAIN) * dt;
     s.velocity.z = groundVz + fz * invMass * dt;
     s.position.x += s.velocity.x * dt;
     s.position.y += s.velocity.y * dt;
@@ -389,6 +393,14 @@ export class WingFlightModel implements AircraftModel {
       wz +
       ((tauCmdZ + stabZ + dampZ + this.gyroTorque.z) / inertia.z + env.turbulenceZ * WING_TURBULENCE_GAIN) *
         dt;
+    if (stalled) {
+      const buffetMag =
+        WING_STALL_BUFFET_GAIN * Math.hypot(env.turbulenceX, env.turbulenceY, env.turbulenceZ);
+      nwx += Math.sin(this.buffetPhase * 37) * buffetMag * dt;
+      nwy += Math.sin(this.buffetPhase * 29 + 1.1) * buffetMag * 0.5 * dt;
+      nwz += Math.cos(this.buffetPhase * 31) * buffetMag * 0.7 * dt;
+    }
+    this.buffetPhase += dt;
     const omegaMag = Math.hypot(nwx, nwy, nwz);
     if (omegaMag > MAX_WING_ANGULAR_SPEED) {
       const k = MAX_WING_ANGULAR_SPEED / omegaMag;

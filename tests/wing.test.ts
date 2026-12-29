@@ -181,6 +181,77 @@ describe('fixed-wing model', () => {
     }
   });
 
+  it('responds to thermal downdrafts and stalls in a steep bank at low airspeed', () => {
+    const spec = wing('tbs-chupito');
+    const calmStep = airborne(spec, 20, 220);
+    const downStep = airborne(spec, 20, 220);
+    calmStep.step({ ...ZERO, throttle: 0.4 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, CALM_ENVIRONMENT);
+    downStep.step(
+      { ...ZERO, throttle: 0.4 },
+      'acro',
+      DEFAULT_FLIGHT_TUNING,
+      FIXED_DT,
+      1,
+      { ...CALM_ENVIRONMENT, turbulenceY: -3 }
+    );
+    expect(downStep.state.velocity.y - calmStep.state.velocity.y).toBeCloseTo(
+      -3 * 0.35 * FIXED_DT,
+      8
+    );
+
+    const calmSink = airborne(spec, 20, 250);
+    const downdraft = airborne(spec, 20, 250);
+    for (let i = 0; i < 240; i++) {
+      calmSink.step({ ...ZERO, throttle: 0.2 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      downdraft.step(
+        { ...ZERO, throttle: 0.2 },
+        'acro',
+        DEFAULT_FLIGHT_TUNING,
+        FIXED_DT,
+        1,
+        { ...CALM_ENVIRONMENT, turbulenceY: -4 }
+      );
+    }
+    expect(downdraft.state.velocity.y).toBeLessThan(calmSink.state.velocity.y - 0.15);
+    expect(downdraft.state.position.y).toBeLessThan(calmSink.state.position.y - 0.2);
+    finiteModel(downdraft);
+
+    const banked = airborne(spec, spec.stallSpeedMs * 0.85, 140);
+    banked.setQuaternion(quatAxisAngle(0, 0, 1, -60 * DEG2RAD, quat()));
+    banked.step({ ...ZERO, throttle: 0.2 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+    expect(banked.stalled).toBe(true);
+    finiteModel(banked);
+  });
+
+  it('recovers from alternating turbulence with finite state across all wings', () => {
+    for (const wingSpec of WING_LIST) {
+      const model = airborne(wingSpec, wingSpec.topSpeedMs * 0.55, 400);
+      for (let i = 0; i < 300; i++) {
+        const phase = i * 0.21;
+        model.step(
+          { ...ZERO, throttle: 0.45 },
+          'acro',
+          DEFAULT_FLIGHT_TUNING,
+          FIXED_DT,
+          1,
+          {
+            ...CALM_ENVIRONMENT,
+            windX: 4,
+            windZ: -2,
+            turbulenceX: Math.sin(phase) * 1.2,
+            turbulenceY: Math.cos(phase * 1.3) * 1.4,
+            turbulenceZ: Math.sin(phase * 0.7 + 1) * 1.1
+          }
+        );
+        expect(Number.isFinite(model.state.position.y)).toBe(true);
+      }
+      stepModel(model, { ...ZERO, throttle: 0.8 }, 'angle', 1.5, 1, CALM_ENVIRONMENT);
+      finiteModel(model);
+      expect(Number.isFinite(model.airspeed)).toBe(true);
+      expect(Number.isFinite(model.alphaRad)).toBe(true);
+    }
+  });
+
   it('locks relaunch after touchdown until throttle drops below 10%', () => {
     const spec = wing('tbs-chupito');
     const model = new WingFlightModel(spec);
