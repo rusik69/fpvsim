@@ -250,13 +250,27 @@ export class MapVisual {
   private windRotors: { group: THREE.Group; phase: number; speed: number }[] = [];
   private waterSurfaces: WaterSurface[] = [];
   private terrainPatches: TerrainPatchMesh[] = [];
+  private readonly terrainDetailScale: number;
+  private readonly cloudScale: number;
+  private readonly weatherParticleScale: number;
 
   constructor(
     scene: THREE.Scene,
     mapId: MapId,
-    opts: { shadows: boolean; shadowMapSize: number; maxAnisotropy: number; textureSize?: 128 | 256 | 512 }
+    opts: {
+      shadows: boolean;
+      shadowMapSize: number;
+      maxAnisotropy: number;
+      textureSize?: 128 | 256 | 512;
+      terrainDetailScale?: number;
+      cloudScale?: number;
+      weatherParticleScale?: number;
+    }
   ) {
     this.scene = scene;
+    this.terrainDetailScale = Math.max(0.1, opts.terrainDetailScale ?? 1);
+    this.cloudScale = Math.max(0.1, opts.cloudScale ?? 1);
+    this.weatherParticleScale = Math.max(0.1, opts.weatherParticleScale ?? 1);
     this.mapId = mapId;
     this.map = getMapDef(mapId);
     const weatherPreset = this.map.render.weather?.preset ?? 'calm';
@@ -338,7 +352,8 @@ export class MapVisual {
       this.weatherSystem = new WeatherSystem(
         this.map.terrain ?? null,
         this.map.render.weather ?? { preset: 'calm', windDirDeg: 0 },
-        this.map.bounds
+        this.map.bounds,
+        this.weatherParticleScale
       );
       this.group.add(this.weatherSystem.group);
     }
@@ -348,12 +363,16 @@ export class MapVisual {
     this.buildPointLights();
   }
 
+  private terrainTile(planeOnly: boolean): number {
+    return terrainTileMeters(planeOnly) / this.terrainDetailScale;
+  }
+
   private buildPlaneTerrain(terrain: TerrainSampler): void {
     const bounds = this.map.bounds;
     const margin = 350;
     const grid = chunkGrid(bounds, margin, 6, 32);
     const { totalW, totalD, chunks, cells, chunkW, chunkD } = grid;
-    const tileMeters = terrainTileMeters(true);
+    const tileMeters = this.terrainTile(true);
     const mat = createTerrainMaterial(this.materials, { tileMeters });
     const color = new THREE.Color();
     for (let ix = 0; ix < chunks; ix++) {
@@ -480,7 +499,8 @@ export class MapVisual {
       : 'fair';
     const rnd = mulberry32((0x7a31 ^ (bounds.x * 73856093) ^ (bounds.z * 19349663)) >>> 0);
     const seedBase = Math.floor(rnd() * 100000);
-    const clusterCount = plane ? Math.round(10 + cloudiness * 14) : Math.round(6 + cloudiness * 8);
+    const baseClusterCount = plane ? Math.round(10 + cloudiness * 14) : Math.round(6 + cloudiness * 8);
+    const clusterCount = Math.max(1, Math.round(baseClusterCount * this.cloudScale));
     const clusterScale = plane
       ? 170 + cloudiness * 90
       : Math.max(16, bounds.x * 0.13) * (style === 'storm' ? 1.2 : 1);
@@ -639,7 +659,7 @@ export class MapVisual {
       this.buildPlaneTerrain(terrain);
       const recipe = TERRAIN_RECIPES[this.mapId];
       if (recipe?.detailRegion) {
-        const tileMeters = terrainTileMeters(true);
+        const tileMeters = this.terrainTile(true);
         const patchMat = createTerrainMaterial(this.materials, { tileMeters });
         const patch = buildTerrainPatch(terrain, recipe.detailRegion, patchMat, tileMeters);
         this.terrainPatches.push(patch);
@@ -650,7 +670,7 @@ export class MapVisual {
     if (terrain) {
       const margin = Math.max(25, Math.max(bounds.x, bounds.z) * 0.15);
       const grid = terrainMeshGrid(bounds, margin, 3, { x: 240, z: 190 });
-      const tileMeters = terrainTileMeters(false);
+      const tileMeters = this.terrainTile(false);
       const geo = this.track(
         new THREE.PlaneGeometry(grid.width, grid.depth, grid.segX, grid.segZ)
       );

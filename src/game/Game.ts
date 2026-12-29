@@ -200,12 +200,15 @@ export class Game {
       if (this.disposed) return;
       this.createRenderer(this.settings.video.antialias);
       this.scene = new THREE.Scene();
+      const qualityPreset = QUALITY_PRESETS[this.settings.video.quality];
       this.mapVisual = new MapVisual(this.scene, this.request.mapId, {
         shadows: this.settings.video.shadows,
         shadowMapSize: shadowMapSizeFor(this.settings.video.quality),
         maxAnisotropy: this.renderer?.capabilities.getMaxAnisotropy() ?? 4,
-        textureSize:
-          QUALITY_PRESETS[this.settings.video.quality]?.textureSize ?? 256
+        textureSize: qualityPreset?.textureSize ?? 256,
+        terrainDetailScale: qualityPreset?.terrainDetailScale ?? 1,
+        cloudScale: qualityPreset?.cloudScale ?? 1,
+        weatherParticleScale: qualityPreset?.weatherParticleScale ?? 1
       });
       this.createSignalPipeline();
       this.applyExposure();
@@ -345,6 +348,9 @@ export class Game {
       }
     }
     this.applySignalMode();
+    this.signalPipeline?.setTargetScale(
+      QUALITY_PRESETS[settings.video.quality]?.signalTargetScale ?? 1
+    );
     if (prev.camera.mode !== settings.camera.mode) {
       this.camSnapPending = true;
       this.mapVisual?.setCameraMode(settings.camera.mode);
@@ -549,6 +555,9 @@ export class Game {
     try {
       this.signalPipeline?.dispose();
       this.signalPipeline = new SignalPipeline(this.renderer);
+      this.signalPipeline.setTargetScale(
+        QUALITY_PRESETS[this.settings.video.quality]?.signalTargetScale ?? 1
+      );
       this.signalPipeline.setMode(this.settings.video.signalMode ?? 'digital');
       this.signalPipeline.setSize(
         this.viewportWidth,

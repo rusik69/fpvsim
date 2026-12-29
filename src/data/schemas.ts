@@ -311,11 +311,51 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const QUALITY_PRESETS: Record<
   Quality,
-  { dprCap: number; shadows: boolean; antialias: boolean; shadowMapSize: number; textureSize: 128 | 256 | 512 }
+  {
+    dprCap: number;
+    shadows: boolean;
+    antialias: boolean;
+    shadowMapSize: number;
+    textureSize: 128 | 256 | 512;
+    terrainDetailScale: number;
+    cloudScale: number;
+    weatherParticleScale: number;
+    signalTargetScale: number;
+  }
 > = {
-  low: { dprCap: 1, shadows: false, antialias: false, shadowMapSize: 1024, textureSize: 128 },
-  medium: { dprCap: 2, shadows: true, antialias: true, shadowMapSize: 2048, textureSize: 256 },
-  high: { dprCap: 2, shadows: true, antialias: true, shadowMapSize: 4096, textureSize: 512 }
+  low: {
+    dprCap: 1,
+    shadows: false,
+    antialias: false,
+    shadowMapSize: 1024,
+    textureSize: 128,
+    terrainDetailScale: 0.6,
+    cloudScale: 0.5,
+    weatherParticleScale: 0.5,
+    signalTargetScale: 0.5
+  },
+  medium: {
+    dprCap: 2,
+    shadows: true,
+    antialias: true,
+    shadowMapSize: 2048,
+    textureSize: 256,
+    terrainDetailScale: 1,
+    cloudScale: 1,
+    weatherParticleScale: 1,
+    signalTargetScale: 1
+  },
+  high: {
+    dprCap: 2,
+    shadows: true,
+    antialias: true,
+    shadowMapSize: 4096,
+    textureSize: 512,
+    terrainDetailScale: 1.25,
+    cloudScale: 1.4,
+    weatherParticleScale: 1.25,
+    signalTargetScale: 1
+  }
 };
 
 export const STORAGE_KEYS = {

@@ -33,12 +33,16 @@ export interface SignalUniformValues {
 export function ntscTargetSize(
   cssWidth: number,
   cssHeight: number,
-  pixelRatio: number
+  pixelRatio: number,
+  targetScale = 1
 ): { width: number; height: number } {
   const ratio = Math.max(0.1, pixelRatio);
+  const scale = Number.isFinite(targetScale) ? Math.max(0.1, targetScale) : 1;
+  const halfW = Math.max(1, cssWidth) * ratio * 0.5 * scale;
+  const halfH = Math.max(1, cssHeight) * ratio * 0.5 * scale;
   return {
-    width: Math.max(320, Math.round(Math.max(1, cssWidth) * ratio * 0.5)),
-    height: Math.max(180, Math.round(Math.max(1, cssHeight) * ratio * 0.5))
+    width: Math.max(Math.round(320 * scale), Math.round(halfW)),
+    height: Math.max(Math.round(180 * scale), Math.round(halfH))
   };
 }
 
@@ -170,6 +174,7 @@ export class SignalPipeline {
   private cssWidth = 1;
   private cssHeight = 1;
   private pixelRatio = 1;
+  private targetScale = 1;
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.composer = new EffectComposer(renderer);
@@ -198,9 +203,14 @@ export class SignalPipeline {
     this.applyComposerSize();
   }
 
+  setTargetScale(scale: number): void {
+    this.targetScale = Number.isFinite(scale) ? Math.max(0.1, scale) : 1;
+    this.applyComposerSize();
+  }
+
   private applyComposerSize(): void {
     if (this.mode === 'ntsc') {
-      const target = ntscTargetSize(this.cssWidth, this.cssHeight, this.pixelRatio);
+      const target = ntscTargetSize(this.cssWidth, this.cssHeight, this.pixelRatio, this.targetScale);
       this.composer.setPixelRatio(1);
       this.composer.setSize(target.width, target.height);
     } else {

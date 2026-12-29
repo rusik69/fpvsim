@@ -92,7 +92,8 @@ export class WeatherSystem {
   constructor(
     terrain: TerrainSampler | null,
     weather: MapWeather,
-    _cameraBounds: { x: number; z: number }
+    _cameraBounds: { x: number; z: number },
+    particleScale = 1
   ) {
     this.terrain = terrain;
     this.weather = weather;
@@ -104,7 +105,8 @@ export class WeatherSystem {
     if (this.kind === 'none') return;
     const seed = hashString(`${weather.preset}|${weather.windDirDeg}`);
     const rnd = mulberry32(seed);
-    const count = this.kind === 'rain' ? RAIN_COUNT : SNOW_COUNT;
+    const scale = Number.isFinite(particleScale) ? Math.max(0.1, particleScale) : 1;
+    const count = Math.max(1, Math.round((this.kind === 'rain' ? RAIN_COUNT : SNOW_COUNT) * scale));
     const positions = new Float32Array(count * (this.kind === 'rain' ? 6 : 3));
     for (let i = 0; i < count; i++) {
       const state: WeatherParticleState = {
@@ -149,8 +151,9 @@ export class WeatherSystem {
       lines.renderOrder = 4;
       this.lineSegments = lines;
       this.group.add(lines);
-      const splash = new Float32Array(RAIN_SPLASH_COUNT * 3);
-      for (let i = 0; i < RAIN_SPLASH_COUNT; i++) {
+      const splashCount = Math.max(1, Math.round(RAIN_SPLASH_COUNT * scale));
+      const splash = new Float32Array(splashCount * 3);
+      for (let i = 0; i < splashCount; i++) {
         this.splashOffsets.push({
           x: (rnd() * 2 - 1) * 26,
           z: (rnd() * 2 - 1) * 26,
