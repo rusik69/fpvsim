@@ -534,7 +534,7 @@ export class Game {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
-    renderer.info.autoReset = true;
+    renderer.info.autoReset = false;
     canvas.addEventListener('webglcontextlost', this.onContextLost);
     this.canvas = canvas;
     this.renderer = renderer;
@@ -1299,6 +1299,7 @@ export class Game {
 
   private renderFrame(dtVisual: number, alpha: number): void {
     if (!this.renderer || !this.cameraRig || !this.drone || !this.run) return;
+    this.renderer.info.reset();
     const frozen = this.paused || this.resultFrozen || this.lessonDone;
     if (frozen) {
       this.renderPos.copy(this.currPos);

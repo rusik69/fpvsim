@@ -819,7 +819,7 @@ test.describe('ROTORFIELD core flows', () => {
     await assertCleanDiagnostics(diag);
   });
 
-  test('overview screenshots for all maps stay under the draw-call budget', async ({ page }) => {
+  test('overview screenshots for all 16 maps stay under the draw-call budget', async ({ page }) => {
     test.setTimeout(900000);
     await page.setViewportSize({ width: 1440, height: 900 });
     await installFakeRadio(page, {
@@ -860,6 +860,7 @@ test.describe('ROTORFIELD core flows', () => {
       await expect(page.getByTestId('hud-debug')).toContainText('exposure');
       const debug = (await page.getByTestId('hud-debug').textContent()) ?? '';
       const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
+      expect(calls, `${mapId} draw calls`).toBeGreaterThan(0);
       expect(calls, `${mapId} draw calls`).toBeLessThan(250);
       await page.screenshot({ path: `test-results/overview-${mapId}.png` });
     }
@@ -941,6 +942,7 @@ test.describe('ROTORFIELD core flows', () => {
       await expect(page.getByTestId('hud-debug')).toContainText('draw calls');
       const debug = (await page.getByTestId('hud-debug').textContent()) ?? '';
       const calls = Number(debug.match(/draw calls (\d+)/)?.[1] ?? '999');
+      expect(calls, `${mapId} draw calls`).toBeGreaterThan(0);
       expect(calls, `${mapId} draw calls`).toBeLessThan(250);
       await page.screenshot({ path: `test-results/plane-${mapId}.png` });
       await page.keyboard.press('Escape');
