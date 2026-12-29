@@ -158,6 +158,7 @@ export class FlightModel implements AircraftModel {
   private readonly inv: number[][];
   private motorTarget: [number, number, number, number] = [0, 0, 0, 0];
   private activePowerScale = 1;
+  private activeAdvanceScale = 1;
   private guardPos = { x: 0, y: 0, z: 0 };
   private guardVel = { x: 0, y: 0, z: 0 };
   private guardQuat = { x: 0, y: 0, z: 0, w: 1 };
@@ -192,6 +193,7 @@ export class FlightModel implements AircraftModel {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
     this.activePowerScale = 1;
+    this.activeAdvanceScale = 1;
     const s = this.state;
     const resetY = y ?? this.groundAt(x, z) + this.spec.groundClearanceM;
     s.position.x = x;
@@ -421,22 +423,7 @@ export class FlightModel implements AircraftModel {
       s.motors[i] += (this.motorTarget[i] - s.motors[i]) * alpha;
     }
 
-    let thrustSum = 0;
-    let torqueX = 0;
-    let torqueY = 0;
-    let torqueZ = 0;
-    for (let i = 0; i < 4; i++) {
-      const g = this.motorGeometry[i];
-      const speed = s.motors[i];
-      const f = spec.maxThrustPerMotorN * speed * speed * scale;
-      thrustSum += f;
-      torqueX += -g.z * f;
-      torqueY += g.spin * spec.yawTorqueCoeff * f;
-      torqueZ += g.x * f;
-    }
-
-    // Translational dynamics relative to the surrounding air parcel.
-    rotateVec(s.quaternion, 0, thrustSum, 0, this.thrustWorld);
+    // Advance ratio reduces propeller thrust as forward body airspeed rises.
     const vx = s.velocity.x;
     const vy = s.velocity.y;
     const vz = s.velocity.z;
@@ -445,6 +432,26 @@ export class FlightModel implements AircraftModel {
     const airZ = vz - env.windZ;
     rotateVecInverse(s.quaternion, airX, airY, airZ, this.bodyAir);
     const airSpeed = Math.hypot(this.bodyAir.x, this.bodyAir.y, this.bodyAir.z);
+    const advanceRatio = clamp(Math.hypot(this.bodyAir.x, this.bodyAir.z) / 25, 0, 1);
+    const advanceScale = 1 - 0.12 * advanceRatio * advanceRatio;
+    this.activeAdvanceScale = advanceScale;
+
+    let thrustSum = 0;
+    let torqueX = 0;
+    let torqueY = 0;
+    let torqueZ = 0;
+    for (let i = 0; i < 4; i++) {
+      const g = this.motorGeometry[i];
+      const speed = s.motors[i];
+      const f = spec.maxThrustPerMotorN * speed * speed * scale * advanceScale;
+      thrustSum += f;
+      torqueX += -g.z * f;
+      torqueY += g.spin * spec.yawTorqueCoeff * f;
+      torqueZ += g.x * f;
+    }
+
+    // Translational dynamics relative to the surrounding air parcel.
+    rotateVec(s.quaternion, 0, thrustSum, 0, this.thrustWorld);
     const linDragScale = spec.linearDrag + spec.quadraticDrag * airSpeed;
     this.bodyDrag.x = -linDragScale * this.bodyAir.x * 1.8;
     this.bodyDrag.y = -linDragScale * this.bodyAir.y;
@@ -554,7 +561,7 @@ export class FlightModel implements AircraftModel {
       const sp = this.state.motors[i];
       sum += this.spec.maxThrustPerMotorN * sp * sp * this.activePowerScale;
     }
-    return sum;
+    return sum * this.activeAdvanceScale;
   }
 
   /** Body axes in world coordinates (scratch output must not alias). */

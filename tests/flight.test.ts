@@ -613,6 +613,36 @@ describe('flight model', () => {
     }
   });
 
+  it('reduces multirotor thrust with propeller advance ratio while static thrust stays unchanged', () => {
+    const thrustAtAirspeed = (speed: number): number => {
+      const model = new FlightModel(SPEC);
+      model.reset(0, 0, 0, 200);
+      model.state.motors = [1, 1, 1, 1];
+      model.state.velocity.z = -speed;
+      model.step({ ...ZERO, throttle: 1 }, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+      return model.currentTotalThrust();
+    };
+    const staticThrust = thrustAtAirspeed(0);
+    const halfSpeed = thrustAtAirspeed(12.5);
+    const fullSpeed = thrustAtAirspeed(25);
+    expect(staticThrust).toBeCloseTo(SPEC.maxThrustN, 5);
+    expect(halfSpeed / staticThrust).toBeCloseTo(0.97, 4);
+    expect(fullSpeed / staticThrust).toBeCloseTo(0.88, 4);
+    expect(fullSpeed).toBeLessThan(halfSpeed);
+    expect(halfSpeed).toBeLessThan(staticThrust);
+
+    const settling = new FlightModel(SPEC);
+    settling.reset(0, 0, 0, 300);
+    spoolToHover(settling);
+    settling.state.velocity.z = -25;
+    for (let i = 0; i < 240; i++) {
+      settling.step({ ...ZERO, throttle: HOVER_T }, 'angle', DEFAULT_FLIGHT_TUNING, FIXED_DT);
+    }
+    const speed = Math.hypot(settling.state.velocity.x, settling.state.velocity.y, settling.state.velocity.z);
+    expect(Number.isFinite(speed)).toBe(true);
+    expect(speed).toBeLessThan(25);
+  });
+
   it('scales thrust with powerScale and respects the throttle-scaled saturation bound', () => {
     const full = new FlightModel(SPEC);
     full.reset(0, 0, 0, 10);
