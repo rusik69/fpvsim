@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LessonRuntime } from '../src/game/LessonRuntime';
 import { Run, testGateCrossing } from '../src/game/Run';
-import { DEFAULT_FLIGHT_TUNING, FIXED_DT } from '../src/sim/flight';
+import { DEFAULT_FLIGHT_TUNING, FIXED_DT, hoverThrottleFor } from '../src/sim/flight';
 import { getDefaultAircraftSpec } from '../src/content/aircraft';
 import { quat, quatAxisAngle } from '../src/sim/math';
 import { getLesson } from '../src/content/lessons';
@@ -71,6 +71,31 @@ describe('throttle-hover validator', () => {
     const rt = new LessonRuntime('throttle-hover');
     runUpdates(rt, inside(), 4, 0.1, false);
     expect(rt.completed).toBe(false);
+  });
+});
+
+describe('throttle-hover school lesson in calm air', () => {
+  it('completes with an altitude-hold controller and no wind environment', () => {
+    const spec = getDefaultAircraftSpec();
+    const run = new Run({
+      kind: 'school',
+      mapId: 'foundry-yard',
+      lessonId: 'throttle-hover',
+      drone: spec
+    });
+    expect(run.tryArm(0)).toBe(true);
+    const hover = hoverThrottleFor(spec);
+    for (let i = 0; i < 1200 && !run.lessonCompleted; i++) {
+      const t = run.telemetry;
+      const throttle = Math.max(
+        0,
+        Math.min(1, hover + 0.2 * (1.85 - t.altitude) - 0.12 * t.velocityY)
+      );
+      run.step(FIXED_DT, { throttle, roll: 0, pitch: 0, yaw: 0 }, 'angle', DEFAULT_FLIGHT_TUNING);
+    }
+    expect(run.lessonCompleted).toBe(true);
+    expect(run.telemetry.windSpeedMps).toBe(0);
+    expect(run.telemetry.turbulenceMps).toBe(0);
   });
 });
 

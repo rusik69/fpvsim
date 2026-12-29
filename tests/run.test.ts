@@ -417,6 +417,27 @@ describe('race lifecycle and ordered gates', () => {
     expect(run.raceElapsed - before).toBeCloseTo(1.0, 5);
   });
 
+  it('still crosses gates and finishes a lap under wind and turbulence', () => {
+    const run = new Run({
+      kind: 'race',
+      mapId: 'foundry-yard',
+      track: makeTrack([gate1, gate2], 1),
+      environment: { wind: true, turbulence: true }
+    });
+    startRunning(run);
+    expect(run.telemetry.windSpeedMps).toBeGreaterThan(0.5);
+    expect(run.telemetry.turbulenceMps).toBeGreaterThan(0);
+    run.drainEvents();
+    crossGate(run, gate1);
+    expect(run.nextGateIndex).toBe(1);
+    crossGate(run, gate2);
+    expect(run.phase).toBe('finished');
+    const events = run.drainEvents();
+    expect(events.filter((e) => e.type === 'gatePassed')).toHaveLength(2);
+    expect(events.some((e) => e.type === 'raceFinished')).toBe(true);
+    expect(run.result).not.toBeNull();
+  });
+
   it('samples deterministic wind and turbulence only when enabled', () => {
     const calm = new Run({ kind: 'free', mapId: 'foundry-yard' });
     stepSecs(calm, 1);
