@@ -102,6 +102,28 @@ describe('signal degradation math', () => {
     expect(both.uNoise).toBeGreaterThan(blocked.uNoise);
     expect(far.uDegradation).toBeGreaterThan(clear.uDegradation);
     expect(blocked.uDegradation).toBeGreaterThan(clear.uDegradation);
+    const clearPulseTimes = Array.from({ length: 120 }, (_, i) => i * 0.07).filter(
+      (timeSec) => pulseAt(timeSec, 1337) > 0
+    );
+    expect(clearPulseTimes.length).toBeGreaterThan(0);
+    for (const timeSec of clearPulseTimes) {
+      const clearAtPulse = shaderUniforms({
+        timeSec,
+        quality: 1,
+        distanceRatio: 0,
+        obstruction: 0,
+        linkLost: false
+      });
+      expect(clearAtPulse.uPulse).toBe(0);
+      const weakAtPulse = shaderUniforms({
+        timeSec,
+        quality: 0.2,
+        distanceRatio: 0,
+        obstruction: 0,
+        linkLost: false
+      });
+      expect(weakAtPulse.uPulse).toBeGreaterThan(0.94);
+    }
     const lost = shaderUniforms({
       timeSec: 0.4,
       quality: 1,

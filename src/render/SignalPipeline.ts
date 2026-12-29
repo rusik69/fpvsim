@@ -54,10 +54,12 @@ export function shaderUniforms(frame: SignalFrame, mode: SignalMode = 'digital')
     linkLost: frame.linkLost
   };
   const visual = signalVisualState(input, mode);
+  const degree = signalDegradation(input);
+  const pulseGate = Math.max(0, Math.min(1, (degree - 0.08) / 0.47));
   return {
     uTime: frame.timeSec,
-    uDegradation: signalDegradation(input),
-    uPulse: pulseAt(frame.timeSec, 1337),
+    uDegradation: degree,
+    uPulse: pulseAt(frame.timeSec, 1337) * pulseGate,
     uNoise: frame.linkLost ? 1 : visual.noise,
     uDropout: frame.linkLost ? 1 : visual.dropout,
     uLost: frame.linkLost ? 1 : 0,
@@ -106,6 +108,7 @@ const SignalShader = {
 
     void main() {
       float frame = floor(uTime * 24.0);
+      float severity = smoothstep(0.08, 0.55, uDegradation);
       if (uNtsc > 0.5) {
         if (uLost > 0.5) {
           vec2 cell = floor(gl_FragCoord.xy * 0.5);
@@ -133,13 +136,13 @@ const SignalShader = {
         float roll = fract(vUv.y - uTime * 0.15);
         color *= 1.0 - smoothstep(0.94, 1.0, roll) * 0.35;
         float row = floor(vUv.y * 120.0);
-        float burst = step(0.98 - uDropout * 0.25, signalHash(vec2(row, frame)));
+        float burst = step(1.0 - 0.22 * uDropout * severity, signalHash(vec2(row, frame)));
         vec3 burstNoise = vec3(
           signalHash(gl_FragCoord.xy + vec2(frame * 3.1, row)),
           signalHash(gl_FragCoord.xy + vec2(row, frame * 4.3)),
           signalHash(gl_FragCoord.xy + vec2(frame * 5.7, row * 2.0))
         );
-        color = mix(color, burstNoise, burst * (0.2 + 0.55 * uDropout));
+        color = mix(color, burstNoise, burst * (0.2 + 0.55 * uDropout * severity));
         color += (signalHash(gl_FragCoord.xy + vec2(frame * 13.1, frame * 7.7)) - 0.5) * uNoise * 0.35;
         gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
         return;
@@ -155,7 +158,7 @@ const SignalShader = {
         color += vec3((grain - 0.5) * grainStrength);
         float sliceRow = floor(vUv.y * 90.0);
         float sliceHash = signalHash(vec2(sliceRow, frame * 1.73));
-        float sliceThreshold = 0.995 - uPulse * 0.4 - uDropout * 0.04;
+        float sliceThreshold = 1.0 - (uPulse * 0.4 + uDropout * 0.04) * severity;
         float slice = step(sliceThreshold, sliceHash);
         float blockHash = signalHash(vec2(floor(vUv.x * 24.0), sliceRow + frame * 5.0));
         color = mix(color, vec3(blockHash), slice * (0.25 + 0.65 * max(uPulse, uDropout)));
