@@ -7,7 +7,7 @@ import {
   type WingSpec
 } from '../src/content/aircraft';
 import { WingFlightModel, MAX_WING_ANGULAR_SPEED } from '../src/sim/wingFlight';
-import { createAircraftModel, type SimInput } from '../src/sim/aircraft';
+import { CALM_ENVIRONMENT, createAircraftModel, type FlightEnvironment, type SimInput } from '../src/sim/aircraft';
 import { DEFAULT_FLIGHT_TUNING, FIXED_DT, FlightModel } from '../src/sim/flight';
 import { Run } from '../src/game/Run';
 import { aircraftSwapRejection, wingRaceAllowed } from '../src/game/aircraftRules';
@@ -27,11 +27,12 @@ function stepModel(
   input: SimInput,
   mode: FlightMode,
   seconds: number,
-  powerScale = 1
+  powerScale = 1,
+  env?: FlightEnvironment
 ): void {
   const steps = Math.round(seconds / FIXED_DT);
   for (let i = 0; i < steps; i++) {
-    model.step(input, mode, DEFAULT_FLIGHT_TUNING, FIXED_DT, powerScale);
+    model.step(input, mode, DEFAULT_FLIGHT_TUNING, FIXED_DT, powerScale, env);
   }
 }
 
@@ -105,6 +106,77 @@ describe('fixed-wing model', () => {
       stepModel(model, { ...ZERO, throttle: 0.45 }, 'angle', 1.0);
       expect(model.state.position.y, spec.id).toBeGreaterThan(launchY + 0.5);
       expect(model.lastGroundImpact.verticalSpeed).toBeLessThan(999);
+      finiteModel(model);
+    }
+  });
+
+  it('keeps calm air unchanged and stays finite with explicit CALM_ENVIRONMENT', () => {
+    for (const spec of WING_LIST) {
+      const legacy = airborne(spec, 20);
+      const explicit = airborne(spec, 20);
+      stepModel(legacy, { ...ZERO, throttle: 0.4 }, 'acro', 1.5);
+      stepModel(explicit, { ...ZERO, throttle: 0.4 }, 'acro', 1.5, 1, CALM_ENVIRONMENT);
+      expect(legacy.state).toEqual(explicit.state);
+      finiteModel(legacy);
+    }
+  });
+
+  it('flies relative to wind with tailwind drift and headwind airspeed changes', () => {
+    const spec = wing('tbs-chupito');
+    const calm = airborne(spec, 20);
+    const tailwind = airborne(spec, 20);
+    tailwind.state.velocity.z = -25;
+    const headwind = airborne(spec, 20);
+    const tailEnv = { ...CALM_ENVIRONMENT, windZ: -5 };
+    const headEnv = { ...CALM_ENVIRONMENT, windZ: 5 };
+    stepModel(calm, { ...ZERO, throttle: 0.35 }, 'acro', 1.5);
+    stepModel(tailwind, { ...ZERO, throttle: 0.35 }, 'acro', 1.5, 1, tailEnv);
+    stepModel(headwind, { ...ZERO, throttle: 0.35 }, 'acro', 1.5, 1, headEnv);
+    expect(tailwind.state.position.z).toBeLessThan(calm.state.position.z - 0.5);
+    expect(headwind.airspeed).toBeGreaterThan(calm.airspeed + 2);
+    expect(Number.isFinite(headwind.alphaRad)).toBe(true);
+    expect(Math.abs(headwind.alphaRad - calm.alphaRad)).toBeGreaterThan(0.002);
+    finiteModel(tailwind);
+    finiteModel(headwind);
+  });
+
+  it('applies bounded wing turbulence torques and stays finite across all wings', () => {
+    const spec = wing('tbs-chupito');
+    const env = { ...CALM_ENVIRONMENT, windX: 4, turbulenceX: 0.6, turbulenceY: -0.3, turbulenceZ: 0.8 };
+    const opposite = { ...env, turbulenceX: -0.6, turbulenceY: 0.3, turbulenceZ: -0.8 };
+    const windOnly = { ...CALM_ENVIRONMENT, windX: 4 };
+    const baseline = airborne(spec, 20);
+    const gusted = airborne(spec, 20);
+    const flipped = airborne(spec, 20);
+    baseline.step(ZERO, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, windOnly);
+    gusted.step(ZERO, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, env);
+    flipped.step(ZERO, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 1, opposite);
+    const dx = gusted.state.angularVelocity.x - baseline.state.angularVelocity.x;
+    const dy = gusted.state.angularVelocity.y - baseline.state.angularVelocity.y;
+    const dz = gusted.state.angularVelocity.z - baseline.state.angularVelocity.z;
+    expect(dx).toBeGreaterThan(0);
+    expect(dy).toBeLessThan(0);
+    expect(dz).toBeGreaterThan(0);
+    const bound = 0.8 * 0.12 * FIXED_DT * 1.05;
+    expect(Math.abs(dx)).toBeLessThanOrEqual(bound);
+    expect(Math.abs(dy)).toBeLessThanOrEqual(bound);
+    expect(Math.abs(dz)).toBeLessThanOrEqual(bound);
+    expect(flipped.state.angularVelocity.x - baseline.state.angularVelocity.x).toBeCloseTo(-dx, 12);
+    expect(flipped.state.angularVelocity.z - baseline.state.angularVelocity.z).toBeCloseTo(-dz, 12);
+
+    for (const wingSpec of WING_LIST) {
+      const model = airborne(wingSpec, wingSpec.topSpeedMs * 0.55);
+      for (let i = 0; i < 240; i++) {
+        const sign = i % 2 === 0 ? 1 : -1;
+        model.step(
+          { ...ZERO, throttle: 0.35 },
+          'acro',
+          DEFAULT_FLIGHT_TUNING,
+          FIXED_DT,
+          1,
+          { ...CALM_ENVIRONMENT, windX: 4, turbulenceX: 0.6 * sign, turbulenceY: -0.3 * sign, turbulenceZ: 0.8 * sign }
+        );
+      }
       finiteModel(model);
     }
   });

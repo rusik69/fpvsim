@@ -24,6 +24,7 @@ export const MAX_WING_ANGULAR_SPEED = 40;
 export const WING_MAX_BANK = (60 * Math.PI) / 180;
 export const WING_MAX_PITCH = (25 * Math.PI) / 180;
 export const WING_RATE_GAIN = 8;
+export const WING_TURBULENCE_GAIN = 0.12;
 const AIR_DENSITY = 1.225;
 
 function isFiniteState(...values: number[]): boolean {
@@ -181,7 +182,7 @@ export class WingFlightModel implements AircraftModel {
     tuning: FlightTuning,
     dt: number,
     powerScale = 1,
-    _env: FlightEnvironment = CALM_ENVIRONMENT
+    env: FlightEnvironment = CALM_ENVIRONMENT
   ): void {
     this.lastGroundImpact.verticalSpeed = 0;
     this.lastGroundImpact.horizontalSpeed = 0;
@@ -247,10 +248,13 @@ export class WingFlightModel implements AircraftModel {
       }
     }
 
-    // Aerodynamics.
-    const vx0 = s.velocity.x;
-    const vy0 = s.velocity.y;
-    const vz0 = s.velocity.z;
+    // Aerodynamics relative to the local air mass.
+    const groundVx = s.velocity.x;
+    const groundVy = s.velocity.y;
+    const groundVz = s.velocity.z;
+    const vx0 = groundVx - env.windX;
+    const vy0 = groundVy - env.windY;
+    const vz0 = groundVz - env.windZ;
     const V = Math.hypot(vx0, vy0, vz0);
     rotateVecInverse(s.quaternion, vx0, vy0, vz0, this.tmpBodyVel);
     const fwd = Math.max(0.1, -this.tmpBodyVel.z);
@@ -297,9 +301,9 @@ export class WingFlightModel implements AircraftModel {
       vz0 * invV * dragMag;
 
     const invMass = 1 / spec.massKg;
-    s.velocity.x = vx0 + fx * invMass * dt;
-    s.velocity.y = vy0 + (fy * invMass - GRAVITY) * dt;
-    s.velocity.z = vz0 + fz * invMass * dt;
+    s.velocity.x = groundVx + fx * invMass * dt;
+    s.velocity.y = groundVy + (fy * invMass - GRAVITY) * dt;
+    s.velocity.z = groundVz + fz * invMass * dt;
     s.position.x += s.velocity.x * dt;
     s.position.y += s.velocity.y * dt;
     s.position.z += s.velocity.z * dt;
@@ -368,9 +372,18 @@ export class WingFlightModel implements AircraftModel {
     const dampZ = -inertia.z * dampingRate * wz;
     gyroscopicTorque(s.angularVelocity, inertia, this.gyroTorque);
 
-    let nwx = wx + ((tauCmdX + stabX + dampX + this.gyroTorque.x) / inertia.x) * dt;
-    let nwy = wy + ((tauCmdY + stabY + dampY + this.gyroTorque.y) / inertia.y) * dt;
-    let nwz = wz + ((tauCmdZ + stabZ + dampZ + this.gyroTorque.z) / inertia.z) * dt;
+    let nwx =
+      wx +
+      ((tauCmdX + stabX + dampX + this.gyroTorque.x) / inertia.x + env.turbulenceX * WING_TURBULENCE_GAIN) *
+        dt;
+    let nwy =
+      wy +
+      ((tauCmdY + stabY + dampY + this.gyroTorque.y) / inertia.y + env.turbulenceY * WING_TURBULENCE_GAIN) *
+        dt;
+    let nwz =
+      wz +
+      ((tauCmdZ + stabZ + dampZ + this.gyroTorque.z) / inertia.z + env.turbulenceZ * WING_TURBULENCE_GAIN) *
+        dt;
     const omegaMag = Math.hypot(nwx, nwy, nwz);
     if (omegaMag > MAX_WING_ANGULAR_SPEED) {
       const k = MAX_WING_ANGULAR_SPEED / omegaMag;
