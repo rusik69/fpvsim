@@ -364,6 +364,7 @@ test.describe('ROTORFIELD core flows', () => {
     await page.getByRole('button', { name: /Settings/ }).click();
     await page.waitForSelector('.settings-modal');
     await page.getByRole('tab', { name: 'Video' }).click();
+    await expect(page.locator('.settings-modal')).toContainText('NTSC analog');
     await expect(page.getByTestId('video-signal-mode')).toHaveValue('digital');
     await page.getByTestId('video-signal-mode').selectOption('ntsc');
     await page.keyboard.press('Escape');
@@ -418,6 +419,32 @@ test.describe('ROTORFIELD core flows', () => {
     await waitGameReady(page);
     await expect(page.getByTestId('hud-lap')).toHaveText('1/3');
     await expect(page.getByTestId('hud-next-gate')).toContainText('GATE 1');
+    await assertCleanDiagnostics(diag);
+  });
+
+  test('menu and map grid show sixteen maps and Granite Ridge facts without overflow', async ({ page }) => {
+    const diag = attachDiagnostics(page);
+    for (const viewport of [
+      { width: 1280, height: 720 },
+      { width: 1440, height: 900 }
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/', { waitUntil: 'networkidle' });
+      await expect(page.locator('.menu-lead')).toContainText('Sixteen maps');
+      await expect(page.locator('.menu-lead')).not.toContainText('Fifteen maps');
+      await expect(page.locator('.menu-stats')).toContainText('16');
+      await page.getByRole('button', { name: /Free Flight/ }).click();
+      await expect(page.locator('.map-card')).toHaveCount(16);
+      const granite = page.locator('.map-card').filter({ hasText: 'Granite Ridge' });
+      await expect(granite).toBeVisible();
+      await expect(granite).toContainText('Playable bounds X ±5 km · Z ±5 km');
+      await expect(granite).toContainText('Detailed alpine massif · long-range mountain flight');
+      await expect(granite).toContainText('Fixed-wing aircraft only · runway spawn');
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `${viewport.width}x${viewport.height} overflow`).toBeLessThanOrEqual(0);
+    }
     await assertCleanDiagnostics(diag);
   });
 
@@ -613,6 +640,7 @@ test.describe('ROTORFIELD core flows', () => {
       }, value);
     };
     await page.getByRole('tab', { name: 'Flight' }).click();
+    await expect(page.locator('.settings-modal')).toContainText('Wind and turbulence affect flight');
     await expect(page.getByTestId('aircraft-select')).toHaveValue('geprc-vapor-d5');
     await expect(page.getByTestId('aircraft-select').locator('option')).toHaveCount(45);
     await setRange('#flight-roll-rate', '900');
