@@ -267,6 +267,40 @@ describe('fixed-wing model', () => {
     finiteModel(model);
   });
 
+  it('coordinates a 35° banked turn into the bank and levels or holds bank on roll release', () => {
+    const spec = wing('tbs-chupito');
+    for (const bankDeg of [-35, 35]) {
+      const model = airborne(spec, spec.topSpeedMs * 0.75, 250);
+      model.setQuaternion(quatAxisAngle(0, 0, 1, bankDeg * DEG2RAD, quat()));
+      const startHeading = model.state.headingRad;
+      stepModel(model, { ...ZERO, throttle: 0.65, pitch: -0.3 }, 'acro', 1.2);
+      let delta = model.state.headingRad - startHeading;
+      while (delta > Math.PI) delta -= 2 * Math.PI;
+      while (delta < -Math.PI) delta += 2 * Math.PI;
+      const expectedSign = bankDeg < 0 ? 1 : -1;
+      expect((delta * expectedSign * 180) / Math.PI).toBeGreaterThan(12);
+      const omega = Math.hypot(
+        model.state.angularVelocity.x,
+        model.state.angularVelocity.y,
+        model.state.angularVelocity.z
+      );
+      expect(omega).toBeLessThan(10);
+      finiteModel(model);
+    }
+
+    const angle = airborne(spec, spec.topSpeedMs * 0.75, 200);
+    stepModel(angle, { ...ZERO, throttle: 0.65, roll: 0.73 }, 'angle', 0.25);
+    stepModel(angle, { ...ZERO, throttle: 0.65 }, 'angle', 1.2);
+    expect(angle.bodyUp({ x: 0, y: 0, z: 0 }).y).toBeGreaterThan(0.98);
+    finiteModel(angle);
+
+    const acro = airborne(spec, spec.topSpeedMs * 0.75, 200);
+    stepModel(acro, { ...ZERO, throttle: 0.65, roll: 0.73 }, 'acro', 0.25);
+    stepModel(acro, { ...ZERO, throttle: 0.65 }, 'acro', 1.2);
+    expect(acro.bodyUp({ x: 0, y: 0, z: 0 }).y).toBeLessThan(0.95);
+    finiteModel(acro);
+  });
+
   it('pulling back climbs', () => {
     const spec = wing('tbs-chupito');
     const model = airborne(spec, spec.topSpeedMs * 0.75, 120);

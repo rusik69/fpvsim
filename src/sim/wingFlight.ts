@@ -25,6 +25,9 @@ export const WING_MAX_BANK = (60 * Math.PI) / 180;
 export const WING_MAX_PITCH = (25 * Math.PI) / 180;
 export const WING_RATE_GAIN = 8;
 export const WING_TURBULENCE_GAIN = 0.12;
+export const WING_YAW_STABILITY = 2.8;
+export const WING_ADVERSE_YAW = 0.55;
+export const WING_COORDINATION_YAW = 1.4;
 const AIR_DENSITY = 1.225;
 
 function isFiniteState(...values: number[]): boolean {
@@ -354,19 +357,21 @@ export class WingFlightModel implements AircraftModel {
     const dampingRate = 0.9 + 0.05 * V;
 
     // Rate controller with damping feed-forward so steady rates match the commanded maximums.
+    const coordinatedYaw = cmdY - WING_COORDINATION_YAW * beta * authority;
     const tauCmdX =
       inertia.x * WING_RATE_GAIN * (cmdX - wx) * authority +
       inertia.x * dampingRate * cmdX * authority;
     const tauCmdY =
-      inertia.y * WING_RATE_GAIN * (cmdY - wy) * authority +
-      inertia.y * dampingRate * cmdY * authority;
+      inertia.y * WING_RATE_GAIN * (coordinatedYaw - wy) * authority +
+      inertia.y * dampingRate * coordinatedYaw * authority;
     const tauCmdZ =
       inertia.z * WING_RATE_GAIN * (cmdZ - wz) * authority +
       inertia.z * dampingRate * cmdZ * authority;
 
     const stabX = -inertia.x * 2.4 * alpha * authority;
-    const stabY = -inertia.y * 2.2 * beta * authority;
+    const stabY = -inertia.y * WING_YAW_STABILITY * beta * authority;
     const stabZ = inertia.z * 1.2 * beta * authority;
+    const adverseYaw = -inertia.y * WING_ADVERSE_YAW * acroRoll * authority;
     const dampX = -inertia.x * dampingRate * wx;
     const dampY = -inertia.y * dampingRate * wy;
     const dampZ = -inertia.z * dampingRate * wz;
@@ -378,7 +383,7 @@ export class WingFlightModel implements AircraftModel {
         dt;
     let nwy =
       wy +
-      ((tauCmdY + stabY + dampY + this.gyroTorque.y) / inertia.y + env.turbulenceY * WING_TURBULENCE_GAIN) *
+      ((tauCmdY + stabY + adverseYaw + dampY + this.gyroTorque.y) / inertia.y + env.turbulenceY * WING_TURBULENCE_GAIN) *
         dt;
     let nwz =
       wz +
