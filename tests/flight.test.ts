@@ -613,6 +613,85 @@ describe('flight model', () => {
     }
   });
 
+  it('calibrates Acro roll, pitch and yaw steps, coast times and wind drift to contract-E bounds', () => {
+    const sp = hoverMotorSpeedFor(SPEC);
+    const rollPitchCmd =
+      (DEFAULT_FLIGHT_TUNING.rollPitchRate * (1 + DEFAULT_FLIGHT_TUNING.superRate)) * (Math.PI / 180);
+    const yawCmd =
+      (DEFAULT_FLIGHT_TUNING.yawRate * (1 + DEFAULT_FLIGHT_TUNING.superRate)) * (Math.PI / 180);
+    const axes = [
+      {
+        name: 'roll',
+        cmd: rollPitchCmd,
+        input: { roll: 1 },
+        rate: (m: FlightModel) => -m.state.angularVelocity.z
+      },
+      {
+        name: 'pitch',
+        cmd: rollPitchCmd,
+        input: { pitch: 1 },
+        rate: (m: FlightModel) => -m.state.angularVelocity.x
+      },
+      {
+        name: 'yaw',
+        cmd: yawCmd,
+        input: { yaw: 1 },
+        rate: (m: FlightModel) => -m.state.angularVelocity.y
+      }
+    ];
+    for (const axis of axes) {
+      const model = new FlightModel(SPEC);
+      model.reset(0, 0, 0, 200);
+      model.state.motors = [sp, sp, sp, sp];
+      let t90: number | null = null;
+      let maxRatio = 0;
+      for (let i = 0; i < Math.round(0.6 / FIXED_DT); i++) {
+        model.step(
+          { ...ZERO, throttle: 0.6, ...axis.input },
+          'acro',
+          DEFAULT_FLIGHT_TUNING,
+          FIXED_DT
+        );
+        const ratio = axis.rate(model) / axis.cmd;
+        if (ratio >= 0.9 && t90 === null) t90 = (i + 1) * FIXED_DT;
+        maxRatio = Math.max(maxRatio, ratio);
+      }
+      const finalRatio = axis.rate(model) / axis.cmd;
+      expect(t90, axis.name).not.toBeNull();
+      expect(t90!, axis.name).toBeGreaterThanOrEqual(0.1);
+      expect(t90!, axis.name).toBeLessThanOrEqual(0.26);
+      expect(maxRatio, axis.name).toBeLessThanOrEqual(1.18);
+      expect(Math.abs(finalRatio - 1), axis.name).toBeLessThanOrEqual(0.05);
+
+      const releaseRate = axis.rate(model);
+      let t25: number | null = null;
+      for (let i = 0; i < Math.round(0.6 / FIXED_DT); i++) {
+        model.step({ ...ZERO, throttle: 0.6 }, 'acro', DEFAULT_FLIGHT_TUNING, FIXED_DT, 0);
+        if (axis.rate(model) < 0.25 * releaseRate && t25 === null) t25 = (i + 1) * FIXED_DT;
+      }
+      expect(t25, axis.name).not.toBeNull();
+      expect(t25!, axis.name).toBeGreaterThanOrEqual(0.18);
+      expect(t25!, axis.name).toBeLessThanOrEqual(0.45);
+    }
+
+    const windDrift = new FlightModel(SPEC);
+    windDrift.reset(0, 0, 0, 30);
+    spoolToHover(windDrift);
+    const wind = { ...CALM_ENVIRONMENT, windX: 4 };
+    for (let i = 0; i < Math.round(3 / FIXED_DT); i++) {
+      windDrift.step(
+        { ...ZERO, throttle: HOVER_T },
+        'angle',
+        DEFAULT_FLIGHT_TUNING,
+        FIXED_DT,
+        1,
+        wind
+      );
+    }
+    expect(windDrift.state.position.x).toBeGreaterThan(1);
+    expect(Number.isFinite(windDrift.state.position.x)).toBe(true);
+  });
+
   it('reduces multirotor thrust with propeller advance ratio while static thrust stays unchanged', () => {
     const thrustAtAirspeed = (speed: number): number => {
       const model = new FlightModel(SPEC);

@@ -28,6 +28,7 @@ export const ANGLE_RATE_GAIN = 20;
 export const ANGLE_DRAG_FEEDFORWARD = 1.0;
 export const ACRO_RATE_INTEGRAL_LIMIT = 0.75;
 export const TURBULENCE_ANGULAR_GAIN = 0.18;
+const MOTOR_YAW_AUTHORITY_SCALE = 3;
 export const RATE_GAIN = ANGLE_RATE_GAIN;
 export const ATTITUDE_GAIN = 10;
 export const ATTITUDE_RATE_CAP = (600 * Math.PI) / 180;
@@ -77,7 +78,7 @@ export function buildAllocationMatrix(spec: MultirotorSpec, geometry: MotorGeome
     const g = geometry[i];
     b[0][i] = perMotor;
     b[1][i] = -g.z * perMotor;
-    b[2][i] = g.spin * spec.yawTorqueCoeff * perMotor;
+    b[2][i] = g.spin * spec.yawTorqueCoeff * MOTOR_YAW_AUTHORITY_SCALE * perMotor;
     b[3][i] = g.x * perMotor;
   }
   return b;
@@ -446,7 +447,7 @@ export class FlightModel implements AircraftModel {
       const f = spec.maxThrustPerMotorN * speed * speed * scale * advanceScale;
       thrustSum += f;
       torqueX += -g.z * f;
-      torqueY += g.spin * spec.yawTorqueCoeff * f;
+      torqueY += g.spin * spec.yawTorqueCoeff * MOTOR_YAW_AUTHORITY_SCALE * f;
       torqueZ += g.x * f;
     }
 
