@@ -134,6 +134,8 @@ export function segmentIntersectsCylinder(
 
 const UPDATE_INTERVAL_S = 0.05;
 const HOME_ANTENNA_M = 1.6;
+export const LINK_LOST_QUALITY = 0.02;
+export const LINK_RECOVERY_QUALITY = 0.08;
 
 export class LinkModel {
   readonly state: LinkState = {
@@ -152,6 +154,7 @@ export class LinkModel {
   private homeZ = 0;
   private timer = UPDATE_INTERVAL_S;
   private dirty = true;
+  private lost = false;
   private occluders: readonly LinkOccluder[] = [];
 
   constructor(rangeM: number) {
@@ -186,6 +189,7 @@ export class LinkModel {
   reset(): void {
     this.timer = UPDATE_INTERVAL_S;
     this.dirty = true;
+    this.lost = false;
     this.state.quality = 1;
     this.state.rssiDbm = -35;
     this.state.distanceM = 0;
@@ -266,16 +270,16 @@ export class LinkModel {
     const obstruction = 1 - terrainFactor * obstacleFactor;
     const lineBlocked = terrainBlocked || occluderHits > 0;
     const rssiDbm = quality > 0 ? -35 - 75 * Math.pow(1 - quality, 1.35) : -120;
-    const status: LinkStatus =
-      quality <= 0.02
-        ? 'lost'
-        : quality <= 0.2
-          ? 'critical'
-          : quality <= 0.45
-            ? 'weak'
-            : quality <= 0.75
-              ? 'fair'
-              : 'strong';
+    if (!this.lost && quality <= LINK_LOST_QUALITY) this.lost = true;
+    else if (this.lost && quality >= LINK_RECOVERY_QUALITY) this.lost = false;
+    const rawStatus: LinkStatus =
+      quality <= 0.2
+        ? 'critical'
+        : quality <= 0.45
+          ? 'weak'
+          : quality <= 0.75
+            ? 'fair'
+            : 'strong';
 
     this.state.quality = quality;
     this.state.rssiDbm = rssiDbm;
@@ -284,6 +288,6 @@ export class LinkModel {
     this.state.terrainBlocked = terrainBlocked;
     this.state.occluderHits = occluderHits;
     this.state.obstruction = obstruction;
-    this.state.status = status;
+    this.state.status = this.lost ? 'lost' : rawStatus;
   }
 }

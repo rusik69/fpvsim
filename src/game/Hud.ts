@@ -363,6 +363,10 @@ export class Hud {
     this.setHidden('osd-hidden', this.osdBox, !settings.display.osd);
     this.setHidden('fpv-hidden', this.fpvOsd, !fpvActive);
     this.setHidden('video-loss-hidden', this.videoLoss, !telemetry.failsafe);
+    const videoLossText = telemetry.returningHome
+      ? 'NO VIDEO LINK — RETURNING HOME'
+      : 'NO VIDEO LINK — FAILSAFE';
+    if (this.videoLoss.textContent !== videoLossText) this.videoLoss.textContent = videoLossText;
     if (fpvActive) {
       const lq = Math.round(telemetry.linkQuality * 100);
       const dist =

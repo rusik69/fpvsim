@@ -787,6 +787,427 @@ p {
   opacity: 0.88;
 }
 
+.map-granite-ridge .map-card-art {
+  background: linear-gradient(180deg, #406b95 0%, #82a6c5 34%, #d7d8cf 42%, #667b62 48%, #435c4d 78%, #394d44 100%);
+}
+
+.map-granite-ridge .map-card-art::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 72%;
+  background:
+    linear-gradient(135deg, transparent 0 48%, #7d8f95 49% 100%) 2% 4% / 36% 88% no-repeat,
+    linear-gradient(135deg, transparent 0 40%, #eef3f4 41% 45%, #9aa9ac 46% 100%) 16% 4% / 26% 74% no-repeat,
+    linear-gradient(135deg, transparent 0 46%, #64777d 47% 100%) 56% 0% / 42% 96% no-repeat,
+    linear-gradient(135deg, transparent 0 37%, #f2f7f8 38% 42%, #8b9a9e 43% 100%) 76% 0% / 30% 82% no-repeat,
+    linear-gradient(180deg, transparent 0 64%, #4e7359 64% 100%);
+  opacity: 0.92;
+}
+
+/* Dense map-card dioramas: object layers over the terrain washes. */
+.map-card-art::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 86%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.map-card-art::after {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.map-card-marker,
+.map-card-badge {
+  z-index: 3;
+}
+
+.map-foundry-yard .map-card-art::before {
+  background:
+    linear-gradient(#c48a3a, #c48a3a) 11% 8% / 1.8% 52% no-repeat,
+    linear-gradient(#c48a3a, #c48a3a) 8% 8% / 30% 3% no-repeat,
+    linear-gradient(#4a5358, #4a5358) 9.5% 44% / 4.5% 11% no-repeat,
+    linear-gradient(#30363a, #30363a) 38% 8% / 0.5% 24% no-repeat,
+    linear-gradient(#6f7b82, #4b555c) 3% 55% / 25% 19% no-repeat,
+    linear-gradient(#778790, #53626a) 48% 48% / 28% 22% no-repeat,
+    linear-gradient(#aeb8bd, #7b878d) 53% 43% / 18% 7% no-repeat,
+    repeating-linear-gradient(90deg, #8f3f21 0 22%, #c39a2c 22% 24%, #2b5964 24% 49%, #3e6d88 49% 52%, #6b8f70 52% 76%, #356f7c 76% 79%, #b4532a 79% 100%) 4% 72% / 48% 12% no-repeat,
+    repeating-linear-gradient(90deg, #5f7f62 0 20%, #b4532a 20% 23%, #356f7c 23% 48%, #c39a2c 48% 52%, #3e6d88 52% 74%, #9a4a2b 74% 100%) 34% 82% / 44% 10% no-repeat,
+    repeating-linear-gradient(90deg, #3e6d88 0 30%, #c39a2c 30% 33%, #b4532a 33% 61%, #5f7f62 61% 64%, #356f7c 64% 100%) 58% 67% / 34% 10% no-repeat,
+    linear-gradient(#8a6b43, #8a6b43) 57% 86% / 4% 8% no-repeat,
+    linear-gradient(#a88a5c, #a88a5c) 63% 88% / 3% 6% no-repeat,
+    linear-gradient(#8a6b43, #8a6b43) 69% 85% / 4% 9% no-repeat,
+    radial-gradient(circle, #3f6b7c 0 48%, transparent 52%) 79% 84% / 3% 7% no-repeat,
+    radial-gradient(circle, #3f6b7c 0 48%, transparent 52%) 83% 86% / 3% 7% no-repeat,
+    radial-gradient(circle, #34766a 0 50%, transparent 54%) 86% 58% / 9% 20% no-repeat,
+    radial-gradient(circle, #3f6b57 0 50%, transparent 54%) 0% 62% / 8% 18% no-repeat,
+    linear-gradient(#7c6147, #7c6147) 91% 32% / 2.2% 38% no-repeat,
+    linear-gradient(#c4b391, #c4b391) 88.5% 22% / 7% 6% no-repeat,
+    linear-gradient(#8a6b43, #8a6b43) 89.5% 28% / 5% 8% no-repeat;
+  opacity: 0.96;
+}
+
+.map-harbor-terminal .map-card-art::before {
+  background:
+    linear-gradient(#ff9a42, #ff9a42) 14% 18% / 1.8% 46% no-repeat,
+    linear-gradient(#f0a84a, #f0a84a) 10% 18% / 28% 3% no-repeat,
+    linear-gradient(#ff9a42, #ff9a42) 58% 14% / 1.8% 48% no-repeat,
+    linear-gradient(#f0a84a, #f0a84a) 54% 14% / 28% 3% no-repeat,
+    linear-gradient(#30363a, #30363a) 36% 18% / 0.5% 22% no-repeat,
+    linear-gradient(#2a3034, #1e2428) 30% 62% / 34% 13% no-repeat,
+    linear-gradient(#7d8e95, #53666f) 34% 55% / 12% 8% no-repeat,
+    linear-gradient(#c9d2d5, #9aa8ae) 45% 55% / 7% 8% no-repeat,
+    linear-gradient(#37454c, #263238) 64% 57% / 18% 11% no-repeat,
+    repeating-linear-gradient(90deg, #b4532a 0 18%, #c39a2c 18% 21%, #356f7c 21% 45%, #3e6d88 45% 49%, #b4532a 49% 72%, #5f7f62 72% 100%) 3% 79% / 36% 11% no-repeat,
+    repeating-linear-gradient(90deg, #c39a2c 0 22%, #356f7c 22% 26%, #8f3f21 26% 54%, #c39a2c 54% 57%, #3e6d88 57% 100%) 43% 82% / 32% 9% no-repeat,
+    repeating-linear-gradient(90deg, #8f3f21 0 26%, #b4532a 26% 30%, #5f7f62 30% 58%, #c39a2c 58% 61%, #356f7c 61% 100%) 74% 78% / 23% 11% no-repeat,
+    linear-gradient(#eef2f4, #c5d0d4) 84% 38% / 5% 34% no-repeat,
+    linear-gradient(#e76f51, #e76f51) 84% 46% / 5% 5% no-repeat,
+    linear-gradient(#2e6f8f, #2e6f8f) 84% 62% / 5% 5% no-repeat,
+    radial-gradient(circle, #3d7589 0 48%, transparent 52%) 8% 88% / 4% 8% no-repeat,
+    radial-gradient(circle, #3d7589 0 48%, transparent 52%) 14% 91% / 4% 8% no-repeat;
+  opacity: 0.96;
+}
+
+.map-metro-plaza .map-card-art::before {
+  background:
+    repeating-linear-gradient(90deg, #1b242e 0 22%, #f0c879 22% 27%, #1b242e 27% 52%, #f0c879 52% 56%, #1b242e 56% 100%) 4% 18% / 16% 52% no-repeat,
+    repeating-linear-gradient(90deg, #232d37 0 20%, #f0c879 20% 25%, #232d37 25% 48%, #f0c879 48% 52%, #232d37 52% 100%) 23% 28% / 14% 45% no-repeat,
+    repeating-linear-gradient(90deg, #1b242e 0 24%, #e9c57a 24% 29%, #1b242e 29% 55%, #e9c57a 55% 59%, #1b242e 59% 100%) 42% 8% / 18% 66% no-repeat,
+    repeating-linear-gradient(90deg, #27313c 0 21%, #f0c879 21% 26%, #27313c 26% 50%, #f0c879 50% 54%, #27313c 54% 100%) 63% 24% / 15% 50% no-repeat,
+    repeating-linear-gradient(90deg, #1b242e 0 23%, #f0c879 23% 28%, #1b242e 28% 52%, #f0c879 52% 56%, #1b242e 56% 100%) 81% 14% / 16% 59% no-repeat,
+    radial-gradient(circle, #5f9db5 0 42%, #eef2ee 43% 48%, transparent 52%) 49% 82% / 13% 14% no-repeat,
+    radial-gradient(circle, #4e7a50 0 48%, transparent 52%) 3% 82% / 8% 16% no-repeat,
+    radial-gradient(circle, #4e7a50 0 48%, transparent 52%) 15% 86% / 7% 14% no-repeat,
+    radial-gradient(circle, #4e7a50 0 48%, transparent 52%) 68% 83% / 8% 15% no-repeat,
+    radial-gradient(circle, #4e7a50 0 48%, transparent 52%) 90% 86% / 7% 14% no-repeat,
+    linear-gradient(#b84a3c, #b84a3c) 19% 94% / 5% 5% no-repeat,
+    linear-gradient(#3f6fa3, #3f6fa3) 57% 94% / 5% 5% no-repeat,
+    linear-gradient(#d1b24a, #d1b24a) 72% 94% / 5% 5% no-repeat,
+    linear-gradient(#d7d9d6, #d7d9d6) 34% 93% / 5% 5% no-repeat,
+    linear-gradient(#3f6fa3, #3f6fa3) 84% 93% / 5% 5% no-repeat;
+  opacity: 0.96;
+}
+
+.map-cedar-park .map-card-art::before {
+  background:
+    radial-gradient(circle, #2f5c36 0 52%, transparent 56%) 3% 38% / 11% 26% no-repeat,
+    radial-gradient(circle, #3f6b3a 0 52%, transparent 56%) 12% 25% / 12% 28% no-repeat,
+    radial-gradient(circle, #4a7841 0 52%, transparent 56%) 25% 38% / 12% 26% no-repeat,
+    radial-gradient(circle, #35653b 0 52%, transparent 56%) 38% 20% / 13% 30% no-repeat,
+    radial-gradient(circle, #44703e 0 52%, transparent 56%) 51% 36% / 12% 26% no-repeat,
+    radial-gradient(circle, #2f5c36 0 52%, transparent 56%) 64% 22% / 12% 28% no-repeat,
+    radial-gradient(circle, #4a7841 0 52%, transparent 56%) 76% 39% / 13% 26% no-repeat,
+    radial-gradient(circle, #3f6b3a 0 52%, transparent 56%) 89% 28% / 12% 28% no-repeat,
+    radial-gradient(circle, #3f6b3a 0 46%, transparent 50%) 9% 68% / 9% 20% no-repeat,
+    radial-gradient(circle, #4f7a45 0 46%, transparent 50%) 56% 74% / 9% 20% no-repeat,
+    radial-gradient(circle, #35653b 0 46%, transparent 50%) 85% 70% / 9% 20% no-repeat,
+    radial-gradient(ellipse, #4f93ae 0 46%, #2f6d82 47% 50%, transparent 54%) 30% 76% / 22% 24% no-repeat,
+    linear-gradient(#8b5e42, #7a5037) 42% 60% / 16% 8% no-repeat,
+    linear-gradient(#c9b28a, #a69170) 46% 52% / 8% 2% no-repeat,
+    linear-gradient(#bcb29a, #958b75) 26% 52% / 16% 4% no-repeat,
+    linear-gradient(#6d5a42, #6d5a42) 12% 84% / 3.6% 3% no-repeat,
+    linear-gradient(#6d5a42, #6d5a42) 74% 86% / 3.6% 3% no-repeat,
+    radial-gradient(circle, #999d95 0 48%, transparent 52%) 92% 86% / 5% 9% no-repeat;
+  opacity: 0.96;
+}
+
+.map-freight-depot .map-card-art::before {
+  background:
+    linear-gradient(#d7dee0, #a7b3b7) 2% 42% / 26% 26% no-repeat,
+    linear-gradient(#e8eef0, #b6c2c6) 8% 35% / 14% 7% no-repeat,
+    linear-gradient(#59666d, #3b464d) 28% 50% / 26% 18% no-repeat,
+    repeating-linear-gradient(90deg, #8f9898 0 16%, #e3a12d 16% 20%, #6d777a 20% 31%, #8f9898 31% 47%, #e3a12d 47% 51%, #6d777a 51% 63%, #8f9898 63% 79%, #e3a12d 79% 83%, #6d777a 83% 100%) 45% 45% / 34% 10% no-repeat,
+    linear-gradient(#88959a, #5c696f) 66% 32% / 26% 24% no-repeat,
+    linear-gradient(#d4dde0, #a9b5b8) 71% 26% / 16% 6% no-repeat,
+    repeating-linear-gradient(90deg, #b4532a 0 18%, #c39a2c 18% 21%, #356f7c 21% 44%, #3e6d88 44% 48%, #5f7f62 48% 72%, #b4532a 72% 75%, #c39a2c 75% 100%) 4% 74% / 44% 11% no-repeat,
+    repeating-linear-gradient(90deg, #5f7f62 0 20%, #b4532a 20% 23%, #356f7c 23% 48%, #c39a2c 48% 52%, #3e6d88 52% 76%, #9a4a2b 76% 100%) 38% 82% / 42% 10% no-repeat,
+    linear-gradient(#e8e4d6, #c5bfaa) 78% 76% / 10% 5% no-repeat,
+    linear-gradient(#3f6fa3, #3f6fa3) 84% 90% / 7% 8% no-repeat,
+    linear-gradient(#d1b24a, #d1b24a) 15% 90% / 7% 8% no-repeat,
+    linear-gradient(#c48a3a, #c48a3a) 58% 14% / 1.6% 40% no-repeat,
+    linear-gradient(#c48a3a, #c48a3a) 55% 14% / 24% 3% no-repeat,
+    linear-gradient(#30363a, #30363a) 79% 14% / 0.4% 20% no-repeat;
+  opacity: 0.96;
+}
+
+.map-parking-deck .map-card-art::before {
+  background:
+    linear-gradient(#596a78, #36434f) 2% 38% / 96% 8% no-repeat,
+    linear-gradient(#4d5e6a, #303c47) 4% 58% / 92% 8% no-repeat,
+    linear-gradient(#40505c, #29343f) 6% 78% / 88% 9% no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 9%, #e8eae4 9% 10%, transparent 10% 20%) 6% 82% / 88% 2% no-repeat,
+    linear-gradient(#b84a3c, #b84a3c) 10% 68% / 7% 9% no-repeat,
+    linear-gradient(#3f6fa3, #3f6fa3) 22% 68% / 7% 9% no-repeat,
+    linear-gradient(#d1b24a, #d1b24a) 36% 68% / 7% 9% no-repeat,
+    linear-gradient(#d7d9d6, #d7d9d6) 52% 68% / 7% 9% no-repeat,
+    linear-gradient(#3f7a58, #3f7a58) 68% 68% / 7% 9% no-repeat,
+    linear-gradient(#b84a3c, #b84a3c) 82% 68% / 7% 9% no-repeat,
+    linear-gradient(#3f6fa3, #3f6fa3) 14% 88% / 7% 8% no-repeat,
+    linear-gradient(#d1b24a, #d1b24a) 32% 88% / 7% 8% no-repeat,
+    linear-gradient(#d7d9d6, #d7d9d6) 48% 88% / 7% 8% no-repeat,
+    linear-gradient(#5c6a70, #5c6a70) 64% 88% / 7% 8% no-repeat,
+    linear-gradient(#3f7a58, #3f7a58) 80% 88% / 7% 8% no-repeat,
+    linear-gradient(#f0d58a, #f0d58a) 16% 34% / 2.2% 3% no-repeat,
+    linear-gradient(#4a5358, #4a5358) 16% 37% / 0.8% 34% no-repeat,
+    linear-gradient(#f0d58a, #f0d58a) 48% 34% / 2.2% 3% no-repeat,
+    linear-gradient(#4a5358, #4a5358) 48% 37% / 0.8% 34% no-repeat,
+    linear-gradient(#f0d58a, #f0d58a) 80% 34% / 2.2% 3% no-repeat,
+    linear-gradient(#4a5358, #4a5358) 80% 37% / 0.8% 34% no-repeat,
+    radial-gradient(circle, #41684e 0 48%, transparent 52%) 2% 48% / 10% 22% no-repeat,
+    radial-gradient(circle, #41684e 0 48%, transparent 52%) 88% 42% / 10% 24% no-repeat;
+  opacity: 0.96;
+}
+
+.map-ruin-works .map-card-art::before {
+  background:
+    linear-gradient(#2f3a40, #1d262c) 3% 8% / 2.2% 66% no-repeat,
+    linear-gradient(#38464d, #222d33) 21% 16% / 2.2% 58% no-repeat,
+    linear-gradient(#2f3a40, #1d262c) 40% 6% / 2.2% 68% no-repeat,
+    linear-gradient(#38464d, #222d33) 61% 20% / 2.2% 54% no-repeat,
+    linear-gradient(#2f3a40, #1d262c) 82% 10% / 2.2% 64% no-repeat,
+    linear-gradient(#8f8266, #685f4d) 8% 46% / 10% 2.5% no-repeat,
+    linear-gradient(#8f8266, #685f4d) 26% 50% / 10% 2.5% no-repeat,
+    linear-gradient(#8f8266, #685f4d) 46% 40% / 11% 2.5% no-repeat,
+    linear-gradient(#8f8266, #685f4d) 66% 50% / 10% 2.5% no-repeat,
+    linear-gradient(#9c8e70, #756b56) 87% 42% / 9% 2.5% no-repeat,
+    linear-gradient(#8c7f64, #6c6250) 8% 60% / 24% 8% no-repeat,
+    linear-gradient(#7b705a, #5f5748) 45% 68% / 22% 8% no-repeat,
+    linear-gradient(#93866a, #6f6553) 72% 58% / 18% 8% no-repeat,
+    radial-gradient(circle, #6b6355 0 50%, transparent 54%) 15% 72% / 5% 8% no-repeat,
+    radial-gradient(circle, #756c5c 0 50%, transparent 54%) 35% 74% / 6% 10% no-repeat,
+    radial-gradient(circle, #675f52 0 50%, transparent 54%) 58% 78% / 5% 9% no-repeat,
+    radial-gradient(circle, #756c5c 0 50%, transparent 54%) 87% 76% / 6% 10% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 1% 48% / 10% 24% no-repeat,
+    radial-gradient(circle, #496f40 0 48%, transparent 52%) 38% 54% / 9% 22% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 76% 48% / 10% 24% no-repeat;
+  opacity: 0.96;
+}
+
+.map-alpine-valley .map-card-art::before {
+  background:
+    linear-gradient(135deg, transparent 0 48%, #35583f 49% 100%) 1% 38% / 8% 26% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3f624b 49% 100%) 9% 24% / 10% 30% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #35583f 49% 100%) 18% 42% / 8% 24% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3f624b 49% 100%) 30% 28% / 9% 28% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #35583f 49% 100%) 40% 38% / 10% 26% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3f624b 49% 100%) 54% 20% / 9% 30% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #35583f 49% 100%) 65% 40% / 9% 24% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3f624b 49% 100%) 78% 24% / 10% 30% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #35583f 49% 100%) 91% 40% / 8% 24% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 22% 68% / 10% 10% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 22% 57% / 10% 9% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 35% 72% / 10% 10% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 35% 61% / 10% 9% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 50% 66% / 9% 10% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #6c4538 49% 100%) 50% 56% / 9% 8% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 66% 72% / 10% 10% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 66% 61% / 10% 9% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 27% 54% / 3% 22% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 57% 50% / 3% 24% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 74% 56% / 3% 20% no-repeat,
+    repeating-linear-gradient(90deg, #8d9f58 0 42%, #c6b15f 42% 47%, #6f8c4d 47% 90%, #b5a050 90% 95%) 4% 86% / 34% 10% no-repeat,
+    repeating-linear-gradient(90deg, #c6b15f 0 40%, #7b9450 40% 45%, #a99a50 45% 88%, #6f8c4d 88% 93%) 58% 84% / 34% 10% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 12% 80% / 3% 6% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 18% 82% / 3% 6% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 82% 78% / 3% 6% no-repeat;
+  opacity: 0.96;
+}
+
+.map-desert-mesa .map-card-art::before {
+  background:
+    linear-gradient(135deg, transparent 0 48%, #8f5d42 49% 100%) 1% 34% / 18% 34% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #a66f4c 49% 100%) 24% 44% / 16% 26% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7e5139 49% 100%) 80% 32% / 18% 38% no-repeat,
+    linear-gradient(#b08260, #8a5c40) 40% 62% / 10% 12% no-repeat,
+    linear-gradient(#c79a70, #a06e4d) 44% 55% / 6% 8% no-repeat,
+    linear-gradient(#b08260, #8a5c40) 53% 65% / 11% 12% no-repeat,
+    linear-gradient(#c79a70, #a06e4d) 57% 58% / 6% 8% no-repeat,
+    linear-gradient(#a9744e, #7e5139) 66% 68% / 8% 10% no-repeat,
+    linear-gradient(#8a6b4c, #6f513b) 12% 72% / 9% 10% no-repeat,
+    linear-gradient(#c79a70, #a06e4d) 15% 64% / 4% 6% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 30% 70% / 5% 14% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 36% 74% / 4% 11% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 48% 72% / 5% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 75% 70% / 5% 14% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 84% 76% / 4% 11% no-repeat,
+    radial-gradient(circle, #9b7b58 0 48%, transparent 52%) 22% 88% / 4% 7% no-repeat,
+    radial-gradient(circle, #9b7b58 0 48%, transparent 52%) 58% 86% / 5% 8% no-repeat,
+    radial-gradient(circle, #a78661 0 48%, transparent 52%) 90% 86% / 4% 7% no-repeat,
+    repeating-linear-gradient(90deg, #b58f61 0 44%, #d6b27f 44% 48%, #a68058 48% 92%, #d6b27f 92% 96%) 2% 88% / 26% 7% no-repeat;
+  opacity: 0.96;
+}
+
+.map-suburb-village .map-card-art::before {
+  background:
+    linear-gradient(#e3d2b4, #b59c78) 3% 62% / 9% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #8e4d3a 49% 100%) 3% 51% / 9% 11% no-repeat,
+    linear-gradient(#d9c9a8, #ad9878) 14% 58% / 10% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #6c4034 49% 100%) 14% 46% / 10% 12% no-repeat,
+    linear-gradient(#d9c9a8, #ad9878) 26% 65% / 9% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #8e4d3a 49% 100%) 26% 55% / 9% 10% no-repeat,
+    linear-gradient(#b9c0c2, #8d979a) 38% 60% / 11% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #554a44 49% 100%) 38% 48% / 11% 12% no-repeat,
+    linear-gradient(#d3b592, #a98b6a) 52% 66% / 10% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #79503f 49% 100%) 52% 55% / 10% 11% no-repeat,
+    linear-gradient(#e3d2b4, #b59c78) 65% 60% / 9% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #8e4d3a 49% 100%) 65% 49% / 9% 11% no-repeat,
+    linear-gradient(#d9c9a8, #ad9878) 78% 66% / 10% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #6c4034 49% 100%) 78% 55% / 10% 11% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 88% 62% / 6% 12% no-repeat,
+    linear-gradient(#a8b4b8, #74838a) 22% 48% / 3% 18% no-repeat,
+    linear-gradient(#a8b4b8, #74838a) 70% 50% / 3% 16% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 8% 44% / 10% 24% no-repeat,
+    radial-gradient(circle, #437040 0 48%, transparent 52%) 34% 48% / 9% 22% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 60% 44% / 10% 24% no-repeat,
+    radial-gradient(circle, #437040 0 48%, transparent 52%) 86% 48% / 10% 22% no-repeat,
+    radial-gradient(circle, #3f624b 0 50%, transparent 54%) 0% 70% / 8% 20% no-repeat,
+    radial-gradient(circle, #3f624b 0 50%, transparent 54%) 94% 70% / 8% 20% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 46% 80% / 3% 6% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 50% 82% / 3% 6% no-repeat,
+    repeating-linear-gradient(90deg, #7c9c4d 0 42%, #c6b15f 42% 47%, #6f8c4d 47% 90%, #b5a050 90% 95%) 4% 88% / 28% 9% no-repeat,
+    repeating-linear-gradient(90deg, #c6b15f 0 40%, #6f8c4d 40% 45%, #7c9c4d 45% 88%, #a99a50 88% 93%) 68% 86% / 28% 9% no-repeat;
+  opacity: 0.96;
+}
+
+.map-alpine-fjord .map-card-art::before {
+  background:
+    linear-gradient(135deg, transparent 0 48%, #304f45 49% 100%) 3% 22% / 10% 30% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 14% 30% / 9% 26% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #304f45 49% 100%) 27% 18% / 10% 32% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 58% 26% / 9% 28% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #304f45 49% 100%) 72% 18% / 10% 32% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 87% 30% / 9% 26% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 18% 66% / 8% 11% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 18% 56% / 8% 10% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 29% 70% / 8% 11% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 29% 60% / 8% 10% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 41% 65% / 8% 11% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #6c4538 49% 100%) 41% 55% / 8% 10% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 66% 68% / 8% 11% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 66% 58% / 8% 10% no-repeat,
+    linear-gradient(#2f6d82, #255364) 48% 78% / 34% 11% no-repeat,
+    linear-gradient(#d9c7a8, #8e846d) 53% 74% / 10% 3% no-repeat,
+    linear-gradient(#d9c7a8, #8e846d) 66% 78% / 7% 2.5% no-repeat,
+    linear-gradient(#6b5642, #4d3d2f) 60% 86% / 16% 4% no-repeat,
+    linear-gradient(#eef3f4, #b6c4c8) 80% 58% / 7% 20% no-repeat,
+    linear-gradient(#e76f51, #e76f51) 80% 65% / 7% 4% no-repeat;
+  opacity: 0.96;
+}
+
+.map-canyon-coast .map-card-art::before {
+  background:
+    linear-gradient(135deg, transparent 0 48%, #7d452f 49% 100%) 2% 28% / 18% 40% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #97583a 49% 100%) 22% 36% / 16% 32% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #75412c 49% 100%) 58% 32% / 18% 34% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #8c5035 49% 100%) 79% 24% / 18% 42% no-repeat,
+    linear-gradient(#6f3f2c, #593220) 39% 52% / 18% 8% no-repeat,
+    linear-gradient(#8a583d, #653b28) 36% 48% / 5% 30% no-repeat,
+    linear-gradient(#8a583d, #653b28) 55% 48% / 5% 30% no-repeat,
+    linear-gradient(#a9744e, #7e5139) 9% 66% / 11% 12% no-repeat,
+    linear-gradient(#c79a70, #a06e4d) 13% 58% / 6% 8% no-repeat,
+    linear-gradient(#a9744e, #7e5139) 23% 68% / 10% 11% no-repeat,
+    linear-gradient(#c79a70, #a06e4d) 27% 61% / 5% 7% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 43% 70% / 5% 14% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 47% 73% / 4% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 68% 68% / 5% 14% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #5d7a4a 49% 100%) 74% 74% / 4% 12% no-repeat,
+    linear-gradient(#2e6f82, #235364) 56% 82% / 42% 10% no-repeat,
+    linear-gradient(#d7c7aa, #9f9078) 63% 86% / 16% 3% no-repeat;
+  opacity: 0.96;
+}
+
+.map-riverlands .map-card-art::before {
+  background:
+    repeating-linear-gradient(90deg, #7c9c4d 0 38%, #d3bd6d 38% 42%, #6f8c4d 42% 82%, #c2ab60 82% 86%) 2% 78% / 30% 12% no-repeat,
+    repeating-linear-gradient(90deg, #c6b15f 0 38%, #6f8c4d 38% 43%, #8a9f52 43% 80%, #d3bd6d 80% 85%) 37% 84% / 28% 11% no-repeat,
+    repeating-linear-gradient(90deg, #6f8c4d 0 40%, #c6b15f 40% 45%, #7c9c4d 45% 82%, #b5a050 82% 86%) 68% 80% / 28% 12% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 12% 60% / 9% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 12% 49% / 9% 11% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 29% 56% / 10% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #6c4538 49% 100%) 29% 45% / 10% 11% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 52% 62% / 8% 11% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #554a44 49% 100%) 52% 51% / 8% 11% no-repeat,
+    linear-gradient(#d9c7a8, #a88e6c) 76% 60% / 10% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 76% 49% / 10% 11% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 2% 54% / 9% 22% no-repeat,
+    radial-gradient(circle, #437040 0 48%, transparent 52%) 20% 50% / 9% 24% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 42% 54% / 9% 22% no-repeat,
+    radial-gradient(circle, #437040 0 48%, transparent 52%) 62% 50% / 9% 24% no-repeat,
+    radial-gradient(circle, #4f7a45 0 48%, transparent 52%) 88% 52% / 9% 22% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 36% 40% / 1.8% 30% no-repeat,
+    linear-gradient(#eef2f4, #c5d0d4) 32% 38% / 8% 16% no-repeat,
+    linear-gradient(#b9c4c8, #7e8d93) 66% 36% / 1.8% 34% no-repeat,
+    linear-gradient(#eef2f4, #c5d0d4) 62% 34% / 8% 18% no-repeat,
+    linear-gradient(#a9744e, #7e5139) 41% 62% / 18% 4% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 84% 76% / 3% 6% no-repeat,
+    radial-gradient(circle, #c9ad5e 0 46%, transparent 50%) 88% 78% / 3% 6% no-repeat;
+  opacity: 0.96;
+}
+
+.map-granite-ridge .map-card-art::before {
+  background:
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 1% 40% / 9% 28% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #355443 49% 100%) 12% 48% / 8% 22% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 23% 34% / 9% 28% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #355443 49% 100%) 36% 46% / 8% 22% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 62% 36% / 9% 26% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #355443 49% 100%) 77% 46% / 8% 22% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #3a5c4e 49% 100%) 90% 30% / 9% 30% no-repeat,
+    linear-gradient(#eef3f4, #c8d6da) 8% 76% / 16% 2.5% no-repeat,
+    linear-gradient(#9ba9ae, #6d7c82) 5% 80% / 38% 10% no-repeat,
+    linear-gradient(#eef3f4, #c8d6da) 22% 74% / 14% 2% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 14% 60% / 9% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 14% 49% / 9% 12% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 27% 64% / 9% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #6c4538 49% 100%) 27% 53% / 9% 12% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 64% 58% / 9% 13% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 64% 47% / 9% 12% no-repeat,
+    radial-gradient(ellipse, #4f93ae 0 44%, #2f6d82 45% 48%, transparent 52%) 44% 62% / 16% 18% no-repeat,
+    linear-gradient(#6b5642, #4d3d2f) 48% 88% / 4% 14% no-repeat,
+    linear-gradient(#4a5358, #2e3436) 48% 70% / 2.4% 6% no-repeat,
+    linear-gradient(#d8c7a4, #a58e68) 77% 62% / 8% 12% no-repeat,
+    linear-gradient(135deg, transparent 0 48%, #7a4c3c 49% 100%) 77% 52% / 8% 11% no-repeat;
+  opacity: 0.96;
+}
+
+.map-tiny-house .map-card-art::before {
+  background:
+    radial-gradient(circle, #5f8f54 0 48%, transparent 52%) 4% 46% / 8% 18% no-repeat,
+    linear-gradient(#b08a62, #7d5d40) 84% 56% / 14% 28% no-repeat,
+    linear-gradient(#8a6b4e, #5e432c) 86% 40% / 10% 18% no-repeat,
+    linear-gradient(#d7c6a8, #a79070) 16% 78% / 16% 8% no-repeat,
+    linear-gradient(#7f98a6, #4c6370) 68% 62% / 12% 20% no-repeat,
+    linear-gradient(#e8e1ce, #b5ad9a) 72% 58% / 7% 4% no-repeat,
+    linear-gradient(#8a6b43, #6b5233) 22% 64% / 10% 4% no-repeat,
+    linear-gradient(#2f3438, #191d20) 40% 34% / 20% 2% no-repeat,
+    linear-gradient(#f0d58a, #d1b24a) 42% 36% / 6% 5% no-repeat;
+  opacity: 0.95;
+}
+
+.map-tiny-flat .map-card-art::before {
+  background:
+    radial-gradient(circle, #5f8f54 0 48%, transparent 52%) 88% 48% / 8% 18% no-repeat,
+    linear-gradient(#7c827f, #555c5a) 6% 44% / 12% 34% no-repeat,
+    linear-gradient(#e8e1ce, #b5ad9a) 8% 54% / 8% 4% no-repeat,
+    linear-gradient(#b98f68, #8a6b4e) 22% 66% / 18% 14% no-repeat,
+    linear-gradient(#d9c4a2, #a68e6c) 25% 56% / 12% 8% no-repeat,
+    linear-gradient(#8a6b4e, #5f472f) 46% 74% / 10% 10% no-repeat,
+    linear-gradient(#7f98a6, #4c6370) 62% 58% / 13% 22% no-repeat,
+    linear-gradient(#e8e1ce, #b5ad9a) 66% 54% / 6% 4% no-repeat,
+    linear-gradient(#8a6b43, #6b5233) 42% 82% / 16% 6% no-repeat,
+    linear-gradient(#2f3438, #191d20) 34% 36% / 22% 2% no-repeat,
+    linear-gradient(#f0d58a, #d1b24a) 38% 38% / 6% 5% no-repeat;
+  opacity: 0.95;
+}
+
 .plane-map-section {
   margin-top: 42px;
   padding-top: 26px;

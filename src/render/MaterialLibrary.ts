@@ -270,6 +270,12 @@ export class MaterialLibrary {
       case 'backdrop-cactus':
         material = this.surfaceMaterial('foliage', alpha);
         break;
+      case 'crop-field':
+        material = this.surfaceMaterial('farmland', alpha);
+        break;
+      case 'crop-row':
+        material = this.surfaceMaterial('grass', alpha);
+        break;
       case 'snow-patch':
         material = new THREE.MeshStandardMaterial({
           color: new THREE.Color(alpha),

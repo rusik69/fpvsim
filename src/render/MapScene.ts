@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MapId, EditorObject, GateObject, TrackDef } from '../data/schemas';
 import type { RingDef } from '../content/lessons';
-import { getMapDef, type MapDef, type MapRenderSpec } from '../content/maps';
+import { distancePointSegment, getMapDef, type MapDef, type MapRenderSpec } from '../content/maps';
+import { BUILTIN_TRACKS } from '../content/tracks';
 import type { MapColliderDef, MapTag } from '../content/structureKit';
 import { GATE_OUTER } from '../data/constants';
 import { gateFrameBoxes, gateScale } from '../content/gates';
@@ -1621,9 +1622,9 @@ export class MapVisual {
       stack: true,
       'wind-turbine': true
     };
-    const clearOfStructures = (x: number, z: number, pad = 12): boolean => {
+    const clearOfStructures = (x: number, z: number, pad = 12, anyTag = false): boolean => {
       for (const col of this.map.colliders) {
-        if (!structuralTags[col.tag]) continue;
+        if (!anyTag && !structuralTags[col.tag]) continue;
         if (col.kind === 'cylinder') {
           if (Math.hypot(x - col.x, z - col.z) < col.radius + pad) return false;
           continue;
@@ -1684,6 +1685,423 @@ export class MapVisual {
         addCrownAt(x - h * 0.18, h * 0.58, z + h * 0.1, h * 0.25, 0.95);
         addCrownAt(x + h * 0.2, h * 0.62, z - h * 0.12, h * 0.23, 0.95);
       }
+    };
+
+    const raceSegments: [number, number, number, number][] = [];
+    for (const track of BUILTIN_TRACKS) {
+      if (track.mapId !== this.mapId) continue;
+      const gates = track.route
+        .map((id) => track.objects.find((o) => o.id === id))
+        .filter((g): g is GateObject => g !== undefined);
+      for (let i = 0; i < gates.length; i++) {
+        const a = i === 0 ? track.start : gates[i - 1];
+        const b = gates[i];
+        raceSegments.push([a.x, a.z, b.x, b.z]);
+      }
+      if (gates.length > 1) {
+        const first = gates[0];
+        const last = gates[gates.length - 1];
+        raceSegments.push([last.x, last.z, first.x, first.z]);
+      }
+    }
+    const clearOfRace = (x: number, z: number, pad: number): boolean => {
+      for (const [ax, az, ex, ez] of raceSegments) {
+        if (distancePointSegment(x, z, ax, az, ex, ez) < pad) return false;
+      }
+      return true;
+    };
+    const planeLayout = this.map.planeOnly ? PLANE_LAYOUTS[this.mapId as PlaneMapId] : null;
+    const clearOfAirfield = (x: number, z: number, pad: number): boolean => {
+      if (!planeLayout) return true;
+      const af = planeLayout.airfield;
+      const dx = x - af.x;
+      const dz = z - af.z;
+      const halfW = af.width / 2;
+      const halfL = af.length / 2;
+      if (Math.abs(dx) <= halfW + pad && Math.abs(dz) <= halfL + pad) return false;
+      if (
+        dx >= halfW - pad &&
+        dx <= halfW + 340 + pad &&
+        Math.abs(dz) <= af.length * 0.28 + pad
+      ) {
+        return false;
+      }
+      if (dx <= -halfW + pad && dx >= -halfW - 210 - pad && Math.abs(dz) <= halfL + pad) {
+        return false;
+      }
+      return true;
+    };
+    const clearOfPaths = (x: number, z: number, pad: number): boolean => {
+      for (const path of mapRender.paths ?? []) {
+        const dx = x - path.x;
+        const dz = z - path.z;
+        const a = (-path.yaw * Math.PI) / 180;
+        const lx = dx * Math.cos(a) - dz * Math.sin(a);
+        const lz = dx * Math.sin(a) + dz * Math.cos(a);
+        if (Math.abs(lx) < path.width / 2 + pad && Math.abs(lz) < path.depth / 2 + pad) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const apron = this.map.apron;
+    const canPlaceDecor = (
+      x: number,
+      z: number,
+      pad = 4,
+      maxSlope = 0.55,
+      clearancePad = pad + 3
+    ): boolean => {
+      if (Math.abs(x) > bx * 0.93 || Math.abs(z) > bz * 0.93) return false;
+      if (
+        apron &&
+        x > apron.minX - 6 &&
+        x < apron.maxX + 6 &&
+        z > apron.minZ - 6 &&
+        z < apron.maxZ + 6
+      ) {
+        return false;
+      }
+      if (!clearOfAirfield(x, z, pad + 4)) return false;
+      if (!clearOfRace(x, z, clearancePad)) return false;
+      if (!clearOfPaths(x, z, pad + 1)) return false;
+      if (!clearOfStructures(x, z, pad, true)) return false;
+      if (terrain) {
+        if (terrain.waterAt(x, z) !== null) return false;
+        if (terrain.slopeRadAt(x, z) > maxSlope) return false;
+      }
+      return true;
+    };
+    const canPlaceField = (
+      x: number,
+      z: number,
+      w: number,
+      d: number,
+      yawDeg: number,
+      maxSlope = 0.12
+    ): boolean => {
+      if (!canPlaceDecor(x, z, Math.hypot(w / 2, d / 2) + 2, maxSlope)) return false;
+      const col = { x, z, yaw: yawDeg };
+      for (const [lx, lz] of [
+        [-w / 2, -d / 2],
+        [w / 2, -d / 2],
+        [-w / 2, d / 2],
+        [w / 2, d / 2],
+        [0, 0]
+      ] as [number, number][]) {
+        const p = localPoint(col, lx, lz);
+        if (!canPlaceDecor(p.x, p.z, 2, maxSlope)) return false;
+      }
+      return true;
+    };
+    const scatterBand = (
+      baseCount: number,
+      depthMin: number,
+      depthMax: number,
+      pad: number,
+      cb: (x: number, z: number, i: number) => boolean | void,
+      maxSlope = 0.55
+    ) => {
+      groundDecor = true;
+      const total = scatterDensity(baseCount, this.mapId);
+      let placed = 0;
+      let attempts = 0;
+      while (placed < total && attempts < total * 20) {
+        attempts++;
+        const side = Math.floor(rnd() * 4);
+        const along = (rnd() * 2 - 1) * 0.9;
+        const depth = depthMin + rnd() * (depthMax - depthMin);
+        let x: number;
+        let z: number;
+        if (side === 0 || side === 1) {
+          x = (side === 0 ? -1 : 1) * bx * depth;
+          z = along * bz;
+        } else {
+          x = along * bx;
+          z = (side === 2 ? -1 : 1) * bz * depth;
+        }
+        if (!canPlaceDecor(x, z, pad, maxSlope)) continue;
+        if (cb(x, z, placed) === false) continue;
+        placed++;
+      }
+      groundDecor = false;
+    };
+    const scatterArea = (
+      baseCount: number,
+      pad: number,
+      cb: (x: number, z: number, i: number) => boolean | void,
+      maxSlope = 0.55
+    ) => {
+      groundDecor = true;
+      const total = scatterDensity(baseCount, this.mapId);
+      let placed = 0;
+      let attempts = 0;
+      while (placed < total && attempts < total * 28) {
+        attempts++;
+        const x = (rnd() * 2 - 1) * bx * 0.92;
+        const z = (rnd() * 2 - 1) * bz * 0.92;
+        if (!canPlaceDecor(x, z, pad, maxSlope)) continue;
+        if (cb(x, z, placed) === false) continue;
+        placed++;
+      }
+      groundDecor = false;
+    };
+    const fillContainerColors = ['#b4532a', '#356f7c', '#c39a2c', '#3e6d88', '#5f7f62'];
+    const addCrateStack = (x: number, z: number, seed: number) => {
+      const count = 2 + (Math.abs(seed) % 3);
+      for (let k = 0; k < count; k++) {
+        const ox = (((seed * 7 + k * 13) % 5) - 2) * 0.55;
+        const oz = (((seed * 11 + k * 17) % 5) - 2) * 0.55;
+        const size = 1.1 + ((Math.abs(seed) + k) % 3) * 0.28;
+        addBoxTo('crate', undefined, x + ox, k > 1 ? 0.9 : 0, z + oz, size, size, size, (seed + k) * 0.7);
+      }
+    };
+    const addBarrelCluster = (x: number, z: number, seed: number) => {
+      for (let k = 0; k < 4; k++) {
+        const a = k * 1.57 + seed * 0.3;
+        const r = k === 0 ? 0 : 0.85;
+        addCylTo('barrel', undefined, x + Math.cos(a) * r, 0, z + Math.sin(a) * r, 0.38, 1.1, 8);
+      }
+    };
+    const addContainerStack = (x: number, z: number, seed: number) => {
+      const yaw = (Math.abs(seed) % 4) * (Math.PI / 2) + 0.08 * ((seed % 3) - 1);
+      addBoxTo('container', fillContainerColors[Math.abs(seed) % fillContainerColors.length], x, 0, z, 12, 2.6, 2.8, yaw);
+      if (Math.abs(seed) % 3 === 0) {
+        addBoxTo(
+          'container',
+          fillContainerColors[(Math.abs(seed) + 2) % fillContainerColors.length],
+          x + 0.25,
+          2.6,
+          z - 0.15,
+          12,
+          2.6,
+          2.8,
+          yaw + 0.05
+        );
+      }
+    };
+    const addCarVisual = (x: number, z: number, yaw: number, color: string) => {
+      addBoxTo('car', color, x, 0.15, z, 4.2, 1.15, 1.85, yaw);
+      addBoxTo('glass', undefined, x, 1.3, z, 2.3, 0.45, 1.55, yaw);
+      addBoxTo('car', color, x, 1.75, z, 2.5, 0.12, 1.7, yaw);
+    };
+    const addLampPost = (x: number, z: number) => {
+      addCylTo('lamppost', undefined, x, 0, z, 0.16, 6.2, 6);
+      addBoxTo('lamppost', undefined, x, 5.9, z, 0.9, 0.14, 0.14);
+      const g = new THREE.BoxGeometry(0.34, 0.14, 0.4);
+      g.translate(x + 0.38, groundOffset(x, z) + 6.05, z);
+      lampGeoms.push(g);
+    };
+    const addYardClutter = (x: number, z: number, seed: number) => {
+      addBoxTo('furniture', '#8a6b43', x, 0, z, 2.2, 0.28, 1.5, (seed % 6) * 0.3);
+      addBoxTo('furniture', '#6f7a7f', x + 1.4, 0, z + 0.4, 1.2, 0.8, 1.2, seed * 0.4);
+      if (seed % 2 === 0) addCrateStack(x - 1.5, z + 0.7, seed + 3);
+    };
+    const addGableBuilding = (
+      tag: string,
+      x: number,
+      z: number,
+      w: number,
+      d: number,
+      h: number,
+      yawDeg: number,
+      door = true
+    ) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      const sink = 0.45;
+      addBoxTo(tag, undefined, x, -sink, z, w, h, d, rot);
+      const rise = Math.min(4.5, Math.max(1.1, Math.min(w, d) * 0.28));
+      const roof = gableRoofGeometry(w + 0.9, d + 0.9, rise);
+      roof.rotateY(rot);
+      roof.translate(x, groundOffset(x, z) + h - sink, z);
+      bucketFor('roof-pitched').geoms.push(roof);
+      if (h >= 4) {
+        const col = { x, z, yaw: yawDeg };
+        for (const face of [-1, 1]) {
+          const p = localPoint(col, w * 0.22, face * (d / 2 + 0.03));
+          addBoxTo('glass', undefined, p.x, 1.15, p.z, 1.05, 1.25, 0.12, rot);
+        }
+        if (door) {
+          const p = localPoint(col, -w * 0.18, d / 2 + 0.04);
+          addBoxTo('furniture', '#4a3526', p.x, 0, p.z, 1.15, 2.0, 0.16, rot);
+        }
+      }
+    };
+    const addAdobeBuilding = (x: number, z: number, w: number, d: number, h: number, yawDeg: number) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      addBoxTo('adobe-house', undefined, x, -0.3, z, w, h, d, rot);
+      addBoxTo('adobe-house', undefined, x, h - 0.3, z, w + 0.7, 0.35, d + 0.7, rot);
+      addBoxTo('adobe-house', undefined, x, h + 0.05, z, w * 0.4, 0.4, d * 0.4, rot);
+      const col = { x, z, yaw: yawDeg };
+      for (const face of [-1, 1]) {
+        const p = localPoint(col, w * 0.15, face * (d / 2 + 0.03));
+        addBoxTo('glass', undefined, p.x, 1.2, p.z, 0.85, 1.1, 0.12, rot);
+      }
+      const doorPt = localPoint(col, -w * 0.2, d / 2 + 0.04);
+      addBoxTo('furniture', '#4a3526', doorPt.x, 0, doorPt.z, 1.15, 2.0, 0.16, rot);
+    };
+    const addSiloVisual = (x: number, z: number, radius: number, height: number) => {
+      addCylTo('silo', undefined, x, 0, z, radius, height, 12);
+      addCylTo('silo', undefined, x, height, z, radius * 0.82, radius * 0.45, 12);
+    };
+    const addFieldPatch = (
+      x: number,
+      z: number,
+      w: number,
+      d: number,
+      yawDeg: number,
+      fieldColor: string,
+      rowColor: string
+    ) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      addBoxTo('crop-field', fieldColor, x, 0.02, z, w, 0.14, d, rot);
+      const rows = Math.max(4, Math.floor(w / 3.4));
+      for (let k = 0; k < rows; k++) {
+        const p = localPoint({ x, z, yaw: yawDeg }, -w / 2 + ((k + 0.5) * w) / rows, 0);
+        addBoxTo('crop-row', rowColor, p.x, 0.16, p.z, 0.85, 0.22, d * 0.92, rot);
+      }
+    };
+    const addFenceRunVisual = (x: number, z: number, length: number, yawDeg: number) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      const col = { x, z, yaw: yawDeg };
+      const posts = Math.max(2, Math.round(length / 4.5));
+      for (let k = 0; k <= posts; k++) {
+        const p = localPoint(col, -length / 2 + (k * length) / posts, 0);
+        addBoxTo('furniture', '#8a7354', p.x, 0, p.z, 0.16, 1.25, 0.16, rot);
+      }
+      addBoxTo('furniture', '#8a7354', x, 0.55, z, length, 0.1, 0.1, rot);
+      addBoxTo('furniture', '#8a7354', x, 0.95, z, length, 0.1, 0.1, rot);
+    };
+    const addBushCluster = (x: number, z: number, size: number) => {
+      const r = Math.max(0.7, size * 0.3);
+      if (treeStyle.species === 'pine') {
+        addConeAt('hedge', treeStyle.crownColor, x, 0, z, r, r * 1.1, 6);
+        addConeAt('hedge', treeStyle.crownColor, x + r * 0.7, 0, z + r * 0.2, r * 0.7, r * 0.8, 6);
+        addConeAt('hedge', treeStyle.crownColor, x - r * 0.6, 0, z - r * 0.3, r * 0.65, r * 0.75, 6);
+        return;
+      }
+      addCrownAt(x, r * 0.5, z, r, 0.6);
+      addCrownAt(x + r * 0.75, r * 0.4, z + r * 0.2, r * 0.62, 0.55);
+      addCrownAt(x - r * 0.6, r * 0.38, z - r * 0.35, r * 0.55, 0.55);
+    };
+    const addRockCluster = (x: number, z: number, scale: number, seed: number) => {
+      addBoxTo('rock', undefined, x, 0, z, 2.2 * scale, 1.4 * scale, 1.8 * scale, seed * 0.7);
+      addBoxTo('rock', undefined, x + 1.5 * scale, 0, z + 0.5 * scale, 1.4 * scale, 0.9 * scale, 1.2 * scale, seed * 1.1);
+      addCylTo('rock', undefined, x - 1.2 * scale, 0, z + 0.9 * scale, 0.9 * scale, 1.1 * scale, 6);
+    };
+    const decorCarColors = ['#b84a3c', '#3f6fa3', '#d1b24a', '#5c6a70', '#d7d9d6', '#3f7a58'];
+    const decorContainerColors = ['#b4532a', '#356f7c', '#c39a2c', '#3e6d88', '#5f7f62'];
+    const addWaterTowerVisual = (x: number, z: number, height = 15) => {
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addBoxTo('water-tower', '#7d878c', x + sx * 1.7, 0, z + sz * 1.7, 0.34, height, 0.34);
+        }
+      }
+      addBoxTo('water-tower', '#7d878c', x, height * 0.45, z, 3.8, 0.24, 0.24, 0.78);
+      addBoxTo('water-tower', '#7d878c', x, height * 0.45, z, 0.24, 0.24, 3.8, 0.78);
+      addCylTo('water-tower', '#909a9e', x, height, z, 3.8, 3.5, 12);
+      addConeAt('water-tower', '#7d878c', x, height + 3.5, z, 3.5, 1.7, 12);
+      addCylTo('painted-metal', '#4a5358', x, height + 5.2, z, 0.28, 1.4, 8);
+    };
+    const addWatchtowerVisual = (x: number, z: number, height = 9) => {
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addBoxTo('watchtower', '#7c6147', x + sx * 1.2, 0, z + sz * 1.2, 0.26, height, 0.26);
+        }
+      }
+      addBoxTo('watchtower', '#c4b391', x, height, z, 3.8, 0.28, 3.8);
+      addBoxTo('watchtower', '#8a6b43', x, height + 0.28, z, 2.8, 2.2, 2.8);
+      addConeAt('watchtower', '#5c4a3c', x, height + 2.48, z, 2.35, 1.3, 4);
+      addBoxTo('furniture', '#4a3526', x, 0, z + 1.45, 0.9, height, 0.12, 0.85);
+    };
+    const addCraneVisual = (x: number, z: number, yawDeg: number, height = 26) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      const col = { x, z, yaw: yawDeg };
+      addBoxTo('crane', '#c48a3a', x, 0, z, 2.4, height, 2.4, rot);
+      const cab = localPoint(col, -1.5, 0);
+      addBoxTo('painted-metal', '#4a5358', cab.x, height - 2.6, cab.z, 2.4, 2.1, 2.1, rot);
+      const jib = localPoint(col, 7, 0);
+      addBoxTo('crane', '#c48a3a', jib.x, height - 0.2, jib.z, 22, 0.8, 1.3, rot);
+      const counter = localPoint(col, -4.4, 0);
+      addBoxTo('painted-metal', '#4a5358', counter.x, height - 0.2, counter.z, 6, 0.9, 1.5, rot);
+      const tip = localPoint(col, 15, 0);
+      addBoxTo('cable', '#30363a', tip.x, height - 7.5, tip.z, 0.15, 7.2, 0.15, rot);
+      addBoxTo('painted-metal', '#4a5358', tip.x, height - 8.3, tip.z, 1.1, 0.8, 0.8, rot);
+      for (const side of [-1, 1]) {
+        const brace = localPoint(col, side * 2.2, 0);
+        addBoxTo('cable', '#30363a', brace.x, height - 4.5, brace.z, 0.12, 4.3, 0.12, rot);
+      }
+    };
+    const addBillboardVisual = (x: number, z: number, yawDeg: number) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      const col = { x, z, yaw: yawDeg };
+      for (const side of [-1, 1]) {
+        const p = localPoint(col, side * 2.1, 0);
+        addBoxTo('furniture', '#3d464b', p.x, 0, p.z, 0.24, 3.5, 0.24, rot);
+      }
+      addBoxTo('sign', '#e8e1ce', x, 3.1, z, 5.8, 2.3, 0.16, rot);
+      addBoxTo('sign', '#b84a3c', x, 3.8, z, 4.4, 0.7, 0.18, rot);
+    };
+    const addPicnicTableVisual = (x: number, z: number, yawDeg: number) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      const col = { x, z, yaw: yawDeg };
+      addBoxTo('furniture', '#8b6b47', x, 0.74, z, 2.4, 0.12, 1.2, rot);
+      for (const side of [-1, 1]) {
+        const bench = localPoint(col, 0, side * 0.95);
+        addBoxTo('furniture', '#6d5a42', bench.x, 0.38, bench.z, 2.4, 0.1, 0.35, rot);
+        for (const end of [-1, 1]) {
+          const leg = localPoint(col, end * 0.85, side * 0.48);
+          addBoxTo('column', undefined, leg.x, 0, leg.z, 0.14, 0.78, 0.14, rot);
+        }
+      }
+    };
+    const addTrailerVisual = (x: number, z: number, yawDeg: number) => {
+      const rot = (-yawDeg * Math.PI) / 180;
+      const col = { x, z, yaw: yawDeg };
+      addBoxTo('container', decorCarColors[4], x, 0.55, z, 6.6, 2.5, 2.4, rot);
+      const cab = localPoint(col, 3.8, 0);
+      addBoxTo('car', decorCarColors[1], cab.x, 0.35, cab.z, 2.2, 2.0, 2.2, rot);
+      for (const side of [-1, 1]) {
+        const wheelF = localPoint(col, 1.8, side * 1.15);
+        const wheelB = localPoint(col, -1.9, side * 1.15);
+        for (const w of [wheelF, wheelB]) {
+          addBoxTo('furniture', '#2e3436', w.x, 0, w.z, 1.0, 0.9, 0.34, rot);
+        }
+      }
+    };
+    const addFountainVisual = (x: number, z: number, radius = 3.4) => {
+      addCylTo('furniture', '#8b8f8a', x, 0, z, radius, 0.65, 12);
+      addCylTo('furniture', '#5f9db5', x, 0.55, z, radius * 0.82, 0.18, 12);
+      addCylTo('furniture', '#8b8f8a', x, 0.65, z, 0.38, 1.8, 8);
+      addCylTo('furniture', '#8b8f8a', x, 2.25, z, 0.85, 0.22, 10);
+      addConeAt('furniture', '#bfe4ef', x, 2.45, z, 0.5, 1.1, 8);
+    };
+    const addHayBalesVisual = (x: number, z: number, seed: number) => {
+      for (let k = 0; k < 4; k++) {
+        addCylTo(
+          'backdrop-hay',
+          '#c9ad5e',
+          x + ((k % 2) - 0.5) * 2.2,
+          k > 1 ? 1.35 : 0,
+          z + (Math.floor(k / 2) - 0.5) * 1.8,
+          1.15,
+          1.35,
+          10
+        );
+      }
+      if (seed % 3 === 0) addFenceRunVisual(x, z + 2.8, 6, 0);
+    };
+    const addTurbineVisual = (x: number, z: number, height = 32) => {
+      addCylTo('wind-turbine', '#eef2f4', x, 0, z, 0.8, height, 10);
+      addBoxTo('wind-turbine', '#d7dde0', x, height - 0.35, z, 2.1, 1.5, 1.8);
+      const blade = (angle: number) => {
+        const g = new THREE.BoxGeometry(0.65, 10, 0.35);
+        g.translate(0, 5.2, 0);
+        g.rotateZ(angle);
+        g.translate(x, height + 0.3 + groundOffset(x, z), z + 1.3);
+        bucketFor('wind-turbine', '#eef2f4').geoms.push(g);
+      };
+      for (let k = 0; k < 3; k++) blade((k * Math.PI * 2) / 3 + 0.4);
     };
 
     if (!this.map.render.indoor) {
@@ -1817,26 +2235,30 @@ export class MapVisual {
         const layout = PLANE_LAYOUTS[this.mapId as PlaneMapId];
         groundDecor = true;
         for (const forest of layout.forests) {
-          for (let i = 0; i < forest.count; i++) {
+          const treeCount = Math.ceil(forest.count * 2.6);
+          for (let i = 0; i < treeCount; i++) {
             const angle = rnd() * Math.PI * 2;
             const radial = Math.sqrt(rnd()) * forest.radius;
             const x = forest.x + Math.cos(angle) * radial;
             const z = forest.z + Math.sin(angle) * radial;
+            if (!canPlaceDecor(x, z, 3, 0.65)) continue;
             const h = forest.minHeight + rnd() * (forest.maxHeight - forest.minHeight);
             addOuterTree(x, z, h);
           }
         }
-        for (let i = 0; i < 90; i++) {
+        for (let i = 0; i < 220; i++) {
           const x = (rnd() * 2 - 1) * bx * 0.86;
           const z = (rnd() * 2 - 1) * bz * 0.86;
           if (Math.abs(x) < 260 && Math.abs(z) < 980) continue;
+          if (!canPlaceDecor(x, z, 3, 0.65)) continue;
           addOuterTree(x, z, 10 + rnd() * 15);
         }
         if (decor === 'riverlands') {
-          for (let i = 0; i < 80; i++) {
+          for (let i = 0; i < 180; i++) {
             const x = (rnd() * 2 - 1) * bx * 0.82;
             const z = (rnd() * 2 - 1) * bz * 0.82;
             if (Math.abs(x) < 280 && Math.abs(z) < 1000) continue;
+            if (!canPlaceDecor(x, z, 2, 0.45)) continue;
             addBoxTo('backdrop-hay', '#c9ad5e', x, 0, z, 5 + rnd() * 4, 4 + rnd() * 3, 5 + rnd() * 4, rnd() * 3);
           }
         }
@@ -1846,7 +2268,7 @@ export class MapVisual {
         const graniteTerrain = this.map.terrain ?? null;
         let placedTrees = 0;
         let tries = 0;
-        while (placedTrees < 260 && tries < 2600) {
+        while (placedTrees < 460 && tries < 5200) {
           tries++;
           const x = (rnd() * 2 - 1) * bx * 0.86;
           const z = (rnd() * 2 - 1) * bz * 0.86;
@@ -1861,7 +2283,7 @@ export class MapVisual {
         }
         let placedRocks = 0;
         tries = 0;
-        while (placedRocks < 40 && tries < 2400 && graniteTerrain) {
+        while (placedRocks < 90 && tries < 5400 && graniteTerrain) {
           tries++;
           const x = (rnd() * 2 - 1) * bx * 0.9;
           const z = (rnd() * 2 - 1) * bz * 0.9;
@@ -1872,7 +2294,7 @@ export class MapVisual {
         }
         let placedSnow = 0;
         tries = 0;
-        while (placedSnow < 3 && tries < 4000 && graniteTerrain) {
+        while (placedSnow < 8 && tries < 7000 && graniteTerrain) {
           tries++;
           const x = (rnd() * 2 - 1) * bx * 0.6;
           const z = (rnd() * 2 - 1) * bz * 0.6;
@@ -1897,10 +2319,11 @@ export class MapVisual {
         groundDecor = false;
       } else if (decor === 'canyon-coast') {
         groundDecor = true;
-        for (let i = 0; i < 90; i++) {
+        for (let i = 0; i < 180; i++) {
           const x = (rnd() * 2 - 1) * bx * 0.86;
           const z = (rnd() * 2 - 1) * bz * 0.86;
           if (Math.abs(x) < 360 && Math.abs(z) < 920) continue;
+          if (!canPlaceDecor(x, z, 5, 0.9)) continue;
           if (i % 3 === 0) {
             addBoxTo('rock', undefined, x, 0, z, 45 + rnd() * 85, 32 + rnd() * 78, 36 + rnd() * 70, rnd() * 3);
           } else if (i % 3 === 1) {
@@ -2066,6 +2489,573 @@ export class MapVisual {
       } else {
         innerBand(24, (x, z) => addOuterTree(x, z, 5 + rnd() * 4));
       }
+    }
+
+    // Dense mid-field dressing fills the space between the inner yard and outer ring
+    // while keeping race lines, paths, water and existing colliders clear.
+    const cropFields: [string, string][] = [
+      ['#7f9a4d', '#6e8c43'],
+      ['#c4ae62', '#d8c377']
+    ];
+    if (!this.map.render.indoor && !this.map.planeOnly) {
+      if (decor === 'industrial' || decor === 'warehouse' || decor === 'harbor') {
+        scatterBand(96, 0.26, 0.74, 5, (x, z, i) => {
+          const k = i % 7;
+          if (k === 0 || k === 1) addContainerStack(x, z, i + 1);
+          else if (k === 2) addCrateStack(x, z, i);
+          else if (k === 3) addBarrelCluster(x, z, i);
+          else if (k === 4) addYardClutter(x, z, i);
+          else if (k === 5) addCarVisual(x, z, (i * 0.73) % Math.PI, carColors[i % carColors.length]);
+          else addLampPost(x, z);
+        });
+        scatterBand(28, 0.32, 0.86, 4, (x, z) => addOuterTree(x, z, 4 + rnd() * 4));
+        scatterBand(18, 0.32, 0.86, 4, (x, z, i) => addRockCluster(x, z, 1 + rnd() * 1.2, i));
+      } else if (decor === 'city' || decor === 'parking') {
+        scatterBand(72, 0.25, 0.7, 9, (x, z, i) => {
+          const k = i % 6;
+          if (k === 0) {
+            const w = 10 + rnd() * 10;
+            const d = 10 + rnd() * 10;
+            const h = 12 + rnd() * 28;
+            addBoxTo('city-building', undefined, x, 0, z, w, h, d, rnd() * 0.6);
+            addBoxTo('column', undefined, x, h, z, w * 0.32, 1.0, d * 0.3);
+          } else if (k === 1) addCarVisual(x, z, rnd() * 6.28, carColors[i % carColors.length]);
+          else if (k === 2) addOuterTree(x, z, 6 + rnd() * 5);
+          else if (k === 3) {
+            addBoxTo('hedge', undefined, x, 0, z, 3 + rnd() * 3, 0.9, 1.1, rnd() * 1.6);
+            addBoxTo('column', undefined, x, 0, z, 1.2, 0.45, 1.2);
+          } else if (k === 4) addLampPost(x, z);
+          else addBoxTo('sign', undefined, x, 0, z, 2.4, 1.6, 0.18, rnd() * 3);
+        });
+        scatterBand(28, 0.32, 0.86, 4, (x, z) => addOuterTree(x, z, 5 + rnd() * 5));
+      } else if (decor === 'park') {
+        scatterBand(112, 0.2, 0.85, 5, (x, z, i) => {
+          const k = i % 8;
+          if (k < 5) addOuterTree(x, z, 7 + rnd() * 7);
+          else if (k === 5) addBushCluster(x, z, 3 + rnd() * 2);
+          else if (k === 6) addRockCluster(x, z, 0.8 + rnd() * 1.1, i);
+          else addLampPost(x, z);
+        });
+        scatterBand(28, 0.24, 0.82, 3, (x, z, i) => {
+          if (i % 2 === 0) {
+            addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.7, i * 0.4);
+            addBoxTo('column', undefined, x - 0.8, 0, z, 0.18, 0.45, 0.5);
+            addBoxTo('column', undefined, x + 0.8, 0, z, 0.18, 0.45, 0.5);
+          } else {
+            addBoxTo('furniture', '#8b6b47', x, 0.74, z, 2.4, 0.1, 1.2);
+            for (const sx of [-1, 1]) addBoxTo('column', undefined, x + sx * 0.85, 0, z, 0.12, 0.74, 0.8);
+          }
+        });
+        if (mapRender.water?.kind === 'pond' && terrain) {
+          const { x, z } = mapRender.water;
+          const y = (terrain.waterAt(x, z) ?? 0) + 0.05;
+          for (const [ox, oz, boatYaw] of [
+            [-4, 2, 0.5],
+            [5, -3, -0.8]
+          ] as [number, number, number][]) {
+            addBoxTo('furniture', '#7a5a38', x + ox, y, z + oz, 3.4, 0.35, 1.2, boatYaw);
+            addBoxTo('furniture', '#6b4f33', x + ox, y + 0.3, z + oz, 1.1, 0.22, 1.0, boatYaw);
+          }
+        }
+      } else if (decor === 'ruins') {
+        scatterBand(88, 0.24, 0.84, 6, (x, z, i) => {
+          const k = i % 6;
+          if (k === 0) addBoxTo('ruin-wall', undefined, x, 0, z, 5 + rnd() * 7, 1.6 + rnd() * 4, 1.4, rnd() * 3);
+          else if (k === 1) addCylTo('column', undefined, x, 0, z, 0.55, 2 + rnd() * 4.5, 8);
+          else if (k === 2) addRockCluster(x, z, 1 + rnd() * 1.6, i);
+          else if (k === 3) addOuterTree(x, z, 4 + rnd() * 5);
+          else if (k === 4) {
+            addBoxTo('ruin-wall', undefined, x, 0, z, 0.6, 3 + rnd() * 3, 0.6, 0);
+            addBoxTo('ruin-wall', undefined, x + 4, 0, z, 0.6, 3 + rnd() * 3, 0.6, 0);
+            addBoxTo('ruin-wall', undefined, x + 2, 3.2 + rnd(), z, 5.2, 0.7, 0.8, 0);
+          } else addBushCluster(x, z, 3 + rnd() * 2);
+        });
+      } else if (decor === 'airfield') {
+        scatterBand(82, 0.26, 0.85, 8, (x, z, i) => {
+          const k = i % 7;
+          if (k < 2) {
+            addGableBuilding(
+              rnd() > 0.45 ? 'chalet' : 'barn',
+              x,
+              z,
+              8 + rnd() * 4,
+              6 + rnd() * 3,
+              5 + rnd() * 3,
+              rnd() * 360
+            );
+          } else if (k < 4) addOuterTree(x, z, 5 + rnd() * 5);
+          else if (k === 4) addSiloVisual(x, z, 1.8 + rnd() * 0.8, 8 + rnd() * 3);
+          else if (k === 5) {
+            for (let b = 0; b < 3; b++) {
+              addCylTo('backdrop-hay', '#c9ad5e', x + b * 2.6, 0, z + (b % 2) * 1.6, 1.15, 1.35, 10);
+            }
+            addFenceRunVisual(x, z + 4.5, 8, 0);
+          } else addRockCluster(x, z, 1 + rnd() * 1.4, i);
+        }, 0.25);
+        scatterBand(18, 0.28, 0.85, 18, (x, z, i) => {
+          const w = 18 + rnd() * 10;
+          const d = 12 + rnd() * 8;
+          const yaw = rnd() * 180;
+          if (!canPlaceField(x, z, w, d, yaw, 0.14)) return false;
+          addFieldPatch(x, z, w, d, yaw, cropFields[i % 2][0], cropFields[i % 2][1]);
+        }, 0.14);
+      } else if (decor === 'desert') {
+        scatterBand(92, 0.26, 0.85, 8, (x, z, i) => {
+          const k = i % 7;
+          if (k === 0) addBoxTo('rock', undefined, x, 0, z, 14 + rnd() * 22, 8 + rnd() * 20, 12 + rnd() * 18, rnd() * 3);
+          else if (k === 1) addCylTo('rock', undefined, x, 0, z, 4 + rnd() * 7, 8 + rnd() * 16, 8);
+          else if (k === 2) {
+            const h = 5 + rnd() * 5;
+            addCylTo('backdrop-cactus', '#5d7a4a', x, 0, z, 0.6, h, 8);
+            addCylTo('backdrop-cactus', '#5d7a4a', x + 1.1, h * 0.35, z, 0.38, h * 0.4, 6);
+            addCylTo('backdrop-cactus', '#5d7a4a', x - 1.0, h * 0.45, z, 0.34, h * 0.32, 6);
+          } else if (k === 3) addAdobeBuilding(x, z, 8 + rnd() * 4, 7 + rnd() * 3, 4 + rnd() * 2, rnd() * 360);
+          else if (k === 4) addRockCluster(x, z, 1.2 + rnd() * 2, i);
+          else if (k === 5) addOuterTree(x, z, 4 + rnd() * 3);
+          else addFenceRunVisual(x, z, 7, rnd() * 180);
+        });
+      } else if (decor === 'village') {
+        scatterBand(90, 0.25, 0.85, 8, (x, z, i) => {
+          const k = i % 7;
+          if (k === 0 || k === 1) {
+            addGableBuilding(
+              rnd() > 0.28 ? 'village-house' : 'barn',
+              x,
+              z,
+              8 + rnd() * 4,
+              6 + rnd() * 3,
+              4.5 + rnd() * 2.5,
+              rnd() * 360
+            );
+          } else if (k === 2) addOuterTree(x, z, 5 + rnd() * 6);
+          else if (k === 3) addBushCluster(x, z, 3 + rnd() * 2);
+          else if (k === 4) addCarVisual(x, z, (i * 0.7) % Math.PI, carColors[i % carColors.length]);
+          else if (k === 5) addFenceRunVisual(x, z, 8, rnd() * 180);
+          else {
+            for (let b = 0; b < 3; b++) {
+              addCylTo('backdrop-hay', '#c9ad5e', x + b * 2.6, 0, z + (b % 2) * 1.6, 1.15, 1.35, 10);
+            }
+          }
+        }, 0.3);
+        scatterBand(48, 0.28, 0.86, 4, (x, z) => addOuterTree(x, z, 5 + rnd() * 4));
+        scatterBand(16, 0.28, 0.85, 18, (x, z, i) => {
+          const w = 18 + rnd() * 10;
+          const d = 12 + rnd() * 8;
+          const yaw = rnd() * 180;
+          if (!canPlaceField(x, z, w, d, yaw, 0.14)) return false;
+          addFieldPatch(x, z, w, d, yaw, cropFields[i % 2][0], cropFields[i % 2][1]);
+        }, 0.14);
+      } else {
+        scatterBand(40, 0.25, 0.85, 4, (x, z) => addOuterTree(x, z, 5 + rnd() * 5));
+      }
+    }
+
+    // Interior pockets and landmark clusters fill the gaps between race corridors.
+    if (!this.map.render.indoor && !this.map.planeOnly) {
+      if (decor === 'industrial' || decor === 'warehouse' || decor === 'harbor') {
+        scatterArea(100, 3, (x, z, i) => {
+          const k = i % 9;
+          if (k === 0) {
+            if (!canPlaceDecor(x, z, 7, 0.55)) return false;
+            addContainerStack(x, z, i + 1);
+          } else if (k === 1) {
+            addCrateStack(x, z, i + 3);
+          } else if (k === 2) {
+            addBarrelCluster(x, z, i);
+          } else if (k === 3) {
+            addYardClutter(x, z, i);
+          } else if (k === 4) {
+            if (!canPlaceDecor(x, z, 5, 0.55)) return false;
+            addTrailerVisual(x, z, rnd() * 6.28);
+          } else if (k === 5) {
+            addCarVisual(x, z, rnd() * 6.28, decorCarColors[i % decorCarColors.length]);
+          } else if (k === 6) {
+            addLampPost(x, z);
+          } else if (k === 7) {
+            if (!canPlaceDecor(x, z, 6, 0.55)) return false;
+            const length = 6 + rnd() * 6;
+            for (let p = 0; p < 3; p++) {
+              addCylTo('pipe-rack', '#5b666b', x, 0.5 + p * 1.15, z, 0.28, length, 8);
+            }
+            for (const side of [-1, 1]) {
+              addBoxTo('pipe-support', '#4a5358', x + side * 2.6, 0, z, 0.3, 3.0, 0.3);
+            }
+          } else {
+            addBoxTo(
+              'container',
+              decorContainerColors[i % decorContainerColors.length],
+              x,
+              0.5,
+              z,
+              3.2 + rnd() * 2.4,
+              2.1,
+              1.8 + rnd() * 1.2,
+              i * 0.7
+            );
+          }
+        });
+        scatterArea(14, 15, (x, z, i) => {
+          if (i % 3 === 0) addCraneVisual(x, z, rnd() * 360, 22 + rnd() * 10);
+          else if (i % 3 === 1) addWaterTowerVisual(x, z, 12 + rnd() * 8);
+          else addWatchtowerVisual(x, z, 8 + rnd() * 4);
+        });
+      } else if (decor === 'city' || decor === 'parking') {
+        scatterArea(96, 3, (x, z, i) => {
+          const k = i % 8;
+          if (k === 0) addCarVisual(x, z, rnd() * 6.28, decorCarColors[i % decorCarColors.length]);
+          else if (k === 1) addOuterTree(x, z, 5 + rnd() * 5);
+          else if (k === 2) {
+            addBoxTo('hedge', undefined, x, 0, z, 3 + rnd() * 3, 0.85, 1.1, rnd() * 1.6);
+            addBoxTo('column', undefined, x, 0, z, 2.2, 0.05, 0.9);
+          } else if (k === 3) addLampPost(x, z);
+          else if (k === 4) {
+            addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.8, rnd() * 3);
+            addBoxTo('column', undefined, x - 0.8, 0, z, 0.16, 0.45, 0.5);
+            addBoxTo('column', undefined, x + 0.8, 0, z, 0.16, 0.45, 0.5);
+          } else if (k === 5) {
+            if (!canPlaceDecor(x, z, 8, 0.55)) return false;
+            addBillboardVisual(x, z, rnd() * 180);
+          } else if (k === 6) {
+            addBoxTo('furniture', '#8b6b47', x, 0, z, 2.4, 2.2, 2.2, rnd() * 3);
+            addBoxTo('glass', undefined, x, 1.4, z, 2.0, 0.9, 2.0);
+          } else {
+            addBoxTo('city-building', undefined, x, 0, z, 4 + rnd() * 4, 4 + rnd() * 5, 4 + rnd() * 4, rnd());
+          }
+        });
+        scatterArea(30, 14, (x, z, i) => {
+          if (i % 5 === 0) {
+            addBillboardVisual(x, z, rnd() * 180);
+          } else if (i % 5 === 1) {
+            addWaterTowerVisual(x, z, 10 + rnd() * 5);
+          } else {
+            const w = 9 + rnd() * 6;
+            const d = 9 + rnd() * 5;
+            const h = 10 + rnd() * 30;
+            addBoxTo('city-building', undefined, x, 0, z, w, h, d, rnd() * 0.8);
+            addBoxTo('column', undefined, x, h, z, 1.1, 2 + rnd() * 4, 1.1);
+            addBoxTo('column', undefined, x + w * 0.16, h, z - d * 0.12, w * 0.28, 0.9, d * 0.25);
+          }
+        });
+      } else if (decor === 'park') {
+        scatterArea(130, 3, (x, z, i) => {
+          const k = i % 10;
+          if (k < 4) addOuterTree(x, z, 5 + rnd() * 6);
+          else if (k < 6) addBushCluster(x, z, 2.4 + rnd() * 2);
+          else if (k === 6) addRockCluster(x, z, 0.9 + rnd() * 1.2, i);
+          else if (k === 7) {
+            addBoxTo('furniture', '#6d5a42', x, 0, z, 2.2, 0.45, 0.7, rnd() * 3);
+            addBoxTo('column', undefined, x - 0.8, 0, z, 0.16, 0.45, 0.5);
+            addBoxTo('column', undefined, x + 0.8, 0, z, 0.16, 0.45, 0.5);
+          } else if (k === 8) addPicnicTableVisual(x, z, rnd() * 180);
+          else addLampPost(x, z);
+        });
+        scatterArea(5, 8, (x, z, i) => {
+          if (i === 0) addFountainVisual(x, z, 3.2 + rnd() * 0.8);
+          else addWatchtowerVisual(x, z, 7 + rnd() * 2);
+        });
+      } else if (decor === 'ruins') {
+        scatterArea(108, 3, (x, z, i) => {
+          const k = i % 8;
+          if (k === 0) {
+            if (!canPlaceDecor(x, z, 7, 0.55)) return false;
+            addBoxTo('ruin-wall', undefined, x, 0, z, 5 + rnd() * 6, 1.8 + rnd() * 4, 1.4, rnd() * 3);
+          } else if (k === 1) addCylTo('column', undefined, x, 0, z, 0.55 + rnd() * 0.3, 2 + rnd() * 4.5, 8);
+          else if (k === 2) addRockCluster(x, z, 1 + rnd() * 1.8, i);
+          else if (k === 3) addOuterTree(x, z, 4 + rnd() * 5);
+          else if (k === 4) addBushCluster(x, z, 2.4 + rnd() * 2);
+          else if (k === 5) addPicnicTableVisual(x, z, rnd() * 180);
+          else if (k === 6) {
+            addBoxTo('ruin-wall', undefined, x, 0, z, 0.7, 3 + rnd() * 3, 0.7);
+            addBoxTo('ruin-wall', undefined, x + 4, 0, z, 0.7, 3 + rnd() * 3, 0.7);
+            addBoxTo('ruin-wall', undefined, x + 2, 3 + rnd(), z, 5.2, 0.7, 0.8);
+          } else addLampPost(x, z);
+        });
+        scatterArea(14, 11, (x, z, i) => {
+          const rot = rnd() * 3;
+          addBoxTo('ruin-wall', undefined, x, 0, z, 0.8, 4 + rnd() * 3, 0.8, rot);
+          addBoxTo('ruin-wall', undefined, x + Math.cos(rot) * 5, 0, z + Math.sin(rot) * 5, 0.8, 4 + rnd() * 3, 0.8, rot);
+          addBoxTo('ruin-wall', undefined, x + Math.cos(rot) * 2.5, 4.2 + (i % 3), z + Math.sin(rot) * 2.5, 6.2, 0.75, 0.8, rot);
+        });
+      } else if (decor === 'airfield') {
+        scatterArea(104, 4, (x, z, i) => {
+          const k = i % 9;
+          if (k < 2) addOuterTree(x, z, 5 + rnd() * 6);
+          else if (k === 2) addHayBalesVisual(x, z, i);
+          else if (k === 3) {
+            if (!canPlaceDecor(x, z, 5, 0.55)) return false;
+            addFenceRunVisual(x, z, 6 + rnd() * 4, rnd() * 180);
+          } else if (k === 4) addRockCluster(x, z, 1 + rnd() * 1.3, i);
+          else if (k === 5) addBushCluster(x, z, 2.4 + rnd() * 2);
+          else if (k === 6) addCarVisual(x, z, rnd() * 6.28, decorCarColors[i % decorCarColors.length]);
+          else if (k === 7) addPicnicTableVisual(x, z, rnd() * 180);
+          else addLampPost(x, z);
+        });
+        scatterArea(22, 14, (x, z, i) => {
+          const rot = rnd() * 180;
+          if (i % 4 === 0) {
+            addGableBuilding('barn', x, z, 9 + rnd() * 4, 7 + rnd() * 3, 5 + rnd() * 2, rot);
+          } else if (i % 4 === 1) {
+            addGableBuilding('village-house', x, z, 8 + rnd() * 3, 6 + rnd() * 2.5, 4.5 + rnd() * 2, rot);
+          } else if (i % 4 === 2) {
+            addSiloVisual(x, z, 1.8 + rnd() * 0.7, 8 + rnd() * 3);
+          } else if (i % 3 === 0) addWatchtowerVisual(x, z, 8 + rnd() * 3);
+          else addWaterTowerVisual(x, z, 10 + rnd() * 6);
+        });
+        scatterArea(18, 18, (x, z, i) => {
+          const w = 18 + rnd() * 10;
+          const d = 12 + rnd() * 8;
+          const yaw = rnd() * 180;
+          if (!canPlaceField(x, z, w, d, yaw, 0.16)) return false;
+          addFieldPatch(x, z, w, d, yaw, cropFields[i % 2][0], cropFields[i % 2][1]);
+        }, 0.16);
+      } else if (decor === 'desert') {
+        scatterArea(116, 3, (x, z, i) => {
+          const k = i % 9;
+          if (k < 3) {
+            const h = 4 + rnd() * 5;
+            addCylTo('backdrop-cactus', '#5d7a4a', x, 0, z, 0.55, h, 8);
+            addCylTo('backdrop-cactus', '#5d7a4a', x + 1.0, h * 0.35, z, 0.35, h * 0.38, 6);
+            addCylTo('backdrop-cactus', '#5d7a4a', x - 0.9, h * 0.45, z, 0.32, h * 0.32, 6);
+          } else if (k < 5) addRockCluster(x, z, 1.2 + rnd() * 2.2, i);
+          else if (k === 5) addOuterTree(x, z, 4 + rnd() * 3);
+          else if (k === 6) {
+            if (!canPlaceDecor(x, z, 5, 0.55)) return false;
+            addFenceRunVisual(x, z, 6 + rnd() * 4, rnd() * 180);
+          } else if (k === 7) addPicnicTableVisual(x, z, rnd() * 180);
+          else addBoxTo('furniture', '#a9744e', x, 0, z, 2 + rnd() * 2, 1.2, 2 + rnd() * 2, rnd() * 3);
+        });
+        scatterArea(20, 14, (x, z, i) => {
+          if (i % 4 === 0) addAdobeBuilding(x, z, 8 + rnd() * 4, 7 + rnd() * 3, 4 + rnd() * 2, rnd() * 360);
+          else if (i % 4 === 1) addWatchtowerVisual(x, z, 8 + rnd() * 4);
+          else if (i % 4 === 2) addWaterTowerVisual(x, z, 9 + rnd() * 4);
+          else addBillboardVisual(x, z, rnd() * 180);
+        });
+      } else if (decor === 'village') {
+        scatterArea(104, 4, (x, z, i) => {
+          const k = i % 9;
+          if (k < 3) addOuterTree(x, z, 5 + rnd() * 5);
+          else if (k === 3) addBushCluster(x, z, 2.4 + rnd() * 2);
+          else if (k === 4) addCarVisual(x, z, rnd() * 6.28, decorCarColors[i % decorCarColors.length]);
+          else if (k === 5) {
+            if (!canPlaceDecor(x, z, 5, 0.55)) return false;
+            addFenceRunVisual(x, z, 6 + rnd() * 4, rnd() * 180);
+          } else if (k === 6) addHayBalesVisual(x, z, i);
+          else if (k === 7) addPicnicTableVisual(x, z, rnd() * 180);
+          else addLampPost(x, z);
+        });
+        scatterArea(28, 14, (x, z, i) => {
+          const rot = rnd() * 180;
+          if (i % 5 === 0) addGableBuilding('barn', x, z, 10 + rnd() * 4, 7 + rnd() * 3, 5 + rnd() * 2, rot);
+          else if (i % 5 === 1 || i % 5 === 2) {
+            addGableBuilding('village-house', x, z, 8 + rnd() * 3, 6 + rnd() * 2.5, 4.5 + rnd() * 2, rot);
+          } else if (i % 5 === 3) addSiloVisual(x, z, 1.8 + rnd() * 0.7, 8 + rnd() * 3);
+          else if (i % 2 === 0) addWatchtowerVisual(x, z, 8 + rnd() * 3);
+          else addWaterTowerVisual(x, z, 10 + rnd() * 6);
+        });
+        scatterArea(22, 18, (x, z, i) => {
+          const w = 18 + rnd() * 10;
+          const d = 12 + rnd() * 8;
+          const yaw = rnd() * 180;
+          if (!canPlaceField(x, z, w, d, yaw, 0.16)) return false;
+          addFieldPatch(x, z, w, d, yaw, cropFields[i % 2][0], cropFields[i % 2][1]);
+        }, 0.16);
+      }
+    }
+
+    // Plane maps: fill the whole landscape with forests, rocks, fields and farmsteads.
+    if (this.map.planeOnly && planeLayout && !this.map.render.indoor) {
+      const isCanyon = decor === 'canyon-coast';
+      const isRiver = decor === 'riverlands';
+      const isGranite = decor === 'granite-ridge';
+      const treeSurfaceOk = (x: number, z: number): boolean => {
+        if (!terrain) return true;
+        const surface = terrain.surfaceAt(x, z);
+        if (isCanyon) return surface === 'sand' || surface === 'canyon';
+        if (isGranite) return (surface === 'forest' || surface === 'grass') && terrain.heightAt(x, z) < 900;
+        return surface === 'forest' || surface === 'grass' || surface === 'farm';
+      };
+      scatterArea(isCanyon ? 160 : 300, 3, (x, z) => {
+        if (!treeSurfaceOk(x, z)) return false;
+        if (isCanyon) addOuterTree(x, z, 3 + rnd() * 4);
+        else addOuterTree(x, z, 9 + rnd() * 12);
+      }, 0.55);
+      scatterArea(isCanyon ? 120 : 110, 4, (x, z, i) => {
+        if (isCanyon) {
+          const scale = 1.6 + rnd() * 3.4;
+          if (i % 3 === 0) {
+            addBoxTo('rock', undefined, x, 0, z, 5 * scale, 3.6 * scale, 4.2 * scale, rnd() * 3);
+          } else if (i % 3 === 1) {
+            addCylTo('rock', undefined, x, 0, z, 2.2 * scale, 3.4 * scale, 8);
+          } else {
+            addConeTo('rock', undefined, x, z, 2.8 * scale, 3.8 * scale, 7);
+          }
+        } else {
+          addRockCluster(x, z, 1 + rnd() * 2.4, i);
+        }
+      }, 0.85);
+      scatterArea(isCanyon ? 100 : 85, 3, (x, z) => {
+        if (isCanyon) {
+          if (rnd() < 0.55) {
+            const h = 4 + rnd() * 6;
+            addCylTo('backdrop-cactus', '#5d7a4a', x, 0, z, 0.55, h, 8);
+            addCylTo('backdrop-cactus', '#5d7a4a', x + 1.0, h * 0.35, z, 0.34, h * 0.38, 6);
+            addCylTo('backdrop-cactus', '#5d7a4a', x - 0.9, h * 0.45, z, 0.3, h * 0.3, 6);
+          } else {
+            addOuterTree(x, z, 2.5 + rnd() * 3);
+          }
+        } else {
+          addBushCluster(x, z, 2 + rnd() * 2.2);
+        }
+      }, 0.5);
+      if (!isCanyon) {
+        scatterArea(24, 4, (x, z, i) => {
+          if (terrain) {
+            const surface = terrain.surfaceAt(x, z);
+            if (surface !== 'grass' && surface !== 'farm') return false;
+          }
+          const w = 28 + rnd() * 34;
+          const d = 18 + rnd() * 22;
+          const yaw = rnd() * 180;
+          if (!canPlaceField(x, z, w, d, yaw, 0.09)) return false;
+          const field = cropFields[i % cropFields.length];
+          addFieldPatch(x, z, w, d, yaw, field[0], field[1]);
+          const col = { x, z, yaw };
+          for (const [lx, lz] of [
+            [w / 2 - 3, -d / 2 + 3],
+            [-w / 2 + 3, d / 2 - 3]
+          ] as [number, number][]) {
+            const p = localPoint(col, lx, lz);
+            addCylTo('backdrop-hay', '#c9ad5e', p.x, 0.1, p.z, 1.1, 1.3, 10);
+          }
+          return true;
+        }, 0.1);
+      }
+      scatterArea(isCanyon ? 14 : 18, 26, (x, z, i) => {
+        const yaw = rnd() * 360;
+        const col = { x, z, yaw };
+        if (isCanyon) {
+          const p = localPoint(col, 9, 2);
+          if (!canPlaceDecor(p.x, p.z, 3, 0.3)) return false;
+          addAdobeBuilding(x, z, 8 + rnd() * 4, 7 + rnd() * 3, 4 + rnd() * 1.8, yaw);
+          addAdobeBuilding(p.x, p.z, 6.5 + rnd() * 2.5, 5.5 + rnd() * 2, 3.5 + rnd() * 1.4, yaw + 90);
+          const cacti = localPoint(col, 0, -9);
+          for (let k = 0; k < 3; k++) {
+            addCylTo('backdrop-cactus', '#5d7a4a', cacti.x + k * 2.4, 0, cacti.z + (k % 2) * 1.4, 0.45, 3.5 + rnd() * 2.5, 6);
+          }
+          const fencePt = localPoint(col, -10, -8);
+          addFenceRunVisual(fencePt.x, fencePt.z, 12, yaw + 90);
+          return true;
+        }
+        const p1 = localPoint(col, 14, 1);
+        const p2 = localPoint(col, -11, 10);
+        const p3 = localPoint(col, 2, -11);
+        if (
+          !canPlaceDecor(p1.x, p1.z, 3, 0.28) ||
+          !canPlaceDecor(p2.x, p2.z, 3, 0.28) ||
+          !canPlaceDecor(p3.x, p3.z, 3, 0.28)
+        ) {
+          return false;
+        }
+        addGableBuilding(
+          isGranite ? (i % 2 === 0 ? 'chalet' : 'barn') : 'village-house',
+          x,
+          z,
+          9 + rnd() * 4,
+          7 + rnd() * 3,
+          5 + rnd() * 2.5,
+          yaw
+        );
+        addGableBuilding('barn', p1.x, p1.z, 12 + rnd() * 4, 9 + rnd() * 3, 6 + rnd() * 2, yaw + 90);
+        addSiloVisual(p2.x, p2.z, 2 + rnd() * 0.6, 8 + rnd() * 3);
+        addOuterTree(p3.x, p3.z, 8 + rnd() * 6);
+        for (let k = 0; k < 3; k++) {
+          const h = localPoint(col, -2 + k * 2.7, -10);
+          addCylTo('backdrop-hay', '#c9ad5e', h.x, 0, h.z, 1.1 + rnd() * 0.2, 1.3 + rnd() * 0.2, 10);
+        }
+        const fenceStart = localPoint(col, -6, -14);
+        addFenceRunVisual(fenceStart.x, fenceStart.z, 14, yaw);
+        const extra = localPoint(col, 5, 12);
+        if (canPlaceDecor(extra.x, extra.z, 2, 0.3)) {
+          if (isGranite) addGableBuilding('chalet', extra.x, extra.z, 7 + rnd() * 3, 6 + rnd() * 2, 4.5 + rnd() * 1.5, yaw + 30);
+          else if (isRiver) addGableBuilding('barn', extra.x, extra.z, 9 + rnd() * 3, 7 + rnd() * 2, 5 + rnd() * 1.5, yaw + 30);
+          else addOuterTree(extra.x, extra.z, 9 + rnd() * 8);
+        }
+        return true;
+      }, 0.16);
+
+      groundDecor = true;
+      for (const village of planeLayout.villages) {
+        const target = village.style === 'adobe' ? 8 : 10;
+        let extraPlaced = 0;
+        let attempts = 0;
+        while (extraPlaced < target && attempts < target * 8) {
+          attempts++;
+          const angle = rnd() * Math.PI * 2;
+          const radial = village.radius * (1.18 + rnd() * 0.55);
+          const x = village.x + Math.cos(angle) * radial;
+          const z = village.z + Math.sin(angle) * radial;
+          if (!canPlaceDecor(x, z, 6, 0.28)) continue;
+          const yaw = rnd() * 360;
+          if (village.style === 'adobe') {
+            addAdobeBuilding(x, z, 7 + rnd() * 4, 6 + rnd() * 3, 3.5 + rnd() * 2, yaw);
+          } else if (village.style === 'farm') {
+            if (extraPlaced % 3 === 0) addGableBuilding('barn', x, z, 10 + rnd() * 4, 8 + rnd() * 3, 5 + rnd() * 2, yaw);
+            else if (extraPlaced % 3 === 1) addGableBuilding('village-house', x, z, 8 + rnd() * 3, 6 + rnd() * 2.5, 4.5 + rnd() * 2, yaw);
+            else addSiloVisual(x, z, 1.8 + rnd() * 0.6, 8 + rnd() * 3);
+          } else {
+            addGableBuilding(rnd() > 0.35 ? 'chalet' : 'barn', x, z, 8 + rnd() * 4, 6 + rnd() * 3, 5 + rnd() * 2.5, yaw);
+          }
+          extraPlaced++;
+        }
+      }
+      scatterArea(32, 6, (x, z, i) => {
+        if (isCanyon) {
+          const k = i % 6;
+          if (k === 0) {
+            addAdobeBuilding(x, z, 8 + rnd() * 4, 7 + rnd() * 3, 4 + rnd() * 2, rnd() * 360);
+            for (let c = 0; c < 3; c++) {
+              const h = 4 + rnd() * 4;
+              const cx = x + (c - 1) * 5.2;
+              const cz = z + (c % 2) * 3.2;
+              if (canPlaceDecor(cx, cz, 2, 0.35)) {
+                addCylTo('backdrop-cactus', '#5d7a4a', cx, 0, cz, 0.5, h, 8);
+                addCylTo('backdrop-cactus', '#5d7a4a', cx + 0.9, h * 0.35, cz, 0.32, h * 0.35, 6);
+              }
+            }
+          } else if (k === 1) addFenceRunVisual(x, z, 10, rnd() * 180);
+          else if (k === 2) addRockCluster(x, z, 2 + rnd() * 3, i);
+          else if (k === 3) addWatchtowerVisual(x, z, 8 + rnd() * 4);
+          else if (k === 4) addBillboardVisual(x, z, rnd() * 180);
+          else {
+            const building = localPoint({ x, z, yaw: rnd() * 360 }, 8, 0);
+            if (!canPlaceDecor(building.x, building.z, 3, 0.35)) return false;
+            const yaw = rnd() * 360;
+            if (i % 3 === 0) addGableBuilding('village-house', x, z, 8 + rnd() * 3, 6 + rnd() * 2, 4.2 + rnd() * 1.5, yaw);
+            else if (i % 3 === 1) addAdobeBuilding(x, z, 7 + rnd() * 3, 6 + rnd() * 2, 3.8 + rnd() * 1.5, yaw);
+            else addGableBuilding('barn', x, z, 9 + rnd() * 3, 7 + rnd() * 2, 4.8 + rnd() * 1.5, yaw);
+          }
+        } else {
+          const k = i % 7;
+          if (k === 0) addWatchtowerVisual(x, z, 8 + rnd() * 4);
+          else if (k === 1) addWaterTowerVisual(x, z, 11 + rnd() * 6);
+          else if (k === 2) {
+            const yaw = rnd() * 360;
+            addGableBuilding(
+              isRiver ? 'village-house' : isGranite ? 'chalet' : 'barn',
+              x,
+              z,
+              8 + rnd() * 4,
+              6 + rnd() * 3,
+              4.8 + rnd() * 2,
+              yaw
+            );
+          } else if (k === 3) addSiloVisual(x, z, 1.8 + rnd() * 0.7, 8 + rnd() * 3);
+          else if (k === 4) addTurbineVisual(x, z, 28 + rnd() * 14);
+          else if (k === 5) addHayBalesVisual(x, z, i);
+          else addFenceRunVisual(x, z, 8 + rnd() * 5, rnd() * 180);
+        }
+      }, 0.25);
+      groundDecor = false;
     }
 
     // Airstrip markings, runway lights and perimeter fencing on the big plane maps.

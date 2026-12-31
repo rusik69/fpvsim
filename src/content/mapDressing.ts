@@ -66,166 +66,166 @@ export const DETAIL_PLANS: Partial<Record<MapId, DressingPlan>> = {
     seed: 4101,
     keepout: { x: 75, z: 65 },
     kinds: {
-      warehouse: 2,
-      shed: 3,
-      container: 18,
-      crate: 24,
-      barrel: 16,
-      car: 6,
-      fence: 8,
-      tree: 12,
-      rock: 8,
-      pole: 10
+      warehouse: 3,
+      shed: 4,
+      container: 28,
+      crate: 36,
+      barrel: 24,
+      car: 10,
+      fence: 12,
+      tree: 20,
+      rock: 12,
+      pole: 14
     }
   },
   'harbor-terminal': {
     seed: 4202,
     keepout: { x: 70, z: 65 },
     kinds: {
-      warehouse: 2,
-      shed: 2,
-      crane: 2,
-      container: 20,
-      crate: 18,
-      barrel: 14,
-      car: 4,
-      fence: 6,
-      tree: 8,
-      rock: 5,
-      pole: 10
+      warehouse: 3,
+      shed: 3,
+      crane: 3,
+      container: 30,
+      crate: 28,
+      barrel: 22,
+      car: 8,
+      fence: 10,
+      tree: 14,
+      rock: 8,
+      pole: 14
     }
   },
   'metro-plaza': {
     seed: 4303,
     keepout: { x: 70, z: 65 },
     kinds: {
-      cityBlock: 8,
-      house: 4,
-      shed: 2,
-      crate: 16,
-      barrel: 10,
-      car: 10,
-      tree: 18,
-      hedge: 12,
-      pole: 14,
-      sign: 6
+      cityBlock: 12,
+      house: 6,
+      shed: 3,
+      crate: 24,
+      barrel: 16,
+      car: 18,
+      tree: 30,
+      hedge: 20,
+      pole: 20,
+      sign: 10
     }
   },
   'cedar-park': {
     seed: 4404,
     keepout: { x: 70, z: 60 },
     kinds: {
-      pavilion: 4,
-      shed: 2,
-      crate: 8,
-      barrel: 6,
-      car: 4,
-      fence: 8,
-      tree: 80,
-      rock: 14,
-      pole: 8,
-      hedge: 12
+      pavilion: 6,
+      shed: 3,
+      crate: 12,
+      barrel: 10,
+      car: 6,
+      fence: 12,
+      tree: 120,
+      rock: 24,
+      pole: 12,
+      hedge: 20
     }
   },
   'freight-depot': {
     seed: 4505,
     keepout: { x: 85, z: 110 },
     kinds: {
-      warehouse: 3,
-      shed: 3,
-      container: 24,
-      crate: 24,
-      barrel: 14,
-      car: 6,
-      fence: 10,
-      tree: 12,
-      rock: 5,
-      pole: 10
+      warehouse: 4,
+      shed: 4,
+      container: 36,
+      crate: 36,
+      barrel: 22,
+      car: 10,
+      fence: 14,
+      tree: 20,
+      rock: 8,
+      pole: 14
     }
   },
   'parking-deck': {
     seed: 4606,
     keepout: { x: 70, z: 65 },
     kinds: {
-      shed: 2,
-      cityBlock: 3,
+      shed: 3,
+      cityBlock: 4,
       pavilion: 2,
-      container: 8,
-      crate: 14,
-      barrel: 10,
-      car: 14,
-      fence: 8,
-      tree: 12,
-      rock: 5,
-      pole: 8
+      container: 12,
+      crate: 20,
+      barrel: 14,
+      car: 24,
+      fence: 12,
+      tree: 20,
+      rock: 8,
+      pole: 12
     }
   },
   'ruin-works': {
     seed: 4707,
     keepout: { x: 70, z: 60 },
     kinds: {
-      ruinShell: 4,
+      ruinShell: 6,
       warehouse: 2,
-      shed: 2,
-      crate: 14,
-      barrel: 10,
-      car: 4,
-      fence: 8,
-      tree: 16,
-      rock: 20,
-      pole: 6
+      shed: 3,
+      crate: 20,
+      barrel: 14,
+      car: 6,
+      fence: 12,
+      tree: 26,
+      rock: 32,
+      pole: 10
     }
   },
   'alpine-valley': {
     seed: 4808,
     keepout: { x: 370, z: 290 },
     kinds: {
-      chalet: 10,
-      barn: 5,
-      shed: 3,
-      silo: 4,
-      fence: 12,
-      crate: 12,
-      barrel: 8,
-      car: 4,
-      tree: 90,
-      rock: 24,
-      pole: 8
+      chalet: 16,
+      barn: 8,
+      shed: 5,
+      silo: 7,
+      fence: 20,
+      crate: 18,
+      barrel: 12,
+      car: 8,
+      tree: 150,
+      rock: 40,
+      pole: 14
     }
   },
   'desert-mesa': {
     seed: 4909,
     keepout: { x: 370, z: 330 },
     kinds: {
-      adobe: 8,
-      ruinShell: 4,
-      shed: 2,
-      waterTower: 2,
-      fence: 8,
-      crate: 10,
-      barrel: 8,
-      car: 4,
-      rock: 40,
-      pole: 6,
-      sign: 4
+      adobe: 14,
+      ruinShell: 6,
+      shed: 3,
+      waterTower: 3,
+      fence: 12,
+      crate: 16,
+      barrel: 12,
+      car: 6,
+      rock: 64,
+      pole: 10,
+      sign: 8
     }
   },
   'suburb-village': {
     seed: 5010,
     keepout: { x: 250, z: 200 },
     kinds: {
-      house: 20,
-      barn: 3,
-      shed: 4,
-      fence: 14,
-      crate: 8,
-      barrel: 6,
-      car: 14,
-      tree: 80,
-      hedge: 24,
-      rock: 8,
-      pole: 10,
-      sign: 4
+      house: 34,
+      barn: 5,
+      shed: 6,
+      fence: 22,
+      crate: 12,
+      barrel: 10,
+      car: 22,
+      tree: 140,
+      hedge: 40,
+      rock: 14,
+      pole: 16,
+      sign: 8
     }
   }
 };
@@ -360,7 +360,7 @@ export function buildMapDressing(
     for (let attempt = 0; attempt < count * 80 && placed < count; attempt++) {
       const side = Math.floor(rng() * 4);
       const along = (rng() * 2 - 1) * 0.94;
-      const depth = 0.68 + rng() * 0.26;
+      const depth = 0.5 + rng() * 0.44;
       let x: number;
       let z: number;
       if (side === 0 || side === 1) {

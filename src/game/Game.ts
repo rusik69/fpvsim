@@ -1427,7 +1427,7 @@ export class Game {
     if (this.resultFrozen) {
       prompt = '';
     } else if (t.failsafe && this.run.armed) {
-      prompt = 'NO LINK — FAILSAFE';
+      prompt = t.returningHome ? 'NO LINK — RETURNING HOME' : 'NO LINK — FAILSAFE';
       tone = 'warning';
     } else if (this.hintMessage && this.run.simTime < this.hintUntil && !this.paused && !this.resultFrozen) {
       prompt = this.hintMessage;
@@ -1522,7 +1522,7 @@ export class Game {
       `link q=${t ? Math.round(t.linkQuality * 100) : '-'} obst=${t ? t.linkObstruction.toFixed(2) : '-'} hits=${t?.linkOccluderHits ?? 0} fail=${t?.failsafe ?? false} signal=${this.settings.video.signalMode ?? 'digital'} mode`,
       `WIND ${t ? t.windSpeedMps.toFixed(1) : '-'} m/s (${t ? Math.round(t.windDirDeg) : '-'}°) TURB ${t ? t.turbulenceMps.toFixed(1) : '-'}`,
       `SIGNAL ${this.settings.video.signalMode ?? 'digital'} · OBST ${t ? t.linkObstruction.toFixed(2) : '-'}`,
-      `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused} · failsafe ${t?.failsafe ?? false}`
+      `phase ${this.run?.phase ?? '-'} · armed ${this.run?.armed ?? false} · paused ${this.paused} · failsafe ${t?.failsafe ?? false} · rth ${t?.returningHome ?? false}`
     ];
     this.hud.setDebugText(lines.join('\n'), true);
   }

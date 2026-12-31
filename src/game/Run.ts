@@ -15,6 +15,7 @@ import { gateApertureCenterY, gateScale } from '../content/gates';
 import { clamp } from '../sim/math';
 import type { TerrainSampler } from '../sim/terrain';
 import { LinkModel, type LinkStatus } from '../sim/link';
+import { computeReturnHomeInput, type ReturnHomeContext } from '../sim/returnToHome';
 
 export type RunKind = 'free' | 'race' | 'school' | 'test';
 export type RacePhase = 'ready' | 'countdown' | 'running' | 'finished';
@@ -118,6 +119,7 @@ export interface Telemetry {
   linkOccluderHits: number;
   linkDistanceRatio: number;
   failsafe: boolean;
+  returningHome: boolean;
   windSpeedMps: number;
   windDirDeg: number;
   windX: number;
@@ -139,6 +141,8 @@ const GATE_CENTER_Y_OFFSET = 1.1;
 const COUNTDOWN_SECONDS = 3.0;
 const CRASH_FADE_SECONDS = 0.6;
 const ARM_THROTTLE_MAX = 0.05;
+export const LINK_RANGE_MULTIPLIER = 100;
+export const FAILSAFE_ENABLED = false;
 
 const ZERO_INPUT: SimInput = { throttle: 0, roll: 0, pitch: 0, yaw: 0, rawRoll: 0, rawPitch: 0, rawYaw: 0 };
 
@@ -227,6 +231,17 @@ export class Run {
   lessonCompleted = false;
   lessonTimeMs = 0;
   lessonLapMs: number | null = null;
+  private returningHome = false;
+  private readonly rthInput: SimInput = {
+    throttle: 0,
+    roll: 0,
+    pitch: 0,
+    yaw: 0,
+    rawRoll: 0,
+    rawPitch: 0,
+    rawYaw: 0
+  };
+  private readonly returnHomeContext: ReturnHomeContext;
   private collision: CollisionSweep | null;
   private previousBest: Pick<RecordEntry, 'bestTotalMs' | 'bestLapMs'> | null;
   private bounds: { x: number; z: number };
@@ -282,7 +297,14 @@ export class Run {
       this.lessonLockedMode = this.lessonRuntime.lesson.lockedMode ?? null;
     }
     this.spawn = spawn;
-    this.link = new LinkModel(this.drone.linkRangeM);
+    this.returnHomeContext = {
+      homeX: this.spawn.x,
+      homeZ: this.spawn.z,
+      homeGroundY: this.groundElevationAt(this.spawn.x, this.spawn.z),
+      groundAt: (x, z) => this.groundElevationAt(x, z),
+      powerScale: 1
+    };
+    this.link = new LinkModel(this.drone.linkRangeM * LINK_RANGE_MULTIPLIER);
     this.link.setHome(spawn.x, this.groundElevationAt(spawn.x, spawn.z), spawn.z);
     this.link.setOccluders(map.colliders);
     this.telemetry = {
@@ -333,6 +355,7 @@ export class Run {
       linkOccluderHits: 0,
       linkDistanceRatio: 0,
       failsafe: false,
+      returningHome: false,
       windSpeedMps: 0,
       windDirDeg: 0,
       windX: 0,
@@ -389,6 +412,7 @@ export class Run {
 
   private resetToSpawn(): void {
     const y = this.groundElevationAt(this.spawn.x, this.spawn.z) + this.drone.groundClearanceM;
+    this.returningHome = false;
     this.environmentSample.windX = 0;
     this.environmentSample.windY = 0;
     this.environmentSample.windZ = 0;
@@ -442,7 +466,7 @@ export class Run {
     }
     this.drone = spec;
     this.flight = newModel;
-    this.link.setRange(spec.linkRangeM);
+    this.link.setRange(spec.linkRangeM * LINK_RANGE_MULTIPLIER);
     this.link.update(0, s.position.x, s.position.y, s.position.z, this.terrain, true);
 
     const nextBattery = new BatteryModel(spec);
@@ -624,10 +648,22 @@ export class Run {
     const prevY = this.flight.state.position.y;
     const prevZ = this.flight.state.position.z;
     this.link.update(dt, prevX, prevY, prevZ, this.terrain);
-    const failsafe = this.link.state.status === 'lost';
-    const inputLocked = this.crashFadeRemaining > 0 || !this.armed || failsafe;
-    const effectiveInput = inputLocked ? ZERO_INPUT : input;
-    const effectiveMode = this.lessonLockedMode ?? mode;
+    const failsafe = FAILSAFE_ENABLED && this.link.state.status === 'lost';
+    const rthActive =
+      failsafe && this.armed && this.crashFadeRemaining <= 0 && !this.flight.state.grounded;
+    this.returningHome = rthActive;
+    let effectiveMode: FlightMode = this.lessonLockedMode ?? mode;
+    let effectiveInput: SimInput = input;
+    if (this.crashFadeRemaining > 0 || !this.armed) {
+      effectiveInput = ZERO_INPUT;
+    } else if (rthActive) {
+      this.returnHomeContext.powerScale = this.battery.powerScale;
+      computeReturnHomeInput(this.drone, this.flight, this.returnHomeContext, this.rthInput);
+      effectiveInput = this.rthInput;
+      effectiveMode = 'angle';
+    } else if (failsafe) {
+      effectiveInput = ZERO_INPUT;
+    }
     this.sampleEnvironment(prevX, prevY, prevZ);
 
     this.flight.step(
@@ -897,7 +933,8 @@ export class Run {
     t.linkObstruction = l.obstruction;
     t.linkOccluderHits = l.occluderHits;
     t.linkDistanceRatio = Math.min(1, l.distanceM / this.link.range);
-    t.failsafe = l.status === 'lost';
+    t.failsafe = FAILSAFE_ENABLED && l.status === 'lost';
+    t.returningHome = this.returningHome;
     const e = this.environmentSample;
     t.windX = e.windX;
     t.windY = e.windY;

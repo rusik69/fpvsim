@@ -57,7 +57,7 @@ User hardware is a **RadioMaster T8L** appearing in Chromium as `RadioMaster Joy
 
 ## Weather, signal and flight realism notes
 - Procedural textures/materials, terrain detail, clouds, weather presets/particles/lightning/fog and deterministic wind/turbulence are map-driven; quality presets scale texture size, terrain detail, cloud/weather density and signal target size. No external assets or runtime network requests.
-- `SignalPipeline` implements digital and NTSC modes (`settings.video.signalMode`). Digital/NTSC bursts are gated by signal degradation so strong links stay clean; weak/critical links add noise/dropouts, link loss triggers failsafe/video-loss, and F3 reports signal/link/wind/turbulence diagnostics.
+- `SignalPipeline` implements digital and NTSC modes (`settings.video.signalMode`). Digital/NTSC bursts are gated by signal degradation so strong links stay clean; weak/critical/lost links add noise/dropouts and HUD warnings. Automatic failsafe/return-to-home is currently disabled via `FAILSAFE_ENABLED = false` in `Run.ts`; F3 reports signal/link/wind/turbulence diagnostics.
 - Flight environment is sampled per fixed step from `WindField` and passed to both multirotor and wing models; wind-relative aerodynamics, Acro PI/inertia/coast, bank-turn coupling, wing coordination/adverse yaw, turbulence/thermals and stall buffet are covered by unit/stability tests.
 
 ## Deployment notes

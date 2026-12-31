@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LINK_LOST_QUALITY,
+  LINK_RECOVERY_QUALITY,
   LinkModel,
   segmentIntersectsBox,
   segmentIntersectsCylinder,
@@ -159,15 +161,40 @@ describe('LinkModel', () => {
     expect(link.state.quality).toBe(1);
     expect(link.state.status).toBe('strong');
   });
+
+  it('latches link loss until quality recovers above the hysteresis threshold', () => {
+    const link = new LinkModel(100);
+    link.setHome(0, 0, 0);
+    link.update(0, 0, 1.6, 0, null, true);
+    expect(link.state.status).toBe('strong');
+
+    link.update(0, 100, 1.6, 0, null, true);
+    expect(link.state.status).toBe('lost');
+    expect(link.state.quality).toBeLessThanOrEqual(LINK_LOST_QUALITY);
+
+    link.update(0, 99, 1.6, 0, null, true);
+    expect(link.state.quality).toBeGreaterThan(LINK_LOST_QUALITY);
+    expect(link.state.quality).toBeLessThan(LINK_RECOVERY_QUALITY);
+    expect(link.state.status).toBe('lost');
+
+    link.update(0, 96, 1.6, 0, null, true);
+    expect(link.state.quality).toBeGreaterThanOrEqual(LINK_RECOVERY_QUALITY);
+    expect(link.state.status).not.toBe('lost');
+
+    link.reset();
+    expect(link.state.status).toBe('strong');
+    expect(link.state.quality).toBe(1);
+  });
 });
 
 describe('Run link telemetry', () => {
   it('integrates link quality, maps, telemetry and aircraft swaps', () => {
     const run = new Run({ kind: 'free', mapId: 'foundry-yard', drone: getDefaultAircraftSpec() });
-    expect(run.link.range).toBe(260);
+    expect(run.link.range).toBe(26000);
     expect(run.telemetry.linkQuality).toBe(1);
     expect(run.telemetry.linkStatus).toBe('strong');
 
+    run.link.setRange(2600);
     run.armed = true;
     run.flight.state.position.x = 199.5;
     run.flight.state.position.z = 60;
@@ -175,8 +202,8 @@ describe('Run link telemetry', () => {
     for (let i = 0; i < 8; i++) run.step(FIXED_DT, IDLE, 'angle', DEFAULT_FLIGHT_TUNING);
     const t = run.telemetry;
     expect(t.linkDistanceM).toBeGreaterThan(180);
-    expect(t.linkQuality).toBeLessThan(0.2);
-    expect(t.linkStatus).toBe('critical');
+    expect(t.linkQuality).toBeLessThan(0.3);
+    expect(t.linkStatus).toBe('weak');
     expect(t.linkRssiDbm).toBeLessThan(-60);
     expect(t.linkLineOfSight).toBe(false);
 
@@ -186,9 +213,30 @@ describe('Run link telemetry', () => {
     const mojito = getAircraftSpec('tbs-mojito');
     expect(mojito.linkRangeM).toBe(2400);
     run.swapAircraft(mojito);
-    expect(run.link.range).toBe(2400);
+    expect(run.link.range).toBe(240000);
     expect(run.telemetry.linkStatus).toBe('strong');
     expect(run.telemetry.linkQuality).toBeGreaterThan(0.9);
+  });
+
+  it('scales Run link range hundredfold and keeps the Granite Ridge summit in range', () => {
+    const free = new Run({ kind: 'free', mapId: 'foundry-yard' });
+    expect(free.link.range).toBe(26000);
+
+    const chupito = getAircraftSpec('tbs-chupito');
+    const run = new Run({ kind: 'free', mapId: 'granite-ridge', drone: chupito });
+    expect(run.link.range).toBe(120000);
+    const terrain = getMapDef('granite-ridge').terrain;
+    expect(terrain).toBeTruthy();
+    if (!terrain) return;
+    const summitX = 250;
+    const summitZ = -950;
+    const summitY = terrain.groundAt(summitX, summitZ) + 30;
+    run.link.update(0, summitX, summitY, summitZ, terrain, true);
+    expect(run.link.state.status).not.toBe('lost');
+    expect(run.link.state.quality).toBeGreaterThan(LINK_LOST_QUALITY);
+
+    run.swapAircraft(getAircraftSpec('tbs-mojito'));
+    expect(run.link.range).toBe(240000);
   });
 
   it('reports obstacle telemetry through Run and prefers obstacle FPV warnings', () => {
@@ -207,40 +255,39 @@ describe('Run link telemetry', () => {
     expect(t.failsafe).toBe(false);
   });
 
-  it('ignores pilot input during link-loss failsafe and recovers when link returns', () => {
+  it('keeps pilot control enabled during link loss while failsafe is disabled', () => {
     const run = new Run({ kind: 'free', mapId: 'foundry-yard' });
     run.armed = true;
-    const full = { throttle: 1, roll: 0, pitch: 0, yaw: 0 };
-    run.flight.state.position.y = 8;
-    for (let i = 0; i < 30; i++) run.step(FIXED_DT, full, 'angle', DEFAULT_FLIGHT_TUNING);
+    const s = run.flight.state;
+    s.position.x = 120;
+    s.position.y = 80;
+    s.position.z = 0;
+    s.grounded = false;
+    run.link.setRange(100);
+    const pilot = { throttle: 1, roll: 1, pitch: 1, yaw: 0.5 };
+    run.step(FIXED_DT, pilot, 'angle', DEFAULT_FLIGHT_TUNING);
     expect(run.telemetry.failsafe).toBe(false);
-    expect(run.telemetry.throttle).toBe(1);
-    const spinUp = run.telemetry.motorAverage;
-    expect(spinUp).toBeGreaterThan(0.1);
-
-    run.link.setRange(1);
-    run.flight.state.position.x = 10;
-    run.flight.state.position.y = 8;
-    run.link.update(0, 10, 8, 0, null, true);
-    expect(run.link.state.status).toBe('lost');
-    run.step(FIXED_DT, full, 'angle', DEFAULT_FLIGHT_TUNING);
-    expect(run.telemetry.failsafe).toBe(true);
-    expect(run.telemetry.throttle).toBe(0);
+    expect(run.telemetry.returningHome).toBe(false);
     expect(run.telemetry.linkStatus).toBe('lost');
     expect(run.armed).toBe(true);
-    expect(run.phase).toBe('ready');
-    const spinAfter = run.telemetry.motorAverage;
-    expect(spinAfter).toBeLessThan(spinUp + 0.02);
-
-    run.link.setRange(260);
-    run.flight.state.position.x = 0;
-    run.flight.state.position.y = 8;
-    run.flight.state.position.z = 0;
-    for (let i = 0; i < 6; i++) run.step(FIXED_DT, full, 'angle', DEFAULT_FLIGHT_TUNING);
-    expect(run.telemetry.failsafe).toBe(false);
     expect(run.telemetry.throttle).toBe(1);
+    const startX = s.position.x;
+
+    for (let i = 0; i < 6; i++) run.step(FIXED_DT, pilot, 'angle', DEFAULT_FLIGHT_TUNING);
+    expect(run.telemetry.failsafe).toBe(false);
+    expect(run.telemetry.returningHome).toBe(false);
+    expect(s.position.x).toBeGreaterThan(startX);
+    expect(Number.isFinite(s.position.y)).toBe(true);
+
+    run.link.setRange(26000);
+    s.position.x = 0;
+    s.position.y = 8;
+    s.position.z = 0;
+    run.step(FIXED_DT, pilot, 'angle', DEFAULT_FLIGHT_TUNING);
     expect(run.telemetry.linkStatus).not.toBe('lost');
-    expect(run.armed).toBe(true);
+    expect(run.telemetry.failsafe).toBe(false);
+    expect(run.telemetry.returningHome).toBe(false);
+    expect(run.telemetry.throttle).toBe(1);
   });
 
   it('keeps a zero-distance full link after a safe reset to spawn', () => {
